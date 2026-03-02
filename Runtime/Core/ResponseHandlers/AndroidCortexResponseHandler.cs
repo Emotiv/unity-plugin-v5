@@ -1,48 +1,38 @@
+#if UNITY_ANDROID
 using UnityEngine;
 
 namespace EmotivUnityPlugin.Core
 {
-    public sealed class AndroidCortexResponseHandler : CortexResponseHandlerBase
-    {
-#if UNITY_ANDROID
-        private AndroidResponseProxy? _androidProxy;
-#endif
-
-        public AndroidCortexResponseHandler()
+        public sealed class AndroidCortexResponseHandler : CortexResponseHandlerBase
         {
-#if UNITY_ANDROID
-            _androidProxy = new AndroidResponseProxy(this);
-#else
-            Debug.LogWarning("[AndroidCortexResponseHandler] UNITY_ANDROID is not defined.");
-#endif
+                private AndroidResponseProxy? _androidProxy;
+
+                public AndroidCortexResponseHandler()
+                {
+                        _androidProxy = new AndroidResponseProxy(this);
+                }
+
+                public AndroidJavaProxy? GetAndroidProxy() => _androidProxy;
+
+                protected override void DisposePlatform()
+                {
+                        _androidProxy = null;
+                }
+
+                private sealed class AndroidResponseProxy : AndroidJavaProxy
+                {
+                        private readonly AndroidCortexResponseHandler _outer;
+
+                        public AndroidResponseProxy(AndroidCortexResponseHandler outer)
+                                : base("com.emotiv.unityplugin.CortexConnectionInterface")
+                        {
+                                _outer = outer;
+                        }
+
+                        void onReceivedMessage(string msg) => _outer.OnMessageReceived(msg);
+
+                        void onCortexStarted() => _outer.RaiseStarted(true);
+                }
         }
-
-#if UNITY_ANDROID
-        public AndroidJavaProxy? GetAndroidProxy() => _androidProxy;
-#endif
-
-        protected override void DisposePlatform()
-        {
-#if UNITY_ANDROID
-            _androidProxy = null;
-#endif
-        }
-
-#if UNITY_ANDROID
-        private sealed class AndroidResponseProxy : AndroidJavaProxy
-        {
-            private readonly AndroidCortexResponseHandler _outer;
-
-            public AndroidResponseProxy(AndroidCortexResponseHandler outer)
-                : base("com.emotiv.unityplugin.CortexConnectionInterface")
-            {
-                _outer = outer;
-            }
-
-            void onReceivedMessage(string msg) => _outer.OnMessageReceived(msg);
-
-            void onCortexStarted() => _outer.RaiseStarted(true);
-        }
-#endif
-    }
 }
+#endif
