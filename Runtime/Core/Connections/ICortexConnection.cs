@@ -4,8 +4,6 @@ namespace EmotivUnityPlugin.Core
 {
     public interface ICortexConnection : IDisposable
     {
-        CortexPlatform Platform { get; }
-
         event EventHandler<string>? MessageReceived;
         event EventHandler<string>? LogReceived;
         event EventHandler<bool>? Started;

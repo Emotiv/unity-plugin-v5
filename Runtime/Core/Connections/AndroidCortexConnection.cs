@@ -1,3 +1,4 @@
+#if UNITY_ANDROID
 using System;
 using UnityEngine;
 
@@ -23,28 +24,18 @@ namespace EmotivUnityPlugin.Core
                 .Replace("\t", "\\t");
         }
 
-        public CortexPlatform Platform => CortexPlatform.Android;
-
         public event EventHandler<string>? MessageReceived;
         public event EventHandler<string>? LogReceived;
         public event EventHandler<bool>? Started;
 
-#if UNITY_ANDROID
         private AndroidJavaObject? _cortexLibManager;
-#endif
-
-    private bool _started;
+        private bool _started;
 
         private AndroidCortexResponseHandler? _responseHandler;
         private AndroidCortexLogHandler? _logHandler;
 
         public bool Init(object? context = null)
         {
-#if !UNITY_ANDROID
-            Debug.LogWarning($"{Step(nameof(Init))}{Tag} UNITY_ANDROID is not defined. No-op.");
-            Started?.Invoke(this, false);
-            return false;
-#else
             Debug.Log($"{Step(nameof(Init))}{Tag} contextType={context?.GetType().FullName ?? "null"}");
             Close();
             _started = false;
@@ -114,14 +105,10 @@ namespace EmotivUnityPlugin.Core
             _cortexLibManager.Call("start", responseProxy);
 
             return true;
-#endif
         }
 
         public void Send(string request)
         {
-#if !UNITY_ANDROID
-            Debug.LogWarning($"{Step(nameof(Send))}{Tag} UNITY_ANDROID is not defined.");
-#else
             if (string.IsNullOrEmpty(request)) return;
             if (_cortexLibManager == null)
             {
@@ -134,20 +121,15 @@ namespace EmotivUnityPlugin.Core
                 Debug.LogWarning($"{Step(nameof(Send))}{Tag} Sending before started callback.");
             }
 
-                var preview = PreviewOneLine(request);
-                Debug.Log($"{Step(nameof(Send))}{Tag} request={preview}");
+            var preview = PreviewOneLine(request);
+            Debug.Log($"{Step(nameof(Send))}{Tag} request={preview}");
             _cortexLibManager.Call("sendRequest", request);
-#endif
         }
 
         public void Close()
         {
-    #if UNITY_ANDROID
             Debug.Log($"{Step(nameof(Close))}{Tag}");
-    #else
-            Debug.Log($"{Step(nameof(Close))}{Tag} (non-Android)");
-    #endif
-#if UNITY_ANDROID
+
             try
             {
                 _cortexLibManager?.Call("stop");
@@ -156,9 +138,8 @@ namespace EmotivUnityPlugin.Core
             {
                 Debug.LogWarning($"{Step(nameof(Close))}{Tag} stop() threw: {ex}");
             }
-            _cortexLibManager = null;
-#endif
 
+            _cortexLibManager = null;
             _started = false;
 
             _responseHandler?.Dispose();
@@ -171,3 +152,4 @@ namespace EmotivUnityPlugin.Core
         public void Dispose() => Close();
     }
 }
+#endif
