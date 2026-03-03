@@ -1,11 +1,15 @@
 #if UNITY_ANDROID
+using System;
 using UnityEngine;
 
 namespace EmotivUnityPlugin.Core
 {
-        public sealed class AndroidCortexLogHandler : CortexLogHandlerBase
+        public sealed class AndroidCortexLogHandler : IDisposable
         {
                 private AndroidLogProxy? _androidProxy;
+                private bool _isDisposed;
+
+                public event EventHandler<string>? OnCortexLog;
 
                 public AndroidCortexLogHandler()
                 {
@@ -14,9 +18,22 @@ namespace EmotivUnityPlugin.Core
 
                 public AndroidJavaProxy? GetAndroidProxy() => _androidProxy;
 
-                protected override void DisposePlatform()
+                private void HandleLog(string message)
                 {
+                        if (_isDisposed) return;
+                        if (string.IsNullOrEmpty(message)) return;
+
+                        try { OnCortexLog?.Invoke(this, message); }
+                        catch (Exception ex) { Debug.LogError($"[{GetType().Name}] OnCortexLog handler threw: {ex.Message}"); }
+                }
+
+                public void Dispose()
+                {
+                        if (_isDisposed) return;
+                        _isDisposed = true;
+
                         _androidProxy = null;
+                        OnCortexLog = null;
                 }
 
                 private sealed class AndroidLogProxy : AndroidJavaProxy
@@ -29,7 +46,7 @@ namespace EmotivUnityPlugin.Core
                                 _outer = outer;
                         }
 
-                        public void onReceivedLog(string msg) => _outer.OnLogReceived(msg);
+                        public void onReceivedLog(string msg) => _outer.HandleLog(msg);
                 }
         }
 }
