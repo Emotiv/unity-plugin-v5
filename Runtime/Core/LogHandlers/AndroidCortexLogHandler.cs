@@ -24,7 +24,7 @@ namespace EmotivUnityPlugin.Core
                         if (string.IsNullOrEmpty(message)) return;
 
                         try { OnCortexLog?.Invoke(this, message); }
-                        catch (Exception ex) { Debug.LogError($"[{GetType().Name}] OnCortexLog handler threw: {ex.Message}"); }
+                        catch (Exception ex) { Debug.LogError($"[{GetType().Name}] OnCortexLog handler threw: {ex}"); }
                 }
 
                 public void Dispose()
