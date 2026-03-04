@@ -45,65 +45,98 @@ namespace EmotivUnityPlugin.Core
                 return false;
             }
 
-            Debug.Log($"{Step(nameof(Init))}{Tag} Creating response/log handlers");
-            _responseHandler = new AndroidCortexResponseHandler();
-            _responseHandler.OnCortexResponse += (_, msg) =>
-            {
-                var preview = PreviewOneLine(msg);
-                Debug.Log($"{Step("OnCortexResponse")}{Tag} response={preview}");
-                var token = ParseJsonOrString(msg);
-                EmitMessage(token);
-            };
-            _responseHandler.OnCortexStarted += (_, __) =>
-            {
-                Debug.Log($"{Step("OnCortexStarted")}{Tag}");
-                SetStarted(true);
-            };
+            AndroidCortexResponseHandler? responseHandler = null;
+            AndroidCortexLogHandler? logHandler = null;
+            AndroidJavaObject? cortexLibManager = null;
+            var initialized = false;
 
-            _logHandler = new AndroidCortexLogHandler();
-            _logHandler.OnCortexLog += (_, msg) =>
+            try
             {
-                var preview = PreviewOneLine(msg);
-                Debug.Log($"{Step("OnCortexLog")}{Tag} log={preview}");
-                var token = ParseJsonOrString(msg);
-                EmitLog(token);
-            };
+                Debug.Log($"{Step(nameof(Init))}{Tag} Creating response/log handlers");
+                responseHandler = new AndroidCortexResponseHandler();
+                responseHandler.OnCortexResponse += (_, msg) =>
+                {
+                    var preview = PreviewOneLine(msg);
+                    Debug.Log($"{Step("OnCortexResponse")}{Tag} response={preview}");
+                    var token = ParseJsonOrString(msg);
+                    EmitMessage(token);
+                };
+                responseHandler.OnCortexStarted += (_, __) =>
+                {
+                    Debug.Log($"{Step("OnCortexStarted")}{Tag}");
+                    SetStarted(true);
+                };
 
-            Debug.Log($"{Step(nameof(Init))}{Tag} Getting Android proxies");
-            var responseProxy = _responseHandler.GetAndroidProxy();
-            if (responseProxy == null)
-            {
-                Debug.LogError($"{Step(nameof(Init))}{Tag} Android response proxy is null.");
-                SetStarted(false);
-                return false;
+                logHandler = new AndroidCortexLogHandler();
+                logHandler.OnCortexLog += (_, msg) =>
+                {
+                    var preview = PreviewOneLine(msg);
+                    Debug.Log($"{Step("OnCortexLog")}{Tag} log={preview}");
+                    var token = ParseJsonOrString(msg);
+                    EmitLog(token);
+                };
+
+                Debug.Log($"{Step(nameof(Init))}{Tag} Getting Android proxies");
+                var responseProxy = responseHandler.GetAndroidProxy();
+                if (responseProxy == null)
+                {
+                    Debug.LogError($"{Step(nameof(Init))}{Tag} Android response proxy is null.");
+                    SetStarted(false);
+                    return false;
+                }
+
+                var logProxy = logHandler.GetAndroidProxy();
+                if (logProxy == null)
+                {
+                    Debug.LogError($"{Step(nameof(Init))}{Tag} Android log proxy is null.");
+                    SetStarted(false);
+                    return false;
+                }
+
+                Debug.Log($"{Step(nameof(Init))}{Tag} Creating CortexLibManager...");
+                var application = activity.Call<AndroidJavaObject>("getApplication");
+
+                using var cortexLibActivityClass = new AndroidJavaClass("com.emotiv.unityplugin.CortexLibActivity");
+                cortexLibManager = cortexLibActivityClass.CallStatic<AndroidJavaObject>("getInstance");
+                if (cortexLibManager == null)
+                {
+                    Debug.LogError($"{Step(nameof(Init))}{Tag} CortexLibManager is null.");
+                    SetStarted(false);
+                    return false;
+                }
+
+                Debug.Log($"{Step(nameof(Init))}{Tag} load + setJavaLogInterface + start(responseProxy)");
+                cortexLibManager.Call("load", application, activity);
+                cortexLibManager.Call("setJavaLogInterface", logProxy);
+                cortexLibManager.Call("start", responseProxy);
+
+                _responseHandler = responseHandler;
+                responseHandler = null;
+
+                _logHandler = logHandler;
+                logHandler = null;
+
+                _cortexLibManager = cortexLibManager;
+                cortexLibManager = null;
+
+                initialized = true;
+                return true;
             }
-
-            var logProxy = _logHandler.GetAndroidProxy();
-            if (logProxy == null)
+            finally
             {
-                Debug.LogError($"{Step(nameof(Init))}{Tag} Android log proxy is null.");
-                SetStarted(false);
-                return false;
+                if (!initialized)
+                {
+                    try { cortexLibManager?.Call("stop"); } catch { /* ignore */ }
+
+                    responseHandler?.Dispose();
+                    logHandler?.Dispose();
+
+                    _cortexLibManager = null;
+                    _responseHandler = null;
+                    _logHandler = null;
+                    ResetStarted();
+                }
             }
-
-            Debug.Log($"{Step(nameof(Init))}{Tag} Creating CortexLibManager...");
-            var application = activity.Call<AndroidJavaObject>("getApplication");
-
-            using var cortexLibActivityClass = new AndroidJavaClass("com.emotiv.unityplugin.CortexLibActivity");
-            _cortexLibManager = cortexLibActivityClass.CallStatic<AndroidJavaObject>("getInstance");
-            if (_cortexLibManager == null)
-            {
-                Debug.LogError($"{Step(nameof(Init))}{Tag} CortexLibManager is null.");
-                SetStarted(false);
-                return false;
-            }
-
-            Debug.Log($"{Step(nameof(Init))}{Tag} load + setJavaLogInterface + start(responseProxy)");
-            _cortexLibManager.Call("load", application, activity);
-            _cortexLibManager.Call("setJavaLogInterface", logProxy);
-            _cortexLibManager.Call("start", responseProxy);
-
-            return true;
         }
 
         public override void Send(JToken request)
