@@ -56,9 +56,9 @@ namespace EmotivUnityPlugin.Core
                                 _outer = outer;
                         }
 
-                        void onReceivedMessage(string msg) => _outer.HandleMessage(msg);
+                        public void onReceivedMessage(string msg) => _outer.HandleMessage(msg);
 
-                        void onCortexStarted() => _outer.HandleStarted();
+                        public void onCortexStarted() => _outer.HandleStarted();
                 }
         }
 }
