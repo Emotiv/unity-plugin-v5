@@ -4,7 +4,7 @@ using Newtonsoft.Json.Linq;
 
 namespace EmotivUnityPlugin.Core
 {
-    public abstract class CortexConnectionBase : ICortexConnection
+    public abstract class CortexConnectionBase : ICortexClient
     {
         public event EventHandler<JToken>? MessageReceived;
         public event EventHandler<JToken>? LogReceived;
