@@ -11,10 +11,10 @@ namespace EmotivUnityPlugin.Core
         /// 
         /// Expected usage:
         /// - Forward this payload to the higher-level Cortex client/dispatcher that parses and routes messages.
-        /// - Do not assume this is always a JSON object; it can be any JSON token. If parsing failed upstream,
-        ///   it may also be a string token (<see cref="JValue" />).
+        /// - SDK normalizes payloads to JSON objects. If parsing fails or the payload is not a JSON object,
+        ///   it will be wrapped as an object with a "raw" field.
         /// </summary>
-        event EventHandler<JToken>? MessageReceived;
+        event EventHandler<JObject>? MessageReceived;
 
         /// <summary>
         /// Raised when the native layer emits diagnostic logs.
@@ -23,9 +23,9 @@ namespace EmotivUnityPlugin.Core
         /// - Treat as optional debug/telemetry.
         /// - Do not use this as the authoritative signal for app state; use <see cref="Started" /> and
         ///   the actual Cortex messages instead.
-        /// - Payload can be any JSON token; commonly a string token.
+        /// - SDK normalizes payloads to JSON objects. If parsing fails, payload is wrapped as { "raw": "..." }.
         /// </summary>
-        event EventHandler<JToken>? LogReceived;
+        event EventHandler<JObject>? LogReceived;
 
         /// <summary>
         /// Raised when the underlying native bridge has started (or failed to start).
@@ -45,7 +45,7 @@ namespace EmotivUnityPlugin.Core
         /// </summary>
         bool Init(object? context = null);
 
-        void Send(JToken request);
+        void Send(JObject request);
         void Close();
     }
 }

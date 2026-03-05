@@ -6,8 +6,8 @@ namespace EmotivUnityPlugin.Core
 {
     public abstract class CortexConnectionBase : ICortexClient
     {
-        public event EventHandler<JToken>? MessageReceived;
-        public event EventHandler<JToken>? LogReceived;
+        public event EventHandler<JObject>? MessageReceived;
+        public event EventHandler<JObject>? LogReceived;
         public event EventHandler<bool>? Started;
 
         protected bool IsStarted { get; private set; }
@@ -20,29 +20,44 @@ namespace EmotivUnityPlugin.Core
 
         protected void ResetStarted() => IsStarted = false;
 
-        protected void EmitMessage(JToken message) => MessageReceived?.Invoke(this, message);
+        protected void EmitMessage(JObject message) => MessageReceived?.Invoke(this, message);
 
-        protected void EmitLog(JToken log) => LogReceived?.Invoke(this, log);
+        protected void EmitLog(JObject log) => LogReceived?.Invoke(this, log);
 
-        protected static JToken ParseJsonOrString(string text)
+        protected static JObject WrapRawText(string text, string fieldName = "raw")
         {
-            if (string.IsNullOrEmpty(text)) return JValue.CreateString(string.Empty);
-
-            try
-            {
-                return JToken.Parse(text);
-            }
-            catch
-            {
-                return JValue.CreateString(text);
-            }
+            return new JObject { [fieldName] = text ?? string.Empty };
         }
 
-        protected static string ToCompactJson(JToken token) => token.ToString(Formatting.None);
+        /// <summary>
+        /// Parses a JSON object payload. Throws when the payload is not valid JSON or not a JSON object.
+        /// </summary>
+        protected static JObject ParseJsonObjectOrThrow(string text, string payloadName = "payload")
+        {
+            if (string.IsNullOrEmpty(text))
+            {
+                throw new FormatException($"{payloadName} is empty.");
+            }
+
+            JToken token;
+            try
+            {
+                token = JToken.Parse(text);
+            }
+            catch (Exception ex)
+            {
+                throw new FormatException($"{payloadName} is not valid JSON.", ex);
+            }
+
+            if (token is JObject obj) return obj;
+            throw new FormatException($"{payloadName} must be a JSON object.");
+        }
+
+        protected static string stringFromObject(JObject obj) => obj.ToString(Formatting.None);
 
         public abstract bool Init(object? context = null);
 
-        public abstract void Send(JToken request);
+        public abstract void Send(JObject request);
 
         public abstract void Close();
 

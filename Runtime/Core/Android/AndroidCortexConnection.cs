@@ -2,6 +2,7 @@
 using System;
 using Newtonsoft.Json.Linq;
 using UnityEngine;
+using EmotivUnityPlugin.Core.Logging;
 
 namespace EmotivUnityPlugin.Core
 {
@@ -34,13 +35,14 @@ namespace EmotivUnityPlugin.Core
 
         public override bool Init(object? context = null)
         {
-            Debug.Log($"{Step(nameof(Init))}{Tag} contextType={context?.GetType().FullName ?? "null"}");
+            CortexLog.Info(Tag, () => $"{Step(nameof(Init))} contextType={context?.GetType().FullName ?? "null"}");
             Close();
             ResetStarted();
 
-            if (context is not AndroidJavaObject activity)
+            var activity = context as AndroidJavaObject;
+            if (activity == null)
             {
-                Debug.LogError($"{Step(nameof(Init))}{Tag} Expected AndroidJavaObject activity in context.");
+                CortexLog.Error(Tag, () => $"{Step(nameof(Init))} Expected AndroidJavaObject activity in context.");
                 SetStarted(false);
                 return false;
             }
@@ -52,35 +54,32 @@ namespace EmotivUnityPlugin.Core
 
             try
             {
-                Debug.Log($"{Step(nameof(Init))}{Tag} Creating response/log handlers");
+                CortexLog.Info(Tag, () => $"{Step(nameof(Init))} Creating response/log handlers");
                 responseHandler = new AndroidCortexResponseHandler();
                 responseHandler.OnCortexResponse += (_, msg) =>
                 {
-                    var preview = PreviewOneLine(msg);
-                    Debug.Log($"{Step("OnCortexResponse")}{Tag} response={preview}");
-                    var token = ParseJsonOrString(msg);
-                    EmitMessage(token);
+                    CortexLog.Info(Tag, () => $"{Step("OnCortexResponse")} response={PreviewOneLine(msg)}");
+                    EmitMessage(ParseJsonObjectOrThrow(msg, "cortex response"));
                 };
                 responseHandler.OnCortexStarted += (_, __) =>
                 {
-                    Debug.Log($"{Step("OnCortexStarted")}{Tag}");
+                    CortexLog.Info(Tag, () => $"{Step("OnCortexStarted")}");
                     SetStarted(true);
                 };
 
                 logHandler = new AndroidCortexLogHandler();
                 logHandler.OnCortexLog += (_, msg) =>
                 {
-                    var preview = PreviewOneLine(msg);
-                    Debug.Log($"{Step("OnCortexLog")}{Tag} log={preview}");
-                    var token = ParseJsonOrString(msg);
-                    EmitLog(token);
+                    CortexLog.Info(Tag, () => $"{Step("OnCortexLog")} log={PreviewOneLine(msg)}");
+                    // Android log callback is a plain string (not JSON)
+                    EmitLog(WrapRawText(msg, "message"));
                 };
 
-                Debug.Log($"{Step(nameof(Init))}{Tag} Getting Android proxies");
+                CortexLog.Info(Tag, () => $"{Step(nameof(Init))} Getting Android proxies");
                 var responseProxy = responseHandler.GetAndroidProxy();
                 if (responseProxy == null)
                 {
-                    Debug.LogError($"{Step(nameof(Init))}{Tag} Android response proxy is null.");
+                    CortexLog.Error(Tag, () => $"{Step(nameof(Init))} Android response proxy is null.");
                     SetStarted(false);
                     return false;
                 }
@@ -88,24 +87,26 @@ namespace EmotivUnityPlugin.Core
                 var logProxy = logHandler.GetAndroidProxy();
                 if (logProxy == null)
                 {
-                    Debug.LogError($"{Step(nameof(Init))}{Tag} Android log proxy is null.");
+                    CortexLog.Error(Tag, () => $"{Step(nameof(Init))} Android log proxy is null.");
                     SetStarted(false);
                     return false;
                 }
 
-                Debug.Log($"{Step(nameof(Init))}{Tag} Creating CortexLibManager...");
+                CortexLog.Info(Tag, () => $"{Step(nameof(Init))} Creating CortexLibManager...");
                 var application = activity.Call<AndroidJavaObject>("getApplication");
 
-                using var cortexLibActivityClass = new AndroidJavaClass("com.emotiv.unityplugin.CortexLibActivity");
-                cortexLibManager = cortexLibActivityClass.CallStatic<AndroidJavaObject>("getInstance");
+                using (var cortexLibActivityClass = new AndroidJavaClass("com.emotiv.unityplugin.CortexLibActivity"))
+                {
+                    cortexLibManager = cortexLibActivityClass.CallStatic<AndroidJavaObject>("getInstance");
+                }
                 if (cortexLibManager == null)
                 {
-                    Debug.LogError($"{Step(nameof(Init))}{Tag} CortexLibManager is null.");
+                    CortexLog.Error(Tag, () => $"{Step(nameof(Init))} CortexLibManager is null.");
                     SetStarted(false);
                     return false;
                 }
 
-                Debug.Log($"{Step(nameof(Init))}{Tag} load + setJavaLogInterface + start(responseProxy)");
+                CortexLog.Info(Tag, () => $"{Step(nameof(Init))} load + setJavaLogInterface + start(responseProxy)");
                 cortexLibManager.Call("load", application, activity);
                 cortexLibManager.Call("setJavaLogInterface", logProxy);
                 cortexLibManager.Call("start", responseProxy);
@@ -139,29 +140,28 @@ namespace EmotivUnityPlugin.Core
             }
         }
 
-        public override void Send(JToken request)
+        public override void Send(JObject request)
         {
             if (request == null) return;
             if (_cortexLibManager == null)
             {
-                Debug.LogWarning($"{Step(nameof(Send))}{Tag} Ignored (manager not initialized).");
+                CortexLog.Warn(Tag, () => $"{Step(nameof(Send))} Ignored (manager not initialized).");
                 return;
             }
 
             if (!IsStarted)
             {
-                Debug.LogWarning($"{Step(nameof(Send))}{Tag} Sending before started callback.");
+                CortexLog.Warn(Tag, () => $"{Step(nameof(Send))} Sending before started callback.");
             }
 
-            var requestText = ToCompactJson(request);
-            var preview = PreviewOneLine(requestText);
-            Debug.Log($"{Step(nameof(Send))}{Tag} request={preview}");
+            var requestText = stringFromObject(request);
+            CortexLog.Info(Tag, () => $"{Step(nameof(Send))} request={PreviewOneLine(requestText)}");
             _cortexLibManager.Call("sendRequest", requestText);
         }
 
         public override void Close()
         {
-            Debug.Log($"{Step(nameof(Close))}{Tag}");
+            CortexLog.Info(Tag, () => $"{Step(nameof(Close))}");
 
             try
             {
@@ -169,7 +169,7 @@ namespace EmotivUnityPlugin.Core
             }
             catch (Exception ex)
             {
-                Debug.LogWarning($"{Step(nameof(Close))}{Tag} stop() threw: {ex}");
+                CortexLog.Warn(Tag, () => $"{Step(nameof(Close))} stop() threw: {ex}");
             }
 
             _cortexLibManager = null;

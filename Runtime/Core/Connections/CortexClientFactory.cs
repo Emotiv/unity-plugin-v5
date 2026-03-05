@@ -1,4 +1,5 @@
 using System;
+using EmotivUnityPlugin.Core.Logging;
 
 namespace EmotivUnityPlugin.Core
 {
@@ -11,23 +12,49 @@ namespace EmotivUnityPlugin.Core
     /// </summary>
     public static class CortexClientFactory
     {
-        public static ICortexClient Create()
+        private static readonly object LoggingLock = new object();
+        private static bool _loggingConfigured;
+
+        /// <summary>
+        /// Default SDK log level applied on first <see cref="Create()"/>.
+        /// - <see cref="CortexLogLevel.Warning"/> (default): quiet (recommended for production)
+        /// - <see cref="CortexLogLevel.Info"/>: verbose debugging
+        /// - <see cref="CortexLogLevel.Error"/>: errors only
+        /// </summary>
+        public static CortexLogLevel DefaultLogLevel { get; set; } = CortexLogLevel.Warning;
+
+        /// <summary>
+        /// Optional custom logger sink. If null, keeps the current <see cref="CortexLog.Logger"/>.
+        /// </summary>
+        public static ICortexLogger? DefaultLogger { get; set; }
+
+        public static ICortexClient Create() => Create(null, null);
+
+        public static ICortexClient Create(CortexLogLevel? logLevel, ICortexLogger? logger)
         {
+            EnsureLoggingConfigured(logLevel, logger);
 #if UNITY_ANDROID
             return new AndroidCortexConnection();
 #elif UNITY_IOS
-            throw new PlatformNotSupportedException(
-                "IOSCortexConnection is not implemented in this build. No Cortex client is available for UNITY_IOS."
-            );
+            return new IOSCortexConnection();
 #elif USE_EMBEDDED_LIB
-            throw new PlatformNotSupportedException(
-                "EmbeddedCortexConnection is not implemented in this build. No Cortex client is available for USE_EMBEDDED_LIB."
-            );
+            return new EmbeddedCortexConnection();
 #else
             throw new PlatformNotSupportedException(
                 "No Cortex client available for this platform/build symbols (UNITY_ANDROID / UNITY_IOS / USE_EMBEDDED_LIB)."
             );
 #endif
+        }
+
+        private static void EnsureLoggingConfigured(CortexLogLevel? logLevel, ICortexLogger? logger)
+        {
+            lock (LoggingLock)
+            {
+                if (_loggingConfigured && logLevel == null && logger == null) return;
+
+                CortexLog.Configure(logLevel ?? DefaultLogLevel, logger ?? DefaultLogger);
+                _loggingConfigured = true;
+            }
         }
     }
 }
