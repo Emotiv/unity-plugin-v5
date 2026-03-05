@@ -162,7 +162,7 @@ namespace EmotivUnityPlugin.Core
                 CortexLog.Warn(Tag, () => $"{Step(nameof(Send))} Sending before started callback.");
             }
 
-            var requestText = stringFromObject(request);
+            var requestText = StringFromObject(request);
             CortexLog.Info(Tag, () => $"{Step(nameof(Send))} request={PreviewOneLine(requestText)}");
             _cortexLibManager.Call("sendRequest", requestText);
         }
