@@ -59,7 +59,15 @@ namespace EmotivUnityPlugin.Core
                 responseHandler.OnCortexResponse += (_, msg) =>
                 {
                     CortexLog.Info(Tag, () => $"{Step("OnCortexResponse")} response={PreviewOneLine(msg)}");
-                    EmitMessage(ParseJsonObjectOrThrow(msg, "cortex response"));
+                    try
+                    {
+                        EmitMessage(ParseJsonObjectOrThrow(msg, "cortex response"));
+                    }
+                    catch (Exception ex)
+                    {
+                        CortexLog.Warning(Tag, () => $"{Step("OnCortexResponse")} Failed to parse cortex response as JSON object; emitting raw payload instead. Error={ex.Message}");
+                        EmitMessage(WrapRawText(msg, "raw"));
+                    }
                 };
                 responseHandler.OnCortexStarted += (_, __) =>
                 {
