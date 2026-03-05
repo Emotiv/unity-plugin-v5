@@ -65,7 +65,7 @@ namespace EmotivUnityPlugin.Core
                     }
                     catch (Exception ex)
                     {
-                        CortexLog.Warning(Tag, () => $"{Step("OnCortexResponse")} Failed to parse cortex response as JSON object; emitting raw payload instead. Error={ex.Message}");
+                        CortexLog.Warn(Tag, () => $"{Step("OnCortexResponse")} Failed to parse cortex response as JSON object; emitting raw payload instead. Error={ex.Message}");
                         EmitMessage(WrapRawText(msg, "raw"));
                     }
                 };
