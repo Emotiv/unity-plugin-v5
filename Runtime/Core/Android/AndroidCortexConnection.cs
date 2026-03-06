@@ -76,7 +76,7 @@ namespace EmotivUnityPlugin.Core
             {
                 CortexLog.Info(Tag, () => $"{Step("OnCortexLog")} log={PreviewOneLine(message)}");
                 // Android log callback is a plain string (not JSON)
-                EmitLog(WrapRawText(message, "message"));
+                EmitLog(WrapRawText(message));
             }
             catch (Exception ex)
             {
