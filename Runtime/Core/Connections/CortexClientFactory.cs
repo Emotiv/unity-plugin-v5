@@ -36,9 +36,13 @@ namespace EmotivUnityPlugin.Core
 #if UNITY_ANDROID
             return new AndroidCortexConnection();
 #elif UNITY_IOS
-            return new IOSCortexConnection();
+            throw new PlatformNotSupportedException(
+                "UNITY_IOS build symbol is defined, but IOSCortexConnection is not implemented in this build."
+            );
 #elif USE_EMBEDDED_LIB
-            return new EmbeddedCortexConnection();
+            throw new PlatformNotSupportedException(
+                "USE_EMBEDDED_LIB build symbol is defined, but EmbeddedCortexConnection is not implemented in this build."
+            );
 #else
             throw new PlatformNotSupportedException(
                 "No Cortex client available for this platform/build symbols (UNITY_ANDROID / UNITY_IOS / USE_EMBEDDED_LIB)."

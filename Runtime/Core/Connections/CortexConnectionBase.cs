@@ -53,7 +53,7 @@ namespace EmotivUnityPlugin.Core
             throw new FormatException($"{payloadName} must be a JSON object.");
         }
 
-        protected static string stringFromObject(JObject obj) => obj.ToString(Formatting.None);
+        protected static string StringFromObject(JObject obj) => obj.ToString(Formatting.None);
 
         public abstract bool Init(object? context = null);
 
