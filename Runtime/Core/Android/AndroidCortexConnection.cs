@@ -30,14 +30,94 @@ namespace EmotivUnityPlugin.Core
         // Android start is asynchronous: Java will invoke onCortexStarted() sometime after start().
         // We use IsStarted (from CortexConnectionBase) to warn when Send() happens too early.
 
-        private AndroidCortexResponseHandler? _responseHandler;
-        private AndroidCortexLogHandler? _logHandler;
+        private AndroidJavaProxy? _responseProxy;
+        private AndroidJavaProxy? _logProxy;
+
+        // Callbacks may arrive after Close(); guard to avoid spurious logs/exceptions.
+        private volatile bool _isDisposed;
+
+        private void HandleResponse(string message)
+        {
+            if (_isDisposed) return;
+            if (string.IsNullOrEmpty(message)) return;
+
+            try
+            {
+                CortexLog.Info(Tag, () => $"{Step("OnCortexResponse")} response={PreviewOneLine(message)}");
+                EmitMessage(ParseJsonObjectOrThrow(message, "cortex response"));
+            }
+            catch (Exception ex)
+            {
+                CortexLog.Error(Tag, () => $"{Step("OnCortexResponse")} handler threw: {ex.Message}", ex);
+            }
+        }
+
+        private void HandleStarted()
+        {
+            if (_isDisposed) return;
+
+            try
+            {
+                CortexLog.Info(Tag, () => $"{Step("OnCortexStarted")}");
+                SetStarted(true);
+            }
+            catch (Exception ex)
+            {
+                CortexLog.Error(Tag, () => $"{Step("OnCortexStarted")} handler threw: {ex.Message}", ex);
+            }
+        }
+
+        private void HandleLog(string message)
+        {
+            if (_isDisposed) return;
+            if (string.IsNullOrEmpty(message)) return;
+
+            try
+            {
+                CortexLog.Info(Tag, () => $"{Step("OnCortexLog")} log={PreviewOneLine(message)}");
+                // Android log callback is a plain string (not JSON)
+                EmitLog(WrapRawText(message, "message"));
+            }
+            catch (Exception ex)
+            {
+                CortexLog.Error(Tag, () => $"{Step("OnCortexLog")} handler threw: {ex.Message}", ex);
+            }
+        }
+
+        private sealed class ResponseProxy : AndroidJavaProxy
+        {
+            private readonly AndroidCortexConnection _outer;
+
+            public ResponseProxy(AndroidCortexConnection outer)
+                : base("com.emotiv.unityplugin.CortexConnectionInterface")
+            {
+                _outer = outer;
+            }
+
+            public void onReceivedMessage(string msg) => _outer.HandleResponse(msg);
+
+            public void onCortexStarted() => _outer.HandleStarted();
+        }
+
+        private sealed class LogProxy : AndroidJavaProxy
+        {
+            private readonly AndroidCortexConnection _outer;
+
+            public LogProxy(AndroidCortexConnection outer)
+                : base("com.emotiv.unityplugin.JavaLogInterface")
+            {
+                _outer = outer;
+            }
+
+            public void onReceivedLog(string msg) => _outer.HandleLog(msg);
+        }
 
         public override bool Init(object? context = null)
         {
             CortexLog.Info(Tag, () => $"{Step(nameof(Init))} contextType={context?.GetType().FullName ?? "null"}");
             Close();
             ResetStarted();
+            _isDisposed = false;
 
             var activity = context as AndroidJavaObject;
             if (activity == null)
@@ -47,50 +127,14 @@ namespace EmotivUnityPlugin.Core
                 return false;
             }
 
-            AndroidCortexResponseHandler? responseHandler = null;
-            AndroidCortexLogHandler? logHandler = null;
             AndroidJavaObject? cortexLibManager = null;
             var initialized = false;
 
             try
             {
-                CortexLog.Info(Tag, () => $"{Step(nameof(Init))} Creating response/log handlers");
-                responseHandler = new AndroidCortexResponseHandler();
-                responseHandler.OnCortexResponse += (_, msg) =>
-                {
-                    CortexLog.Info(Tag, () => $"{Step("OnCortexResponse")} response={PreviewOneLine(msg)}");
-                    EmitMessage(ParseJsonObjectOrThrow(msg, "cortex response"));
-                };
-                responseHandler.OnCortexStarted += (_, __) =>
-                {
-                    CortexLog.Info(Tag, () => $"{Step("OnCortexStarted")}");
-                    SetStarted(true);
-                };
-
-                logHandler = new AndroidCortexLogHandler();
-                logHandler.OnCortexLog += (_, msg) =>
-                {
-                    CortexLog.Info(Tag, () => $"{Step("OnCortexLog")} log={PreviewOneLine(msg)}");
-                    // Android log callback is a plain string (not JSON)
-                    EmitLog(WrapRawText(msg, "message"));
-                };
-
-                CortexLog.Info(Tag, () => $"{Step(nameof(Init))} Getting Android proxies");
-                var responseProxy = responseHandler.GetAndroidProxy();
-                if (responseProxy == null)
-                {
-                    CortexLog.Error(Tag, () => $"{Step(nameof(Init))} Android response proxy is null.");
-                    SetStarted(false);
-                    return false;
-                }
-
-                var logProxy = logHandler.GetAndroidProxy();
-                if (logProxy == null)
-                {
-                    CortexLog.Error(Tag, () => $"{Step(nameof(Init))} Android log proxy is null.");
-                    SetStarted(false);
-                    return false;
-                }
+                CortexLog.Info(Tag, () => $"{Step(nameof(Init))} Creating Android proxies");
+                var responseProxy = new ResponseProxy(this);
+                var logProxy = new LogProxy(this);
 
                 CortexLog.Info(Tag, () => $"{Step(nameof(Init))} Creating CortexLibManager...");
                 var application = activity.Call<AndroidJavaObject>("getApplication");
@@ -111,11 +155,8 @@ namespace EmotivUnityPlugin.Core
                 cortexLibManager.Call("setJavaLogInterface", logProxy);
                 cortexLibManager.Call("start", responseProxy);
 
-                _responseHandler = responseHandler;
-                responseHandler = null;
-
-                _logHandler = logHandler;
-                logHandler = null;
+                _responseProxy = responseProxy;
+                _logProxy = logProxy;
 
                 _cortexLibManager = cortexLibManager;
                 cortexLibManager = null;
@@ -129,12 +170,9 @@ namespace EmotivUnityPlugin.Core
                 {
                     try { cortexLibManager?.Call("stop"); } catch { /* ignore */ }
 
-                    responseHandler?.Dispose();
-                    logHandler?.Dispose();
-
                     _cortexLibManager = null;
-                    _responseHandler = null;
-                    _logHandler = null;
+                    _responseProxy = null;
+                    _logProxy = null;
                     ResetStarted();
                 }
             }
@@ -163,6 +201,8 @@ namespace EmotivUnityPlugin.Core
         {
             CortexLog.Info(Tag, () => $"{Step(nameof(Close))}");
 
+            _isDisposed = true;
+
             try
             {
                 _cortexLibManager?.Call("stop");
@@ -175,11 +215,8 @@ namespace EmotivUnityPlugin.Core
             _cortexLibManager = null;
             ResetStarted();
 
-            _responseHandler?.Dispose();
-            _responseHandler = null;
-
-            _logHandler?.Dispose();
-            _logHandler = null;
+            _responseProxy = null;
+            _logProxy = null;
         }
     }
 }
