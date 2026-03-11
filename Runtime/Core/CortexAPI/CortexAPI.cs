@@ -64,9 +64,7 @@ namespace EmotivUnityPlugin.Core
 
             if (parameters != null)
             {
-                // IMPORTANT: a JToken can only have a single parent; clone when storing under two keys.
                 request["parameters"] = parameters;
-                request["params"] = (JObject)parameters.DeepClone();
             }
 
             var tcs = new TaskCompletionSource<JObject>(
