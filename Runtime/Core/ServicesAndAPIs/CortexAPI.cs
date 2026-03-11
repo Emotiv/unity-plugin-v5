@@ -12,7 +12,7 @@ namespace EmotivUnityPlugin.Core
         private int _requestCounter;
 
         private readonly ConcurrentDictionary<int, TaskCompletionSource<JObject>> _pendingRequests
-            = new();
+            = new ConcurrentDictionary<int, TaskCompletionSource<JObject>>();
 
         public event EventHandler<JObject>? UnmatchedMessageReceived;
 
