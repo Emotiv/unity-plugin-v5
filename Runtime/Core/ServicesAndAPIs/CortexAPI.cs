@@ -4,7 +4,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Newtonsoft.Json.Linq;
 
-namespace EmotivUnityPlugin.Core.V5
+namespace EmotivUnityPlugin.Core
 {
     public class CortexApi : IDisposable
     {
@@ -125,16 +125,20 @@ namespace EmotivUnityPlugin.Core.V5
                 winnerTask = await Task.WhenAny(tcs.Task, cancelTcs.Task);
             }
 
-            if (winnerTask == tcs.Task) return await tcs.Task;
+            if (winnerTask == tcs.Task || tcs.Task.IsCompleted)
+			{
+				return await tcs.Task;
+			}
 
-            _pendingRequests.TryRemove(requestId, out _);
+			_pendingRequests.TryRemove(requestId, out _);
 
-            if (winnerTask == cancelTcs.Task)
-            {
-                throw new OperationCanceledException(cancellationToken);
-            }
+			if (winnerTask == cancelTcs.Task)
+			{
+				throw new OperationCanceledException(cancellationToken);
+			} else {
+				throw new TimeoutException($"CortexApi request timed out. id={requestId}");
+			}
 
-            throw new TimeoutException($"CortexApi request timed out. id={requestId}");
         }
 
         private void OnMessageReceived(object? sender, JObject message)
