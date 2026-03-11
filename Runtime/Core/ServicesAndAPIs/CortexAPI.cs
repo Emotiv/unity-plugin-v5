@@ -88,45 +88,62 @@ namespace EmotivUnityPlugin.Core
             TimeSpan? timeout,
             CancellationToken cancellationToken)
         {
-            Task? timeoutTask = timeout.HasValue
-                ? Task.Delay(timeout.Value)
-                : null;
+            CancellationTokenSource? timeoutCts = null;
+            Task? timeoutTask = null;
 
-            if (!cancellationToken.CanBeCanceled)
+            if (timeout.HasValue)
             {
-                if (timeoutTask == null)
-                    return await tcs.Task;
+                timeoutCts = new CancellationTokenSource();
+                timeoutTask = Task.Delay(timeout.Value, timeoutCts.Token);
+            }
 
-                var winner = await Task.WhenAny(tcs.Task, timeoutTask);
+            try
+            {
+                if (!cancellationToken.CanBeCanceled)
+                {
+                    if (timeoutTask == null)
+                        return await tcs.Task;
 
-                if (winner == tcs.Task || tcs.Task.IsCompleted)
+                    var winner = await Task.WhenAny(tcs.Task, timeoutTask);
+
+                    if (winner == tcs.Task || tcs.Task.IsCompleted)
+                        return await tcs.Task;
+
+                    _pendingRequests.TryRemove(requestId, out _);
+                    throw new TimeoutException($"CortexApi request timed out. id={requestId}");
+                }
+
+                var cancelTcs = new TaskCompletionSource<bool>(
+                    TaskCreationOptions.RunContinuationsAsynchronously);
+
+                using var reg = cancellationToken.Register(() => cancelTcs.TrySetResult(true));
+
+                Task winnerTask;
+
+                if (timeoutTask != null)
+                    winnerTask = await Task.WhenAny(tcs.Task, timeoutTask, cancelTcs.Task);
+                else
+                    winnerTask = await Task.WhenAny(tcs.Task, cancelTcs.Task);
+
+                if (winnerTask == tcs.Task || tcs.Task.IsCompleted)
                     return await tcs.Task;
 
                 _pendingRequests.TryRemove(requestId, out _);
+
+                if (winnerTask == cancelTcs.Task)
+                    throw new OperationCanceledException(cancellationToken);
+
                 throw new TimeoutException($"CortexApi request timed out. id={requestId}");
             }
-
-            var cancelTcs = new TaskCompletionSource<bool>(
-                TaskCreationOptions.RunContinuationsAsynchronously);
-
-            using var reg = cancellationToken.Register(() => cancelTcs.TrySetResult(true));
-
-            Task winnerTask;
-
-            if (timeoutTask != null)
-                winnerTask = await Task.WhenAny(tcs.Task, timeoutTask, cancelTcs.Task);
-            else
-                winnerTask = await Task.WhenAny(tcs.Task, cancelTcs.Task);
-
-            if (winnerTask == tcs.Task || tcs.Task.IsCompleted)
-                return await tcs.Task;
-
-            _pendingRequests.TryRemove(requestId, out _);
-
-            if (winnerTask == cancelTcs.Task)
-                throw new OperationCanceledException(cancellationToken);
-
-            throw new TimeoutException($"CortexApi request timed out. id={requestId}");
+            finally
+            {
+                if (timeoutCts != null)
+                {
+                    // Ensure the timeout timer is canceled and disposed as soon as we're done.
+                    timeoutCts.Cancel();
+                    timeoutCts.Dispose();
+                }
+            }
         }
 
         private void OnMessageReceived(object? sender, JObject message)
