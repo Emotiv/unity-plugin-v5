@@ -126,18 +126,20 @@ namespace EmotivUnityPlugin.Core
             }
 
             if (winnerTask == tcs.Task || tcs.Task.IsCompleted)
-			{
-				return await tcs.Task;
-			}
+            {
+                return await tcs.Task;
+            }
 
-			_pendingRequests.TryRemove(requestId, out _);
+            _pendingRequests.TryRemove(requestId, out _);
 
-			if (winnerTask == cancelTcs.Task)
-			{
-				throw new OperationCanceledException(cancellationToken);
-			} else {
-				throw new TimeoutException($"CortexApi request timed out. id={requestId}");
-			}
+            if (winnerTask == cancelTcs.Task)
+            {
+                throw new OperationCanceledException(cancellationToken);
+            }
+            else
+            {
+                throw new TimeoutException($"CortexApi request timed out. id={requestId}");
+            }
 
         }
 
