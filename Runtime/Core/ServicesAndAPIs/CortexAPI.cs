@@ -152,8 +152,6 @@ namespace EmotivUnityPlugin.Core
             int? id = null;
 
             if (idToken != null)
-
-            if (idToken != null)
             {
                 if (idToken.Type == JTokenType.Integer)
                     id = idToken.Value<int>();
