@@ -4,7 +4,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Newtonsoft.Json.Linq;
 
-namespace EmotivUnityPlugin.Core.V5
+namespace EmotivUnityPlugin.Core
 {
     public class CortexApi : IDisposable
     {
