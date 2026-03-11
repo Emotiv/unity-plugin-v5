@@ -148,10 +148,10 @@ namespace EmotivUnityPlugin.Core
 
         private void OnMessageReceived(object? sender, JObject message)
         {
-            if (message == null) return;
-
             var idToken = message["id"];
             int? id = null;
+
+            if (idToken != null)
 
             if (idToken != null)
             {
