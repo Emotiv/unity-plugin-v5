@@ -6,7 +6,7 @@ using Newtonsoft.Json.Linq;
 
 namespace EmotivUnityPlugin.Core
 {
-    public class CortexApi : IDisposable
+    public class CortexAPI : IDisposable
     {
         private readonly ICortexClient _client;
         private int _requestCounter;
@@ -16,7 +16,7 @@ namespace EmotivUnityPlugin.Core
 
         public event EventHandler<JObject>? UnmatchedMessageReceived;
 
-        public CortexApi(ICortexClient client)
+        public CortexAPI(ICortexClient client)
         {
             _client = client ?? throw new ArgumentNullException(nameof(client));
             _client.MessageReceived += OnMessageReceived;
@@ -28,7 +28,7 @@ namespace EmotivUnityPlugin.Core
 
             foreach (var pending in _pendingRequests.Values)
             {
-                pending.TrySetException(new ObjectDisposedException(nameof(CortexApi)));
+                pending.TrySetException(new ObjectDisposedException(nameof(CortexAPI)));
             }
 
             _pendingRequests.Clear();
@@ -53,13 +53,21 @@ namespace EmotivUnityPlugin.Core
 
             var request = new JObject
             {
-                ["jsonrpc"] = "2.0",
-                ["id"] = requestId,
-                ["method"] = method
+                // Hybrid envelope for compatibility:
+                // - Documented V5 examples: requestId/method/parameters
+                // - Embedded transports (Android/iOS/desktop libs) speak JSON-RPC 2.0: jsonrpc/id/params
+                // Sending both allows the underlying transport/service to parse correctly.
+                ["requestId"] = requestId.ToString(),
+                ["method"] = method,
+                ["id"] = requestId
             };
 
             if (parameters != null)
-                request["params"] = parameters;
+            {
+                // IMPORTANT: a JToken can only have a single parent; clone when storing under two keys.
+                request["parameters"] = parameters;
+                request["params"] = (JObject)parameters.DeepClone();
+            }
 
             var tcs = new TaskCompletionSource<JObject>(
                 TaskCreationOptions.RunContinuationsAsynchronously);
@@ -110,7 +118,7 @@ namespace EmotivUnityPlugin.Core
                         return await tcs.Task;
 
                     _pendingRequests.TryRemove(requestId, out _);
-                    throw new TimeoutException($"CortexApi request timed out. id={requestId}");
+                    throw new TimeoutException($"CortexApi request timed out. requestId={requestId}");
                 }
 
                 var cancelTcs = new TaskCompletionSource<bool>(
@@ -133,13 +141,12 @@ namespace EmotivUnityPlugin.Core
                 if (winnerTask == cancelTcs.Task)
                     throw new OperationCanceledException(cancellationToken);
 
-                throw new TimeoutException($"CortexApi request timed out. id={requestId}");
+                throw new TimeoutException($"CortexApi request timed out. requestId={requestId}");
             }
             finally
             {
                 if (timeoutCts != null)
                 {
-                    // Ensure the timeout timer is canceled and disposed as soon as we're done.
                     timeoutCts.Cancel();
                     timeoutCts.Dispose();
                 }
@@ -148,28 +155,33 @@ namespace EmotivUnityPlugin.Core
 
         private void OnMessageReceived(object? sender, JObject message)
         {
-            var idToken = message["id"];
+            if (message == null)
+                return;
+
             int? id = null;
 
-            if (idToken != null)
+            var requestIdToken = message["requestId"];
+
+            if (requestIdToken != null)
             {
-                if (idToken.Type == JTokenType.Integer)
-                    id = idToken.Value<int>();
-                else if (idToken.Type == JTokenType.String &&
-                         int.TryParse(idToken.Value<string>(), out var parsed))
+                if (requestIdToken.Type == JTokenType.Integer)
+                    id = requestIdToken.Value<int>();
+                else if (requestIdToken.Type == JTokenType.String &&
+                         int.TryParse(requestIdToken.Value<string>(), out var parsed))
                     id = parsed;
             }
 
             if (!id.HasValue)
             {
-                var requestIdToken = message["requestId"];
+                // fallback support for JSON-RPC
+                var idToken = message["id"];
 
-                if (requestIdToken != null)
+                if (idToken != null)
                 {
-                    if (requestIdToken.Type == JTokenType.Integer)
-                        id = requestIdToken.Value<int>();
-                    else if (requestIdToken.Type == JTokenType.String &&
-                             int.TryParse(requestIdToken.Value<string>(), out var parsed))
+                    if (idToken.Type == JTokenType.Integer)
+                        id = idToken.Value<int>();
+                    else if (idToken.Type == JTokenType.String &&
+                             int.TryParse(idToken.Value<string>(), out var parsed))
                         id = parsed;
                 }
             }
@@ -182,11 +194,5 @@ namespace EmotivUnityPlugin.Core
 
             UnmatchedMessageReceived?.Invoke(this, message);
         }
-    }
-
-    [Obsolete("Use CortexApi instead.")]
-    public sealed class CortexAPI : CortexApi
-    {
-        public CortexAPI(ICortexClient client) : base(client) { }
     }
 }
