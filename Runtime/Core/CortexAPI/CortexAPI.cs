@@ -217,19 +217,23 @@ namespace EmotivUnityPlugin.Core
                     var err = message["error"];
                     CortexLog.Error(Tag, () => $"rx error: requestId={requestId.Value} code={err?["code"]} message={err?["message"]} msg={PreviewOneLine(message)}");
                     ErrorReceived?.Invoke(this, message);
+                    // Preserve existing behavior: complete the task with the error payload.
+                    tcs.TrySetResult(message);
                 }
                 else if (message["result"] != null)
                 {
                     CortexLog.Info(Tag, () => $"rx result: requestId={requestId.Value} msg={PreviewOneLine(message)}");
                     ResultReceived?.Invoke(this, message);
+                    tcs.TrySetResult(message);
                 }
                 else
                 {
                     CortexLog.Warn(Tag, () => $"rx final response without result/error: requestId={requestId.Value} msg={PreviewOneLine(message)}");
                     UnmatchedMessageReceived?.Invoke(this, message);
+                    // Signal failure instead of treating this as a successful completion.
+                    tcs.TrySetException(new InvalidOperationException(
+                        $"Final response missing 'result' and 'error' for requestId={requestId.Value}."));
                 }
-
-                tcs.TrySetResult(message);
                 return;
             }
 
