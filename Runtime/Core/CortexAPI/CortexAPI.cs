@@ -65,7 +65,6 @@ namespace EmotivUnityPlugin.Core
             {
                 ["requestId"] = requestId.ToString(),
                 ["method"] = method,
-                ["id"] = requestId
             };
 
             if (parameters != null)
