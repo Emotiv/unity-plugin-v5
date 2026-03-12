@@ -164,35 +164,20 @@ namespace EmotivUnityPlugin.Core
             if (message == null)
                 return;
 
-            int? id = null;
+            int? requestId = null;
 
             var requestIdToken = message["requestId"];
 
             if (requestIdToken != null)
             {
                 if (requestIdToken.Type == JTokenType.Integer)
-                    id = requestIdToken.Value<int>();
+                    requestId = requestIdToken.Value<int>();
                 else if (requestIdToken.Type == JTokenType.String &&
                          int.TryParse(requestIdToken.Value<string>(), out var parsed))
-                    id = parsed;
+                    requestId = parsed;
             }
 
-            if (!id.HasValue)
-            {
-                // fallback support for JSON-RPC
-                var idToken = message["id"];
-
-                if (idToken != null)
-                {
-                    if (idToken.Type == JTokenType.Integer)
-                        id = idToken.Value<int>();
-                    else if (idToken.Type == JTokenType.String &&
-                             int.TryParse(idToken.Value<string>(), out var parsed))
-                        id = parsed;
-                }
-            }
-
-            if (id.HasValue && _pendingRequests.TryRemove(id.Value, out var tcs))
+            if (requestId.HasValue && _pendingRequests.TryRemove(requestId.Value, out var tcs))
             {
                 tcs.TrySetResult(message);
                 return;
