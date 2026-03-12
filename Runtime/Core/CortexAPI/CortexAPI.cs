@@ -2,18 +2,26 @@ using System;
 using System.Collections.Concurrent;
 using System.Threading;
 using System.Threading.Tasks;
+using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
+using EmotivUnityPlugin.Core.Logging;
 
 namespace EmotivUnityPlugin.Core
 {
     public class CortexAPI : IDisposable
     {
+        private const string Tag = "[CortexAPI]";
+
         private readonly ICortexClient _client;
         private int _requestCounter;
 
         private readonly ConcurrentDictionary<int, TaskCompletionSource<JObject>> _pendingRequests
             = new ConcurrentDictionary<int, TaskCompletionSource<JObject>>();
 
+        public event EventHandler<JObject>? ProgressReceived;
+        public event EventHandler<JObject>? ResultReceived;
+        public event EventHandler<JObject>? ErrorReceived;
+        public event EventHandler<JObject>? EventMessageReceived;
         public event EventHandler<JObject>? UnmatchedMessageReceived;
 
         private bool _disposed;
@@ -164,26 +172,96 @@ namespace EmotivUnityPlugin.Core
             if (message == null)
                 return;
 
-            int? requestId = null;
+            var isEventMessage = message["eventCode"] != null;
 
-            var requestIdToken = message["requestId"];
+            var requestId = TryGetIntId(message["requestId"]);
 
-            if (requestIdToken != null)
+            // Unsolicited push/event message (no correlating request id)
+            if (!requestId.HasValue)
             {
-                if (requestIdToken.Type == JTokenType.Integer)
-                    requestId = requestIdToken.Value<int>();
-                else if (requestIdToken.Type == JTokenType.String &&
-                         int.TryParse(requestIdToken.Value<string>(), out var parsed))
-                    requestId = parsed;
+                if (isEventMessage)
+                {
+                    CortexLog.Info(Tag, () => $"rx event message: eventCode={message["eventCode"]} msg={PreviewOneLine(message)}");
+                    EventMessageReceived?.Invoke(this, message);
+                }
+                else
+                {
+                    CortexLog.Warn(Tag, () => $"rx message without requestId: msg={PreviewOneLine(message)}");
+                }
+
+                UnmatchedMessageReceived?.Invoke(this, message);
+                return;
             }
 
-            if (requestId.HasValue && _pendingRequests.TryRemove(requestId.Value, out var tcs))
+            // Progress message should NOT complete the pending request.
+            if (message["progress"] != null)
             {
+                if (_pendingRequests.ContainsKey(requestId.Value))
+                {
+                    CortexLog.Info(Tag, () => $"rx progress: requestId={requestId.Value} progress={message["progress"]} msg={PreviewOneLine(message)}");
+                    ProgressReceived?.Invoke(this, message);
+                    return;
+                }
+
+                // Orphan progress
+                CortexLog.Warn(Tag, () => $"rx orphan progress (no pending request): requestId={requestId.Value} progress={message["progress"]} msg={PreviewOneLine(message)}");
+                UnmatchedMessageReceived?.Invoke(this, message);
+                return;
+            }
+
+            // Final response (result or error) completes the pending request.
+            if (_pendingRequests.TryRemove(requestId.Value, out var tcs))
+            {
+                if (message["error"] != null)
+                {
+                    var err = message["error"];
+                    CortexLog.Error(Tag, () => $"rx error: requestId={requestId.Value} code={err?["code"]} message={err?["message"]} msg={PreviewOneLine(message)}");
+                    ErrorReceived?.Invoke(this, message);
+                }
+                else if (message["result"] != null)
+                {
+                    CortexLog.Info(Tag, () => $"rx result: requestId={requestId.Value} msg={PreviewOneLine(message)}");
+                    ResultReceived?.Invoke(this, message);
+                }
+                else
+                {
+                    CortexLog.Warn(Tag, () => $"rx final response without result/error: requestId={requestId.Value} msg={PreviewOneLine(message)}");
+                    UnmatchedMessageReceived?.Invoke(this, message);
+                }
+
                 tcs.TrySetResult(message);
                 return;
             }
 
+            // Orphan final response
+            CortexLog.Warn(Tag, () => $"rx orphan final response (no pending request): requestId={requestId.Value} msg={PreviewOneLine(message)}");
             UnmatchedMessageReceived?.Invoke(this, message);
+        }
+
+        private static string PreviewOneLine(JObject obj, int maxLen = 400)
+        {
+            var text = obj.ToString(Formatting.None);
+            if (string.IsNullOrEmpty(text)) return string.Empty;
+
+            var preview = text.Length > maxLen ? text.Substring(0, maxLen) + "..." : text;
+            return preview
+                .Replace("\r", "\\r")
+                .Replace("\n", "\\n")
+                .Replace("\t", "\\t");
+        }
+
+        private static int? TryGetIntId(JToken? token)
+        {
+            if (token == null)
+                return null;
+
+            if (token.Type == JTokenType.Integer)
+                return token.Value<int>();
+
+            if (token.Type == JTokenType.String && int.TryParse(token.Value<string>(), out var parsed))
+                return parsed;
+
+            return null;
         }
     }
 }
