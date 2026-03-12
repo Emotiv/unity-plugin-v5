@@ -16,6 +16,8 @@ namespace EmotivUnityPlugin.Core
 
         public event EventHandler<JObject>? UnmatchedMessageReceived;
 
+        private bool _disposed;
+
         public CortexAPI(ICortexClient client)
         {
             _client = client ?? throw new ArgumentNullException(nameof(client));
@@ -24,6 +26,11 @@ namespace EmotivUnityPlugin.Core
 
         public void Dispose()
         {
+            if (_disposed)
+                return;
+
+            _disposed = true;
+
             _client.MessageReceived -= OnMessageReceived;
 
             foreach (var pending in _pendingRequests.Values)
@@ -43,6 +50,9 @@ namespace EmotivUnityPlugin.Core
             TimeSpan? timeout,
             CancellationToken cancellationToken)
         {
+            if (_disposed)
+                throw new ObjectDisposedException(nameof(CortexAPI));
+
             if (string.IsNullOrWhiteSpace(method))
                 throw new ArgumentException("Method cannot be null/empty.", nameof(method));
 
@@ -53,10 +63,6 @@ namespace EmotivUnityPlugin.Core
 
             var request = new JObject
             {
-                // Hybrid envelope for compatibility:
-                // - Documented V5 examples: requestId/method/parameters
-                // - Embedded transports (Android/iOS/desktop libs) speak JSON-RPC 2.0: jsonrpc/id/params
-                // Sending both allows the underlying transport/service to parse correctly.
                 ["requestId"] = requestId.ToString(),
                 ["method"] = method,
                 ["id"] = requestId
@@ -116,7 +122,7 @@ namespace EmotivUnityPlugin.Core
                         return await tcs.Task;
 
                     _pendingRequests.TryRemove(requestId, out _);
-                    throw new TimeoutException($"CortexApi request timed out. requestId={requestId}");
+                    throw new TimeoutException($"CortexAPI request timed out. requestId={requestId}");
                 }
 
                 var cancelTcs = new TaskCompletionSource<bool>(
@@ -139,7 +145,7 @@ namespace EmotivUnityPlugin.Core
                 if (winnerTask == cancelTcs.Task)
                     throw new OperationCanceledException(cancellationToken);
 
-                throw new TimeoutException($"CortexApi request timed out. requestId={requestId}");
+                throw new TimeoutException($"CortexAPI request timed out. requestId={requestId}");
             }
             finally
             {
@@ -153,6 +159,9 @@ namespace EmotivUnityPlugin.Core
 
         private void OnMessageReceived(object? sender, JObject message)
         {
+            if (_disposed)
+                return;
+
             if (message == null)
                 return;
 
