@@ -65,7 +65,7 @@ namespace EmotivUnityPlugin.Core
                 throw new ArgumentException("Method cannot be null/empty.", nameof(method));
 
             if (timeout.HasValue && timeout.Value <= TimeSpan.Zero)
-                throw new TimeoutException("CortexApi request timed out immediately.");
+                throw new ArgumentOutOfRangeException(nameof(timeout), "Timeout must be greater than TimeSpan.Zero for CortexAPI requests.");
 
             var requestId = Interlocked.Increment(ref _requestCounter);
 
