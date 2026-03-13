@@ -194,13 +194,13 @@ namespace EmotivUnityPlugin.Core
                 if (isEventMessage)
                 {
                     CortexLog.Info(Tag, () => $"rx event message: eventCode={message["eventCode"]} msg={PreviewOneLine(message)}");
-                    EventMessageReceived?.Invoke(this, message);
+                    SafeInvoke(EventMessageReceived, message, nameof(EventMessageReceived));
                     // Event messages are routed via EventMessageReceived; do not also treat them as unmatched.
                     return;
                 }
 
                 CortexLog.Warn(Tag, () => $"rx message without requestId: msg={PreviewOneLine(message)}");
-                UnmatchedMessageReceived?.Invoke(this, message);
+                SafeInvoke(UnmatchedMessageReceived, message, nameof(UnmatchedMessageReceived));
                 return;
             }
 
@@ -210,13 +210,13 @@ namespace EmotivUnityPlugin.Core
                 if (_pendingRequests.TryGetValue(requestId.Value, out _))
                 {
                     CortexLog.Info(Tag, () => $"rx progress: requestId={requestId.Value} progress={message["progress"]} msg={PreviewOneLine(message)}");
-                    ProgressReceived?.Invoke(this, message);
+                    SafeInvoke(ProgressReceived, message, nameof(ProgressReceived));
                     return;
                 }
 
                 // Orphan progress
                 CortexLog.Warn(Tag, () => $"rx orphan progress (no pending request): requestId={requestId.Value} progress={message["progress"]} msg={PreviewOneLine(message)}");
-                UnmatchedMessageReceived?.Invoke(this, message);
+                SafeInvoke(UnmatchedMessageReceived, message, nameof(UnmatchedMessageReceived));
                 return;
             }
 
@@ -227,30 +227,45 @@ namespace EmotivUnityPlugin.Core
                 {
                     var err = message["error"];
                     CortexLog.Error(Tag, () => $"rx error: requestId={requestId.Value} code={err?["code"]} message={err?["message"]} msg={PreviewOneLine(message)}");
-                    ErrorReceived?.Invoke(this, message);
                     // Preserve existing behavior: complete the task with the error payload.
                     tcs.TrySetResult(message);
+                    SafeInvoke(ErrorReceived, message, nameof(ErrorReceived));
                 }
                 else if (message["result"] != null)
                 {
                     CortexLog.Info(Tag, () => $"rx result: requestId={requestId.Value} msg={PreviewOneLine(message)}");
-                    ResultReceived?.Invoke(this, message);
                     tcs.TrySetResult(message);
+                    SafeInvoke(ResultReceived, message, nameof(ResultReceived));
                 }
                 else
                 {
                     CortexLog.Warn(Tag, () => $"rx final response without result/error: requestId={requestId.Value} msg={PreviewOneLine(message)}");
-                    UnmatchedMessageReceived?.Invoke(this, message);
                     // Signal failure instead of treating this as a successful completion.
                     tcs.TrySetException(new InvalidOperationException(
                         $"Final response missing 'result' and 'error' for requestId={requestId.Value}."));
+                    SafeInvoke(UnmatchedMessageReceived, message, nameof(UnmatchedMessageReceived));
                 }
                 return;
             }
 
             // Orphan final response
             CortexLog.Warn(Tag, () => $"rx orphan final response (no pending request): requestId={requestId.Value} msg={PreviewOneLine(message)}");
-            UnmatchedMessageReceived?.Invoke(this, message);
+            SafeInvoke(UnmatchedMessageReceived, message, nameof(UnmatchedMessageReceived));
+        }
+
+        private void SafeInvoke(EventHandler<JObject> handler, JObject message, string handlerName)
+        {
+            if (handler == null)
+                return;
+
+            try
+            {
+                handler(this, message);
+            }
+            catch (Exception ex)
+            {
+                CortexLog.Error(Tag, () => $"Exception in {handlerName} handler: {ex}");
+            }
         }
 
         /// <summary>
