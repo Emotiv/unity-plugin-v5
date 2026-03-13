@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Concurrent;
+using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
 using Newtonsoft.Json;
@@ -242,16 +243,107 @@ namespace EmotivUnityPlugin.Core
             UnmatchedMessageReceived?.Invoke(this, message);
         }
 
+        /// <summary>
+        /// Returns a single-line preview of the given JSON object, capped at <paramref name="maxLen"/> characters.
+        /// Uses a capped writer to avoid allocating very large strings for large payloads.
+        /// </summary>
         private static string PreviewOneLine(JObject obj, int maxLen = 400)
         {
-            var text = obj.ToString(Formatting.None);
+            if (obj == null) return string.Empty;
+            if (maxLen <= 0) return string.Empty;
+
+            var writer = new CappedStringWriter(maxLen);
+            using (var jsonWriter = new JsonTextWriter(writer) { Formatting = Formatting.None })
+            {
+                obj.WriteTo(jsonWriter);
+            }
+
+            var text = writer.ToString();
             if (string.IsNullOrEmpty(text)) return string.Empty;
 
-            var preview = text.Length > maxLen ? text.Substring(0, maxLen) + "..." : text;
-            return preview
+            if (writer.IsTruncated)
+            {
+                text += "...";
+            }
+
+            return text
                 .Replace("\r", "\\r")
                 .Replace("\n", "\\n")
                 .Replace("\t", "\\t");
+        }
+
+        /// <summary>
+        /// A StringWriter that caps the output length at a given maximum number of characters.
+        /// Once the cap is reached, further writes are ignored and <see cref="IsTruncated"/> is set.
+        /// </summary>
+        private sealed class CappedStringWriter : StringWriter
+        {
+            private readonly int _maxLen;
+            public bool IsTruncated { get; private set; }
+
+            public CappedStringWriter(int maxLen)
+            {
+                _maxLen = maxLen;
+            }
+
+            public override void Write(char value)
+            {
+                if (GetStringBuilder().Length >= _maxLen)
+                {
+                    IsTruncated = true;
+                    return;
+                }
+
+                base.Write(value);
+            }
+
+            public override void Write(char[] buffer, int index, int count)
+            {
+                if (buffer == null || count <= 0)
+                    return;
+
+                var sb = GetStringBuilder();
+                var remaining = _maxLen - sb.Length;
+                if (remaining <= 0)
+                {
+                    IsTruncated = true;
+                    return;
+                }
+
+                if (count > remaining)
+                {
+                    base.Write(buffer, index, remaining);
+                    IsTruncated = true;
+                }
+                else
+                {
+                    base.Write(buffer, index, count);
+                }
+            }
+
+            public override void Write(string? value)
+            {
+                if (string.IsNullOrEmpty(value))
+                    return;
+
+                var sb = GetStringBuilder();
+                var remaining = _maxLen - sb.Length;
+                if (remaining <= 0)
+                {
+                    IsTruncated = true;
+                    return;
+                }
+
+                if (value.Length > remaining)
+                {
+                    base.Write(value.Substring(0, remaining));
+                    IsTruncated = true;
+                }
+                else
+                {
+                    base.Write(value);
+                }
+            }
         }
 
         private static int? TryGetIntId(JToken? token)
