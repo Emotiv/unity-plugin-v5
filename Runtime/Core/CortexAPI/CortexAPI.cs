@@ -178,7 +178,7 @@ namespace EmotivUnityPlugin.Core
 
         private void OnMessageReceived(object? sender, JObject message)
         {
-            if (_disposed)
+            if (Volatile.Read(ref _disposed))
                 return;
 
             if (message == null)
