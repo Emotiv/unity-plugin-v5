@@ -196,7 +196,7 @@ namespace EmotivUnityPlugin.Core
             // Progress message should NOT complete the pending request.
             if (message["progress"] != null)
             {
-                if (_pendingRequests.ContainsKey(requestId.Value))
+                if (_pendingRequests.TryGetValue(requestId.Value, out _))
                 {
                     CortexLog.Info(Tag, () => $"rx progress: requestId={requestId.Value} progress={message["progress"]} msg={PreviewOneLine(message)}");
                     ProgressReceived?.Invoke(this, message);
