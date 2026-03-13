@@ -15,6 +15,7 @@ namespace EmotivUnityPlugin.Core
 
         private readonly ICortexClient _client;
         private int _requestCounter;
+        private readonly object _syncRoot = new object();
 
         private readonly ConcurrentDictionary<int, TaskCompletionSource<JObject>> _pendingRequests
             = new ConcurrentDictionary<int, TaskCompletionSource<JObject>>();
@@ -35,10 +36,13 @@ namespace EmotivUnityPlugin.Core
 
         public void Dispose()
         {
-            if (_disposed)
-                return;
+            lock (_syncRoot)
+            {
+                if (_disposed)
+                    return;
 
-            _disposed = true;
+                _disposed = true;
+            }
 
             _client.MessageReceived -= OnMessageReceived;
 
@@ -59,41 +63,48 @@ namespace EmotivUnityPlugin.Core
             TimeSpan? timeout,
             CancellationToken cancellationToken)
         {
-            if (_disposed)
-                throw new ObjectDisposedException(nameof(CortexAPI));
-
             if (string.IsNullOrWhiteSpace(method))
                 throw new ArgumentException("Method cannot be null/empty.", nameof(method));
 
             if (timeout.HasValue && timeout.Value <= TimeSpan.Zero)
                 throw new ArgumentOutOfRangeException(nameof(timeout), "Timeout must be greater than TimeSpan.Zero for CortexAPI requests.");
 
-            var requestId = Interlocked.Increment(ref _requestCounter);
+            int requestId;
+            TaskCompletionSource<JObject> tcs;
+            JObject request;
 
-            var request = new JObject
+            lock (_syncRoot)
             {
-                ["requestId"] = requestId.ToString(),
-                ["method"] = method,
-            };
+                if (_disposed)
+                    throw new ObjectDisposedException(nameof(CortexAPI));
 
-            if (parameters != null)
-            {
-                request["parameters"] = parameters;
-            }
+                requestId = Interlocked.Increment(ref _requestCounter);
 
-            var tcs = new TaskCompletionSource<JObject>(
-                TaskCreationOptions.RunContinuationsAsynchronously);
+                request = new JObject
+                {
+                    ["requestId"] = requestId.ToString(),
+                    ["method"] = method,
+                };
 
-            _pendingRequests[requestId] = tcs;
+                if (parameters != null)
+                {
+                    request["parameters"] = parameters;
+                }
 
-            try
-            {
-                _client.Send(request);
-            }
-            catch
-            {
-                _pendingRequests.TryRemove(requestId, out _);
-                throw;
+                tcs = new TaskCompletionSource<JObject>(
+                    TaskCreationOptions.RunContinuationsAsynchronously);
+
+                _pendingRequests[requestId] = tcs;
+
+                try
+                {
+                    _client.Send(request);
+                }
+                catch
+                {
+                    _pendingRequests.TryRemove(requestId, out _);
+                    throw;
+                }
             }
 
             if (timeout == null && !cancellationToken.CanBeCanceled)
