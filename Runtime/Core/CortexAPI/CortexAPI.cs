@@ -1,11 +1,11 @@
 using System;
 using System.Collections.Concurrent;
-using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using EmotivUnityPlugin.Core.Logging;
+using Emotiv.Cortex.SDK.Core;
 
 namespace EmotivUnityPlugin.Core
 {
@@ -15,10 +15,12 @@ namespace EmotivUnityPlugin.Core
 
         private readonly ICortexClient _client;
         private int _requestCounter;
-        private readonly object _syncRoot = new object();
 
         private readonly ConcurrentDictionary<int, TaskCompletionSource<JObject>> _pendingRequests
             = new ConcurrentDictionary<int, TaskCompletionSource<JObject>>();
+
+        private readonly ConcurrentDictionary<int, string> _pendingMethods
+            = new ConcurrentDictionary<int, string>();
 
         public event EventHandler<JObject>? ProgressReceived;
         public event EventHandler<JObject>? ResultReceived;
@@ -36,13 +38,10 @@ namespace EmotivUnityPlugin.Core
 
         public void Dispose()
         {
-            lock (_syncRoot)
-            {
-                if (_disposed)
-                    return;
+            if (_disposed)
+                return;
 
-                _disposed = true;
-            }
+            _disposed = true;
 
             _client.MessageReceived -= OnMessageReceived;
 
@@ -52,10 +51,56 @@ namespace EmotivUnityPlugin.Core
             }
 
             _pendingRequests.Clear();
+            _pendingMethods.Clear();
         }
 
         public Task<JObject> SendRequestAsync(string method, JObject? parameters = null)
             => SendRequestAsync(method, parameters, timeout: null, cancellationToken: default);
+
+        public Task<CortexResult<JObject>> SendRequestResultAsync(string method, JObject? parameters = null)
+            => SendRequestResultAsync(method, parameters, timeout: null, cancellationToken: default);
+
+        public async Task<CortexResult<JObject>> SendRequestResultAsync(
+            string method,
+            JObject? parameters,
+            TimeSpan? timeout,
+            CancellationToken cancellationToken)
+        {
+            var raw = await SendRequestResultAsync<JObject>(method, parameters, timeout, cancellationToken);
+            return raw;
+        }
+
+        public Task<CortexResult<T>> SendRequestResultAsync<T>(string method, JObject? parameters = null)
+            => SendRequestResultAsync<T>(method, parameters, timeout: null, cancellationToken: default);
+
+        public async Task<CortexResult<T>> SendRequestResultAsync<T>(
+            string method,
+            JObject? parameters,
+            TimeSpan? timeout,
+            CancellationToken cancellationToken)
+        {
+            try
+            {
+                var message = await SendRequestAsync(method, parameters, timeout, cancellationToken);
+                return ConvertMessageToResult<T>(message);
+            }
+            catch (OperationCanceledException)
+            {
+                return CortexResult<T>.Fail(CortexErrorCode.Canceled, "Operation canceled.");
+            }
+            catch (TimeoutException tex)
+            {
+                return CortexResult<T>.Fail(CortexErrorCode.Timeout, tex.Message);
+            }
+            catch (ObjectDisposedException odex)
+            {
+                return CortexResult<T>.Fail(CortexErrorCode.InvalidState, odex.Message);
+            }
+            catch (Exception ex)
+            {
+                return CortexResult<T>.Fail(CortexErrorCode.UnknownError, ex.Message);
+            }
+        }
 
         public Task<JObject> SendRequestAsync(
             string method,
@@ -63,54 +108,83 @@ namespace EmotivUnityPlugin.Core
             TimeSpan? timeout,
             CancellationToken cancellationToken)
         {
+            if (_disposed)
+                throw new ObjectDisposedException(nameof(CortexAPI));
+
             if (string.IsNullOrWhiteSpace(method))
                 throw new ArgumentException("Method cannot be null/empty.", nameof(method));
 
             if (timeout.HasValue && timeout.Value <= TimeSpan.Zero)
-                throw new ArgumentOutOfRangeException(nameof(timeout), "Timeout must be greater than TimeSpan.Zero for CortexAPI requests.");
+                throw new TimeoutException("CortexApi request timed out immediately.");
 
-            int requestId;
-            TaskCompletionSource<JObject> tcs;
-            JObject request;
+            var requestId = Interlocked.Increment(ref _requestCounter);
 
-            lock (_syncRoot)
+            var request = new JObject
             {
-                if (_disposed)
-                    throw new ObjectDisposedException(nameof(CortexAPI));
+                ["requestId"] = requestId.ToString(),
+                ["method"] = method,
+            };
 
-                requestId = Interlocked.Increment(ref _requestCounter);
+            if (parameters != null)
+            {
+                request["parameters"] = parameters;
+            }
 
-                request = new JObject
-                {
-                    ["requestId"] = requestId.ToString(),
-                    ["method"] = method,
-                };
+            var tcs = new TaskCompletionSource<JObject>(
+                TaskCreationOptions.RunContinuationsAsynchronously);
 
-                if (parameters != null)
-                {
-                    request["parameters"] = parameters;
-                }
+            _pendingRequests[requestId] = tcs;
+            _pendingMethods[requestId] = method;
 
-                tcs = new TaskCompletionSource<JObject>(
-                    TaskCreationOptions.RunContinuationsAsynchronously);
-
-                _pendingRequests[requestId] = tcs;
-
-                try
-                {
-                    _client.Send(request);
-                }
-                catch
-                {
-                    _pendingRequests.TryRemove(requestId, out _);
-                    throw;
-                }
+            try
+            {
+                _client.Send(request);
+            }
+            catch
+            {
+                _pendingRequests.TryRemove(requestId, out _);
+                _pendingMethods.TryRemove(requestId, out _);
+                throw;
             }
 
             if (timeout == null && !cancellationToken.CanBeCanceled)
                 return tcs.Task;
 
             return WaitForResponseAsync(requestId, tcs, timeout, cancellationToken);
+        }
+
+        private static CortexResult<T> ConvertMessageToResult<T>(JObject message)
+        {
+            if (message == null)
+                return CortexResult<T>.Fail(CortexErrorCode.UnknownError, "Message is null.");
+
+            if (message["error"] is JObject err)
+            {
+                var code = err["code"]?.ToString();
+                var msg = err["message"]?.ToString();
+                var rid = message["requestId"]?.ToString();
+
+                var detail = $"requestId={rid ?? string.Empty} code={code ?? string.Empty} message={msg ?? string.Empty}";
+                return CortexResult<T>.Fail(CortexErrorCode.CortexError, detail);
+            }
+
+            if (message["result"] == null)
+            {
+                var rid = message["requestId"]?.ToString();
+                return CortexResult<T>.Fail(CortexErrorCode.UnknownError, $"Missing result. requestId={rid ?? string.Empty}");
+            }
+
+            try
+            {
+                // If T is JObject, this will round-trip and return a JObject instance.
+                var data = message["result"]!.ToObject<T>();
+                return CortexResult<T>.Ok(data);
+            }
+            catch (Exception ex)
+            {
+                var rid = message["requestId"]?.ToString();
+                return CortexResult<T>.Fail(CortexErrorCode.UnknownError, $"Result parse failed. requestId={rid ?? string.Empty} error={ex.Message}");
+            }
         }
 
         private async Task<JObject> WaitForResponseAsync(
@@ -141,6 +215,7 @@ namespace EmotivUnityPlugin.Core
                         return await tcs.Task;
 
                     _pendingRequests.TryRemove(requestId, out _);
+                    _pendingMethods.TryRemove(requestId, out _);
                     throw new TimeoutException($"CortexAPI request timed out. requestId={requestId}");
                 }
 
@@ -160,6 +235,7 @@ namespace EmotivUnityPlugin.Core
                     return await tcs.Task;
 
                 _pendingRequests.TryRemove(requestId, out _);
+                _pendingMethods.TryRemove(requestId, out _);
 
                 if (winnerTask == cancelTcs.Task)
                     throw new OperationCanceledException(cancellationToken);
@@ -178,7 +254,7 @@ namespace EmotivUnityPlugin.Core
 
         private void OnMessageReceived(object? sender, JObject message)
         {
-            if (Volatile.Read(ref _disposed))
+            if (_disposed)
                 return;
 
             if (message == null)
@@ -194,181 +270,75 @@ namespace EmotivUnityPlugin.Core
                 if (isEventMessage)
                 {
                     CortexLog.Info(Tag, () => $"rx event message: eventCode={message["eventCode"]} msg={PreviewOneLine(message)}");
-                    SafeInvoke(EventMessageReceived, message, nameof(EventMessageReceived));
-                    // Event messages are routed via EventMessageReceived; do not also treat them as unmatched.
+                    EventMessageReceived?.Invoke(this, message);
                     return;
                 }
+                else
+                {
+                    CortexLog.Warn(Tag, () => $"rx message without requestId: msg={PreviewOneLine(message)}");
+                }
 
-                CortexLog.Warn(Tag, () => $"rx message without requestId: msg={PreviewOneLine(message)}");
-                SafeInvoke(UnmatchedMessageReceived, message, nameof(UnmatchedMessageReceived));
+                UnmatchedMessageReceived?.Invoke(this, message);
                 return;
             }
 
             // Progress message should NOT complete the pending request.
             if (message["progress"] != null)
             {
-                if (_pendingRequests.TryGetValue(requestId.Value, out _))
+                if (_pendingRequests.ContainsKey(requestId.Value))
                 {
-                    CortexLog.Info(Tag, () => $"rx progress: requestId={requestId.Value} progress={message["progress"]} msg={PreviewOneLine(message)}");
-                    SafeInvoke(ProgressReceived, message, nameof(ProgressReceived));
+                    _pendingMethods.TryGetValue(requestId.Value, out var method);
+                    CortexLog.Info(Tag, () => $"rx progress: requestId={requestId.Value} method={method ?? string.Empty} progress={message["progress"]} msg={PreviewOneLine(message)}");
+                    ProgressReceived?.Invoke(this, message);
                     return;
                 }
 
                 // Orphan progress
                 CortexLog.Warn(Tag, () => $"rx orphan progress (no pending request): requestId={requestId.Value} progress={message["progress"]} msg={PreviewOneLine(message)}");
-                SafeInvoke(UnmatchedMessageReceived, message, nameof(UnmatchedMessageReceived));
+                UnmatchedMessageReceived?.Invoke(this, message);
                 return;
             }
 
             // Final response (result or error) completes the pending request.
             if (_pendingRequests.TryRemove(requestId.Value, out var tcs))
             {
+                _pendingMethods.TryRemove(requestId.Value, out var method);
                 if (message["error"] != null)
                 {
                     var err = message["error"];
-                    CortexLog.Error(Tag, () => $"rx error: requestId={requestId.Value} code={err?["code"]} message={err?["message"]} msg={PreviewOneLine(message)}");
-                    // Preserve existing behavior: complete the task with the error payload.
-                    tcs.TrySetResult(message);
-                    SafeInvoke(ErrorReceived, message, nameof(ErrorReceived));
+                    CortexLog.Error(Tag, () => $"rx error: requestId={requestId.Value} method={method ?? string.Empty} code={err?["code"]} message={err?["message"]} msg={PreviewOneLine(message)}");
+                    ErrorReceived?.Invoke(this, message);
                 }
                 else if (message["result"] != null)
                 {
-                    CortexLog.Info(Tag, () => $"rx result: requestId={requestId.Value} msg={PreviewOneLine(message)}");
-                    tcs.TrySetResult(message);
-                    SafeInvoke(ResultReceived, message, nameof(ResultReceived));
+                    CortexLog.Info(Tag, () => $"rx result: requestId={requestId.Value} method={method ?? string.Empty} msg={PreviewOneLine(message)}");
+                    ResultReceived?.Invoke(this, message);
                 }
                 else
                 {
-                    CortexLog.Warn(Tag, () => $"rx final response without result/error: requestId={requestId.Value} msg={PreviewOneLine(message)}");
-                    // Signal failure instead of treating this as a successful completion.
-                    tcs.TrySetException(new InvalidOperationException(
-                        $"Final response missing 'result' and 'error' for requestId={requestId.Value}."));
-                    SafeInvoke(UnmatchedMessageReceived, message, nameof(UnmatchedMessageReceived));
+                    CortexLog.Warn(Tag, () => $"rx final response without result/error: requestId={requestId.Value} method={method ?? string.Empty} msg={PreviewOneLine(message)}");
+                    UnmatchedMessageReceived?.Invoke(this, message);
                 }
+
+                tcs.TrySetResult(message);
                 return;
             }
 
             // Orphan final response
             CortexLog.Warn(Tag, () => $"rx orphan final response (no pending request): requestId={requestId.Value} msg={PreviewOneLine(message)}");
-            SafeInvoke(UnmatchedMessageReceived, message, nameof(UnmatchedMessageReceived));
+            UnmatchedMessageReceived?.Invoke(this, message);
         }
 
-        private void SafeInvoke(EventHandler<JObject>? handler, JObject message, string handlerName)
-        {
-            if (handler == null)
-                return;
-
-            try
-            {
-                handler(this, message);
-            }
-            catch (Exception ex)
-            {
-                CortexLog.Error(Tag, () => $"Exception in {handlerName} handler: {ex}");
-            }
-        }
-
-        /// <summary>
-        /// Returns a single-line preview of the given JSON object, capped at <paramref name="maxLen"/> characters.
-        /// Uses a capped writer to avoid allocating very large strings for large payloads.
-        /// </summary>
         private static string PreviewOneLine(JObject obj, int maxLen = 400)
         {
-            if (obj == null) return string.Empty;
-            if (maxLen <= 0) return string.Empty;
-
-            var writer = new CappedStringWriter(maxLen);
-            using (var jsonWriter = new JsonTextWriter(writer) { Formatting = Formatting.None })
-            {
-                obj.WriteTo(jsonWriter);
-            }
-
-            var text = writer.ToString();
+            var text = obj.ToString(Formatting.None);
             if (string.IsNullOrEmpty(text)) return string.Empty;
 
-            if (writer.IsTruncated)
-            {
-                text += "...";
-            }
-
-            return text
+            var preview = text.Length > maxLen ? text.Substring(0, maxLen) + "..." : text;
+            return preview
                 .Replace("\r", "\\r")
                 .Replace("\n", "\\n")
                 .Replace("\t", "\\t");
-        }
-
-        /// <summary>
-        /// A StringWriter that caps the output length at a given maximum number of characters.
-        /// Once the cap is reached, further writes are ignored and <see cref="IsTruncated"/> is set.
-        /// </summary>
-        private sealed class CappedStringWriter : StringWriter
-        {
-            private readonly int _maxLen;
-            public bool IsTruncated { get; private set; }
-
-            public CappedStringWriter(int maxLen)
-            {
-                _maxLen = maxLen;
-            }
-
-            public override void Write(char value)
-            {
-                if (GetStringBuilder().Length >= _maxLen)
-                {
-                    IsTruncated = true;
-                    return;
-                }
-
-                base.Write(value);
-            }
-
-            public override void Write(char[] buffer, int index, int count)
-            {
-                if (buffer == null || count <= 0)
-                    return;
-
-                var sb = GetStringBuilder();
-                var remaining = _maxLen - sb.Length;
-                if (remaining <= 0)
-                {
-                    IsTruncated = true;
-                    return;
-                }
-
-                if (count > remaining)
-                {
-                    base.Write(buffer, index, remaining);
-                    IsTruncated = true;
-                }
-                else
-                {
-                    base.Write(buffer, index, count);
-                }
-            }
-
-            public override void Write(string? value)
-            {
-                if (string.IsNullOrEmpty(value))
-                    return;
-
-                var sb = GetStringBuilder();
-                var remaining = _maxLen - sb.Length;
-                if (remaining <= 0)
-                {
-                    IsTruncated = true;
-                    return;
-                }
-
-                if (value.Length > remaining)
-                {
-                    base.Write(value.Substring(0, remaining));
-                    IsTruncated = true;
-                }
-                else
-                {
-                    base.Write(value);
-                }
-            }
         }
 
         private static int? TryGetIntId(JToken? token)
