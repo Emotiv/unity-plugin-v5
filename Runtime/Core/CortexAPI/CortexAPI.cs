@@ -184,12 +184,11 @@ namespace EmotivUnityPlugin.Core
                 {
                     CortexLog.Info(Tag, () => $"rx event message: eventCode={message["eventCode"]} msg={PreviewOneLine(message)}");
                     EventMessageReceived?.Invoke(this, message);
-                }
-                else
-                {
-                    CortexLog.Warn(Tag, () => $"rx message without requestId: msg={PreviewOneLine(message)}");
+                    // Event messages are routed via EventMessageReceived; do not also treat them as unmatched.
+                    return;
                 }
 
+                CortexLog.Warn(Tag, () => $"rx message without requestId: msg={PreviewOneLine(message)}");
                 UnmatchedMessageReceived?.Invoke(this, message);
                 return;
             }
