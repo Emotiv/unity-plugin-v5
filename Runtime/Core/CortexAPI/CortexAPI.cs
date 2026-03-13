@@ -253,7 +253,7 @@ namespace EmotivUnityPlugin.Core
             SafeInvoke(UnmatchedMessageReceived, message, nameof(UnmatchedMessageReceived));
         }
 
-        private void SafeInvoke(EventHandler<JObject> handler, JObject message, string handlerName)
+        private void SafeInvoke(EventHandler<JObject>? handler, JObject message, string handlerName)
         {
             if (handler == null)
                 return;
