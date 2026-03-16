@@ -9,8 +9,9 @@ namespace Emotiv.Cortex.Service
     {
         private readonly CortexRuntimeContext _context;
         private CortexApi _cortexApi;
-        private IAuthService _auth;
         private CortexRuntimeConfig _config;
+        private IAuthService _auth;
+        private IHeadsetService _headset;
         
         public CortexRuntimeManager(CortexRuntimeConfig config)
         {
@@ -34,12 +35,15 @@ namespace Emotiv.Cortex.Service
         public IAuthService Auth
             => _auth ??= new AuthService(_context, _cortexApi, _config);
         
+        public IHeadsetService Headset
+            => _headset ??= new HeadsetService(_context, _cortexApi);
             
         public void Dispose()
         {
             _cortexApi.CortexStarted -= OnCortexConnectionStarted;
             _cortexApi.Dispose();
             _auth = null;
+            _headset = null;
         }
     }
 }

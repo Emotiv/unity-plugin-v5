@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 namespace Emotiv.Cortex.Models
 {
     public sealed class CortexRuntimeContext
@@ -64,6 +65,29 @@ namespace Emotiv.Cortex.Models
             lock (_lock)
             {
                 _isCortexReady = isReady;
+            }
+        }
+
+        // ------------------------
+        // Headsets
+        // ------------------------
+        private List<Headset> _headsets = new();
+        public List<Headset> Headsets
+        {
+            get
+            {
+                lock (_lock)
+                {
+                    return _headsets;
+                }
+            }
+        }
+
+        public void SetHeadsets(List<Headset> headsets)
+        {
+            lock (_lock)
+            {
+                _headsets = headsets ?? new();
             }
         }
     }
