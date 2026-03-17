@@ -21,10 +21,10 @@ namespace Emotiv.Cortex.Models
     public readonly struct CortexResult<T>
     {
         public bool IsSuccess { get; }
-        public T Data { get; }
+        public T? Data { get; }
         public CortexError Error { get; }
 
-        private CortexResult(bool isSuccess, T data, CortexError error)
+        private CortexResult(bool isSuccess, T? data, CortexError error)
         {
             IsSuccess = isSuccess;
             Data = data;

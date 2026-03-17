@@ -1,6 +1,7 @@
 using System;
 using Emotiv.Cortex.Models;
 using UnityEngine;
+using EmotivUnityPlugin.Core;
 
 namespace Emotiv.Cortex.Service
 {
@@ -23,14 +24,12 @@ namespace Emotiv.Cortex.Service
                 context = unityPlayer.GetStatic<UnityEngine.AndroidJavaObject>("currentActivity");
             }
         #endif
-            _client.Init(context);
-            _client.CortexConnectionStared += OnCortexConnectionStared;
-            _client.Open();
+            _client.CortexStarted += OnCortexConnectionStarted;
         }
         
-        private void OnCortexConnectionStared(object sender, bool isConnected)
+        private void OnCortexConnectionStarted(object sender, bool isConnected)
         {
-            _client.CortexConnectionStared -= OnCortexConnectionStared;
+            _client.CortexStarted -= OnCortexConnectionStarted;
             _context.SetConnectionStatus(isConnected);
             
             if (!isConnected)
@@ -45,7 +44,7 @@ namespace Emotiv.Cortex.Service
             
         public void Dispose()
         {
-            _client.CortexConnectionStared -= OnCortexConnectionStared;
+            _client.CortexStarted -= OnCortexConnectionStarted;
         }
     }
 }

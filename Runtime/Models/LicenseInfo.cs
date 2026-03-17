@@ -1,17 +1,20 @@
 using Newtonsoft.Json;
 using System;
 
-public class LicenseInfo
+namespace Emotiv.Cortex.Models
 {
-    [JsonProperty("licenseId")]
-    public string LicenseId { get; set; }
+    public class LicenseInfo
+    {
+        [JsonProperty("licenseId")]
+        public string LicenseId { get; set; }
 
-    [JsonProperty("expired")]
-    public bool Expired { get; set; }
+        [JsonProperty("expired")]
+        public bool Expired { get; set; }
 
-    [JsonProperty("validFrom")]
-    public DateTimeOffset ValidFrom { get; set; }
+        [JsonProperty("validFrom")]
+        public DateTimeOffset ValidFrom { get; set; }
 
-    [JsonProperty("validTo")]
-    public DateTimeOffset ValidTo { get; set; }
+        [JsonProperty("validTo")]
+        public DateTimeOffset ValidTo { get; set; }
+    }
 }

@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 namespace Emotiv.Cortex.Models
 {
     public sealed class CortexRuntimeContext
@@ -7,25 +6,25 @@ namespace Emotiv.Cortex.Models
         private readonly object _lock = new();
 
         // ------------------------
-        // User
+        // API Info
         // ------------------------
-        private UserDataInfo _user;
-        public UserDataInfo User
+        private ApiDataInfo _apiInfo;
+        public ApiDataInfo ApiInfo
         {
             get
             {
                 lock (_lock)
                 {
-                    return _user;
+                    return _apiInfo;
                 }
             }
         }
 
-        public void SetUser(UserDataInfo user)
+        public void SetApiInfo(ApiDataInfo apiInfo)
         {
             lock (_lock)
             {
-                _user = user;
+                _apiInfo = apiInfo;
             }
         }
 
@@ -41,6 +40,13 @@ namespace Emotiv.Cortex.Models
                 {
                     return _isConnected;
                 }
+            }
+        }
+        public void SetConnectionStatus(bool isConnected)
+        {
+            lock (_lock)
+            {
+                _isConnected = isConnected;
             }
         }
     }
