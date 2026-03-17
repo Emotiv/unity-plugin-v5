@@ -7,7 +7,7 @@ using Newtonsoft.Json.Linq;
 using EmotivUnityPlugin.Core.Logging;
 using Emotiv.Cortex.SDK.Core;
 
-namespace EmotivUnityPlugin.Core
+namespace EmotivUnityPlugin.Runtime.Core.CortexAPI
 {
     /// <summary>
     /// Cortex API request/response correlator on top of <see cref="ICortexClient"/>.
