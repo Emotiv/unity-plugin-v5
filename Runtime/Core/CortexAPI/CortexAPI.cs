@@ -111,8 +111,9 @@ namespace EmotivUnityPlugin.Core
         private readonly ConcurrentDictionary<int, PendingRequest> _pending
             = new ConcurrentDictionary<int, PendingRequest>();
 
-        // Raised when Cortex service has started (derived from native log push message).
-        public event EventHandler<string>? CortexStarted;
+        // Raised when Cortex transport is ready to send requests.
+        // `true` means the underlying ICortexClient has reported Started=true.
+        public event EventHandler<bool>? CortexStarted;
 
         // Dedicated signals per event code
         public event EventHandler<ApiEvent>? Event0_DataStreamsCanceled;
@@ -193,7 +194,7 @@ namespace EmotivUnityPlugin.Core
             {
                 if (_cortexStartedTcs.TrySetResult(true))
                 {
-                    CortexStarted?.Invoke(this, "Started=true");
+                    CortexStarted?.Invoke(this, true);
                 }
             }
 
