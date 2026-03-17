@@ -7,7 +7,7 @@ using Newtonsoft.Json.Linq;
 using EmotivUnityPlugin.Core.Logging;
 using Emotiv.Cortex.SDK.Core;
 
-namespace EmotivUnityPlugin.Runtime.Core.CortexAPI
+namespace EmotivUnityPlugin.Core
 {
     /// <summary>
     /// Cortex API request/response correlator on top of <see cref="ICortexClient"/>.
@@ -85,54 +85,6 @@ namespace EmotivUnityPlugin.Runtime.Core.CortexAPI
             }
         }
 
-        public readonly struct ApiProgress
-        {
-            public int RequestId { get; }
-            public string Method { get; }
-            public JObject Progress { get; }
-            public JObject Raw { get; }
-
-            public ApiProgress(int requestId, string method, JObject progress, JObject raw)
-            {
-                RequestId = requestId;
-                Method = method ?? string.Empty;
-                Progress = progress ?? new JObject();
-                Raw = raw ?? new JObject();
-            }
-        }
-
-        public readonly struct ApiResult
-        {
-            public int RequestId { get; }
-            public string Method { get; }
-            public JToken Result { get; }
-            public JObject Raw { get; }
-
-            public ApiResult(int requestId, string method, JToken result, JObject raw)
-            {
-                RequestId = requestId;
-                Method = method ?? string.Empty;
-                Result = result ?? JValue.CreateNull();
-                Raw = raw ?? new JObject();
-            }
-        }
-
-        public readonly struct ApiError
-        {
-            public int RequestId { get; }
-            public string Method { get; }
-            public JObject Error { get; }
-            public JObject Raw { get; }
-
-            public ApiError(int requestId, string method, JObject error, JObject raw)
-            {
-                RequestId = requestId;
-                Method = method ?? string.Empty;
-                Error = error ?? new JObject();
-                Raw = raw ?? new JObject();
-            }
-        }
-
         private sealed class PendingRequest
         {
             public TaskCompletionSource<JObject> Completion { get; }
@@ -158,10 +110,6 @@ namespace EmotivUnityPlugin.Runtime.Core.CortexAPI
 
         private readonly ConcurrentDictionary<int, PendingRequest> _pending
             = new ConcurrentDictionary<int, PendingRequest>();
-
-        public event EventHandler<ApiProgress>? ProgressReceived;
-        public event EventHandler<ApiResult>? ResultReceived;
-        public event EventHandler<ApiError>? ErrorReceived;
 
         // Raised when Cortex service has started (derived from native log push message).
         public event EventHandler<string>? CortexStarted;
@@ -512,6 +460,7 @@ namespace EmotivUnityPlugin.Runtime.Core.CortexAPI
                 if (_pending.TryGetValue(requestId.Value, out var pendingRequest))
                 {
                     CortexLog.Info(Tag, () => $"rx progress: requestId={requestId.Value} method={pendingRequest.Method} progress={message["progress"]} msg={PreviewOneLine(message)}");
+
                     if (pendingRequest.OnProgress != null)
                     {
                         try
@@ -524,9 +473,6 @@ namespace EmotivUnityPlugin.Runtime.Core.CortexAPI
                         }
                     }
 
-                    var progressObj = message["progress"] as JObject
-                                      ?? new JObject { ["value"] = message["progress"] };
-                    ProgressReceived?.Invoke(this, new ApiProgress(requestId.Value, pendingRequest.Method, progressObj, message));
                     return;
                 }
 
@@ -539,15 +485,6 @@ namespace EmotivUnityPlugin.Runtime.Core.CortexAPI
                 if (_pending.TryRemove(requestId.Value, out var pendingToComplete))
                 {
                     CortexLog.Info(Tag, () => $"rx response: requestId={requestId.Value} method={pendingToComplete.Method} msg={PreviewOneLine(message)}");
-
-                    if (message["error"] is JObject err)
-                    {
-                        ErrorReceived?.Invoke(this, new ApiError(requestId.Value, pendingToComplete.Method, err, message));
-                    }
-                    else if (message["result"] != null)
-                    {
-                        ResultReceived?.Invoke(this, new ApiResult(requestId.Value, pendingToComplete.Method, message["result"]!, message));
-                    }
 
                     pendingToComplete.Completion.TrySetResult(message);
                     return;
@@ -575,9 +512,8 @@ namespace EmotivUnityPlugin.Runtime.Core.CortexAPI
 
             var label = message["label"]?.ToString() ?? string.Empty;
 
-            // Data payload can be in 'data' or 'Data' depending on casing.
-            var dataObj = message["data"] as JObject
-                          ?? message["Data"] as JObject
+            // V5 event payload field is `Data` (capital D).
+            var dataObj = message["Data"] as JObject
                           ?? new JObject();
 
             apiEvent = new ApiEvent(code, label, dataObj, message);
