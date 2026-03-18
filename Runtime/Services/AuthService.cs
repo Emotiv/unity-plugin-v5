@@ -166,7 +166,7 @@ namespace Emotiv.Cortex.Service
             {
                 ["clientId"] = _config.ClientId,
                 ["clientSecret"] = _config.ClientSecret,
-                ["authCode"] = code
+                ["code"] = code
             };
 
             var result = await _cortexApi.SendRequestResultAsync(
