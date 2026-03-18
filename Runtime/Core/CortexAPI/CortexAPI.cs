@@ -20,41 +20,11 @@ namespace EmotivUnityPlugin.Core
     {
         private const string Tag = "[CortexAPI]";
 
-        // V5 event codes (referenced from V4 warning codes list)
+        // Representative V5 event codes.
+        // Keep this intentionally small: V5 event codes are not fully defined/stable here.
         public enum CortexEventCode
         {
-            DataStreamsCanceled = 0,
-            SessionAutoClosed = 1,
-            UserLoggedIn = 2,
-            UserLoggedOut = 3,
-            AppAccessGranted = 9,
-            AppAccessDeclined = 10,
-            ProfileLoaded = 13,
-            ProfileUnloaded = 14,
-            ProfileAutoUnloaded = 15,
-            EulaAccepted = 17,
-            RecordSaved = 18,
-            DiskSpaceLow = 19,
-            DiskSpaceCritical = 20,
-            UserOptOutChanged = 21,
-            CortexOptOutChanged = 22,
-            CortexServiceReady = 23,
-            LicenseExpiringSoon = 26,
-            DataPostProcessingFinished = 30,
-            RecordSyncStatusChanged = 32,
-
-            HeadsetConnectFailed100 = 100,
-            HeadsetConnectFailed101 = 101,
-            HeadsetConnectTimeout = 102,
-            HeadsetDisconnectedTimeout = 103,
             HeadsetConnected = 104,
-
-            HeadsetConfigUpdated = 110,
-            HeadsetConfigUpdateFailed = 111,
-            HeadsetConfigUsbDongleRequired = 112,
-            EpocBluetoothConfigIncompatible = 113,
-
-            HeadsetScanFinished = 142,
         }
 
         public readonly struct ApiEvent
@@ -87,8 +57,15 @@ namespace EmotivUnityPlugin.Core
 
         private sealed class PendingRequest
         {
+            // Completes with the *final* envelope for this requestId (result or error).
+            // Progress packets do not complete this TCS.
             public TaskCompletionSource<JObject> Completion { get; }
+
+            // Optional per-request progress callback.
+            // Only APIs that emit `progress` should pass this callback.
             public Action<JObject>? OnProgress { get; }
+
+            // Stored for logging/telemetry only (helps when parsing orphan packets).
             public string Method { get; }
 
             public PendingRequest(TaskCompletionSource<JObject> completion, Action<JObject>? onProgress, string method)
@@ -100,14 +77,22 @@ namespace EmotivUnityPlugin.Core
         }
 
         private readonly ICortexClient _client;
+
+        // Transport start status from ICortexClient.Started.
+        // - true: native bridge is up and we can begin sending.
+        // - false: init failed.
         private readonly TaskCompletionSource<bool> _startedTcs
             = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
 
+        // Readiness gate exposed by CortexAPI.
+        // In this implementation, readiness is equivalent to ICortexClient.Started == true.
         private readonly TaskCompletionSource<bool> _cortexStartedTcs
             = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
 
         private int _requestCounter;
 
+        // Pending requests keyed by requestId.
+        // Used to correlate async responses back to the awaiting caller.
         private readonly ConcurrentDictionary<int, PendingRequest> _pending
             = new ConcurrentDictionary<int, PendingRequest>();
 
@@ -115,36 +100,9 @@ namespace EmotivUnityPlugin.Core
         // `true` means the underlying ICortexClient has reported Started=true.
         public event EventHandler<bool>? CortexStarted;
 
-        // Dedicated signals per event code
-        public event EventHandler<ApiEvent>? Event0_DataStreamsCanceled;
-        public event EventHandler<ApiEvent>? Event1_SessionAutoClosed;
-        public event EventHandler<ApiEvent>? Event2_UserLoggedIn;
-        public event EventHandler<ApiEvent>? Event3_UserLoggedOut;
-        public event EventHandler<ApiEvent>? Event9_AppAccessGranted;
-        public event EventHandler<ApiEvent>? Event10_AppAccessDeclined;
-        public event EventHandler<ApiEvent>? Event13_ProfileLoaded;
-        public event EventHandler<ApiEvent>? Event14_ProfileUnloaded;
-        public event EventHandler<ApiEvent>? Event15_ProfileAutoUnloaded;
-        public event EventHandler<ApiEvent>? Event17_EulaAccepted;
-        public event EventHandler<ApiEvent>? Event18_RecordSaved;
-        public event EventHandler<ApiEvent>? Event19_DiskSpaceLow;
-        public event EventHandler<ApiEvent>? Event20_DiskSpaceCritical;
-        public event EventHandler<ApiEvent>? Event21_UserOptOutChanged;
-        public event EventHandler<ApiEvent>? Event22_CortexOptOutChanged;
+        // Dedicated signals for representative event codes.
         public event EventHandler<ApiEvent>? Event23_CortexServiceReady;
-        public event EventHandler<ApiEvent>? Event26_LicenseExpiringSoon;
-        public event EventHandler<ApiEvent>? Event30_DataPostProcessingFinished;
-        public event EventHandler<ApiEvent>? Event32_RecordSyncStatusChanged;
-        public event EventHandler<ApiEvent>? Event100_HeadsetConnectFailed;
-        public event EventHandler<ApiEvent>? Event101_HeadsetConnectFailed;
-        public event EventHandler<ApiEvent>? Event102_HeadsetConnectTimeout;
-        public event EventHandler<ApiEvent>? Event103_HeadsetDisconnectedTimeout;
         public event EventHandler<ApiEvent>? Event104_HeadsetConnected;
-        public event EventHandler<ApiEvent>? Event110_HeadsetConfigUpdated;
-        public event EventHandler<ApiEvent>? Event111_HeadsetConfigUpdateFailed;
-        public event EventHandler<ApiEvent>? Event112_HeadsetConfigUsbDongleRequired;
-        public event EventHandler<ApiEvent>? Event113_EpocBluetoothConfigIncompatible;
-        public event EventHandler<ApiEvent>? Event142_HeadsetScanFinished;
         public event EventHandler<ApiEvent>? EventUnknown;
 
         private bool _disposed;
@@ -154,7 +112,7 @@ namespace EmotivUnityPlugin.Core
         /// It creates the platform <see cref="ICortexClient"/>, calls <c>Init()</c>, and waits for <c>Started=true</c>
         /// automatically before sending the first request.
         /// </summary>
-        /// <param name="startedTimeout">How long to wait for <c>Started=true</c> before failing requests.</param>
+        /// <param name="startedTimeout">Reserved for API compatibility; currently unused (no implicit timeouts).</param>
         public CortexAPI(TimeSpan? startedTimeout = null)
         {
             _client = CortexClientFactory.Create();
@@ -163,7 +121,7 @@ namespace EmotivUnityPlugin.Core
 
         private void InitializeAndStartClient()
         {
-            // Subscribe before Init so we don't miss Started.
+            // Subscribe before Init so we don't miss Started / early packets.
             _client.Started += OnClientStarted;
             _client.MessageReceived += OnMessageReceived;
 
@@ -214,6 +172,7 @@ namespace EmotivUnityPlugin.Core
 
             foreach (var pending in _pending.Values)
             {
+                // Unblock any awaiting callers.
                 pending.Completion.TrySetException(new ObjectDisposedException(nameof(CortexAPI)));
             }
 
@@ -225,6 +184,8 @@ namespace EmotivUnityPlugin.Core
 
         private Task<bool> WaitForStartedAsync() => _startedTcs.Task;
 
+        // Non-throwing readiness helper.
+        // With timeout <= 0, this is a fast "is-ready" check (no waiting).
         public async Task<bool> WaitForCortexStartedAsync(TimeSpan? timeout = null)
         {
             // Default behavior is non-blocking: if timeout is not provided (or <= 0), just return current state.
@@ -250,6 +211,7 @@ namespace EmotivUnityPlugin.Core
                 if (_disposed)
                     throw new ObjectDisposedException(nameof(CortexAPI));
 
+                // Hard gate: never send requests until the transport says it's started.
                 var startedOk = await WaitForStartedAsync();
                 if (startedOk != true)
                 {
@@ -262,6 +224,7 @@ namespace EmotivUnityPlugin.Core
                 if (timeout.HasValue && timeout.Value <= TimeSpan.Zero)
                     throw new TimeoutException("CortexApi request timed out immediately.");
 
+                // requestId must be unique per request; used for correlating responses.
                 var requestId = Interlocked.Increment(ref _requestCounter);
 
                 JToken? parametersToken = null;
@@ -272,6 +235,7 @@ namespace EmotivUnityPlugin.Core
 
                 var request = new JObject
                 {
+                    // Cortex protocol uses requestId as string in some SDK paths; we normalize to string.
                     ["requestId"] = requestId.ToString(),
                     ["method"] = method,
                 };
@@ -284,6 +248,7 @@ namespace EmotivUnityPlugin.Core
                 var tcs = new TaskCompletionSource<JObject>(
                     TaskCreationOptions.RunContinuationsAsynchronously);
 
+                // Insert into the pending map BEFORE sending, so we can catch fast responses.
                 _pending[requestId] = new PendingRequest(tcs, onProgress, method);
 
                 try
@@ -292,6 +257,7 @@ namespace EmotivUnityPlugin.Core
                 }
                 catch
                 {
+                    // If Send throws, remove the pending entry to avoid leaks.
                     _pending.TryRemove(requestId, out _);
                     throw;
                 }
@@ -303,6 +269,7 @@ namespace EmotivUnityPlugin.Core
                 }
                 else
                 {
+                    // Explicit per-request timeout only.
                     message = await WaitForResponseAsync(requestId, tcs, timeout);
                 }
 
@@ -327,6 +294,7 @@ namespace EmotivUnityPlugin.Core
             if (message == null)
                 return CortexResult<T>.Fail(CortexErrorCode.UnknownError, "Message is null.");
 
+            // Error envelopes use { error: { code, message, data? }, requestId }.
             if (message["error"] is JObject err)
             {
                 var rid = message["requestId"]?.ToString() ?? string.Empty;
@@ -420,7 +388,10 @@ namespace EmotivUnityPlugin.Core
                 if (message == null)
                     return;
 
-                var isEventMessage = message["event"] != null || message["eventCode"] != null;
+                // Two broad categories of inbound packets in this wrapper:
+                // 1) Push events: { event, ... }
+                // 2) Request-correlated packets: { requestId, result|error|progress }
+                var isEventMessage = message["event"] != null;
 
                 int? requestId = null;
                 var requestIdText = message["requestId"]?.ToString();
@@ -455,7 +426,8 @@ namespace EmotivUnityPlugin.Core
                     return;
                 }
 
-            // Progress message should NOT complete the pending request.
+            // Progress packets should NOT complete the pending request.
+            // They are optional and only routed to the per-request callback.
             if (message["progress"] != null)
             {
                 if (_pending.TryGetValue(requestId.Value, out var pendingRequest))
@@ -487,6 +459,7 @@ namespace EmotivUnityPlugin.Core
                 {
                     CortexLog.Info(Tag, () => $"rx response: requestId={requestId.Value} method={pendingToComplete.Method} msg={PreviewOneLine(message)}");
 
+                    // Complete the awaiting call site with the final envelope.
                     pendingToComplete.Completion.TrySetResult(message);
                     return;
                 }
@@ -505,7 +478,7 @@ namespace EmotivUnityPlugin.Core
             if (message == null) return false;
 
             // Required: event code
-            var eventToken = message["event"] ?? message["eventCode"];
+            var eventToken = message["event"];
             if (eventToken == null) return false;
 
             var eventText = eventToken.ToString();
@@ -523,39 +496,10 @@ namespace EmotivUnityPlugin.Core
 
         private void EmitEventByCode(ApiEvent e)
         {
+            // Route by numeric code. The enum above is intentionally non-exhaustive.
             switch (e.Code)
             {
-                case 0: Event0_DataStreamsCanceled?.Invoke(this, e); break;
-                case 1: Event1_SessionAutoClosed?.Invoke(this, e); break;
-                case 2: Event2_UserLoggedIn?.Invoke(this, e); break;
-                case 3: Event3_UserLoggedOut?.Invoke(this, e); break;
-                case 9: Event9_AppAccessGranted?.Invoke(this, e); break;
-                case 10: Event10_AppAccessDeclined?.Invoke(this, e); break;
-                case 13: Event13_ProfileLoaded?.Invoke(this, e); break;
-                case 14: Event14_ProfileUnloaded?.Invoke(this, e); break;
-                case 15: Event15_ProfileAutoUnloaded?.Invoke(this, e); break;
-                case 17: Event17_EulaAccepted?.Invoke(this, e); break;
-                case 18: Event18_RecordSaved?.Invoke(this, e); break;
-                case 19: Event19_DiskSpaceLow?.Invoke(this, e); break;
-                case 20: Event20_DiskSpaceCritical?.Invoke(this, e); break;
-                case 21: Event21_UserOptOutChanged?.Invoke(this, e); break;
-                case 22: Event22_CortexOptOutChanged?.Invoke(this, e); break;
-                case 23:
-                    Event23_CortexServiceReady?.Invoke(this, e);
-                    break;
-                case 26: Event26_LicenseExpiringSoon?.Invoke(this, e); break;
-                case 30: Event30_DataPostProcessingFinished?.Invoke(this, e); break;
-                case 32: Event32_RecordSyncStatusChanged?.Invoke(this, e); break;
-                case 100: Event100_HeadsetConnectFailed?.Invoke(this, e); break;
-                case 101: Event101_HeadsetConnectFailed?.Invoke(this, e); break;
-                case 102: Event102_HeadsetConnectTimeout?.Invoke(this, e); break;
-                case 103: Event103_HeadsetDisconnectedTimeout?.Invoke(this, e); break;
                 case 104: Event104_HeadsetConnected?.Invoke(this, e); break;
-                case 110: Event110_HeadsetConfigUpdated?.Invoke(this, e); break;
-                case 111: Event111_HeadsetConfigUpdateFailed?.Invoke(this, e); break;
-                case 112: Event112_HeadsetConfigUsbDongleRequired?.Invoke(this, e); break;
-                case 113: Event113_EpocBluetoothConfigIncompatible?.Invoke(this, e); break;
-                case 142: Event142_HeadsetScanFinished?.Invoke(this, e); break;
                 default: EventUnknown?.Invoke(this, e); break;
             }
         }

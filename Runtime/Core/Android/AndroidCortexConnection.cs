@@ -1,5 +1,7 @@
 #if UNITY_ANDROID
 using System;
+using System.Collections.Generic;
+using System.Threading;
 using Newtonsoft.Json.Linq;
 using UnityEngine;
 using EmotivUnityPlugin.Core.Logging;
@@ -8,10 +10,16 @@ namespace EmotivUnityPlugin.Core
 {
     /// <summary>
     /// Android connection that wraps the Java plugin (CortexLibActivity/CortexLibManager).
+    /// 
+    /// Important: the Java side behaves like a singleton; calling start(proxy) multiple times can overwrite callbacks.
+    /// We therefore use a single shared Java proxy and fan-out callbacks to all active C# connections.
     /// </summary>
     public sealed class AndroidCortexConnection : CortexConnectionBase
     {
         private const string Tag = "[AndroidCortexConnection]";
+
+        private static int NextInstanceId;
+        private readonly int _instanceId = Interlocked.Increment(ref NextInstanceId);
 
         private static string Step(string function) => $"Step {nameof(AndroidCortexConnection)}.{function} ";
 
@@ -26,15 +34,100 @@ namespace EmotivUnityPlugin.Core
                 .Replace("\t", "\\t");
         }
 
-        private AndroidJavaObject? _cortexLibManager;
-        // Android start is asynchronous: Java will invoke onCortexStarted() sometime after start().
-        // We use IsStarted (from CortexConnectionBase) to warn when Send() happens too early.
+        private static readonly object SharedLock = new object();
+        private static AndroidJavaObject? SharedManager;
+        private static SharedResponseProxy? SharedResponse;
+        private static SharedLogProxy? SharedLog;
+        private static int SharedRefCount;
+        private static bool SharedStarted;
+        private static readonly List<WeakReference<AndroidCortexConnection>> SharedConnections
+            = new List<WeakReference<AndroidCortexConnection>>();
 
-        private AndroidJavaProxy? _responseProxy;
-        private AndroidJavaProxy? _logProxy;
+        private static void SharedDispatchResponse(string msg)
+        {
+            WeakReference<AndroidCortexConnection>[] snapshot;
+            lock (SharedLock) { snapshot = SharedConnections.ToArray(); }
+
+            foreach (var wr in snapshot)
+            {
+                if (wr.TryGetTarget(out var conn) && conn != null)
+                    conn.HandleResponse(msg);
+            }
+        }
+
+        private static void SharedDispatchStarted()
+        {
+            WeakReference<AndroidCortexConnection>[] snapshot;
+            lock (SharedLock)
+            {
+                SharedStarted = true;
+                snapshot = SharedConnections.ToArray();
+            }
+
+            foreach (var wr in snapshot)
+            {
+                if (wr.TryGetTarget(out var conn) && conn != null)
+                    conn.HandleStarted();
+            }
+        }
+
+        private static void SharedDispatchLog(string msg)
+        {
+            WeakReference<AndroidCortexConnection>[] snapshot;
+            lock (SharedLock) { snapshot = SharedConnections.ToArray(); }
+
+            foreach (var wr in snapshot)
+            {
+                if (wr.TryGetTarget(out var conn) && conn != null)
+                    conn.HandleLog(msg);
+            }
+        }
+
+        // Per-instance reference to the shared Java manager.
+        private AndroidJavaObject? _cortexLibManager;
+
+        // Tracks whether this instance has incremented SharedRefCount and registered in SharedConnections.
+        private bool _registeredWithShared;
 
         // Callbacks may arrive after Close(); guard to avoid spurious logs/exceptions.
         private volatile bool _isDisposed;
+
+        private void UnregisterFromShared(bool stopIfLast)
+        {
+            AndroidJavaObject? managerToStop = null;
+
+            lock (SharedLock)
+            {
+                if (_registeredWithShared)
+                {
+                    for (var i = SharedConnections.Count - 1; i >= 0; i--)
+                    {
+                        if (!SharedConnections[i].TryGetTarget(out var target) || target == null || ReferenceEquals(target, this))
+                            SharedConnections.RemoveAt(i);
+                    }
+
+                    if (SharedRefCount > 0)
+                        SharedRefCount--;
+
+                    _registeredWithShared = false;
+                }
+
+                if (stopIfLast && SharedRefCount == 0)
+                {
+                    managerToStop = SharedManager;
+                    SharedManager = null;
+                    SharedResponse = null;
+                    SharedLog = null;
+                    SharedStarted = false;
+                }
+            }
+
+            if (managerToStop != null)
+            {
+                try { managerToStop.Call("stop"); }
+                catch (Exception ex) { CortexLog.Warn(Tag, () => $"{Step(nameof(Close))} stop() threw: {ex}"); }
+            }
+        }
 
         private void HandleResponse(string message)
         {
@@ -44,12 +137,53 @@ namespace EmotivUnityPlugin.Core
             try
             {
                 CortexLog.Info(Tag, () => $"{Step("OnCortexResponse")} response={PreviewOneLine(message)}");
-                EmitMessage(ParseJsonObjectOrThrow(message, "cortex response"));
+                EmitMessage(ParseJsonObjectOrWrap(message, "cortex response"));
             }
             catch (Exception ex)
             {
                 CortexLog.Error(Tag, () => $"{Step("OnCortexResponse")} handler threw: {ex.Message}", ex);
             }
+        }
+
+        private static JObject ParseJsonObjectOrWrap(string text, string payloadName)
+        {
+            if (string.IsNullOrEmpty(text))
+                return WrapRawText(string.Empty, "raw");
+
+            JObject? TryParseObject(string candidate)
+            {
+                if (string.IsNullOrWhiteSpace(candidate))
+                    return null;
+
+                try
+                {
+                    var token = JToken.Parse(candidate);
+                    return token as JObject;
+                }
+                catch
+                {
+                    return null;
+                }
+            }
+
+            var obj = TryParseObject(text);
+            if (obj != null) return obj;
+
+            var trimmed = text.Trim('\0', ' ', '\r', '\n', '\t');
+            obj = TryParseObject(trimmed);
+            if (obj != null) return obj;
+
+            var firstBrace = trimmed.IndexOf('{');
+            var lastBrace = trimmed.LastIndexOf('}');
+            if (firstBrace >= 0 && lastBrace > firstBrace)
+            {
+                var slice = trimmed.Substring(firstBrace, lastBrace - firstBrace + 1);
+                obj = TryParseObject(slice);
+                if (obj != null) return obj;
+            }
+
+            CortexLog.Warn(Tag, () => $"{payloadName} is not a valid JSON object; wrapping raw. preview={PreviewOneLine(trimmed)}");
+            return WrapRawText(trimmed, "raw");
         }
 
         private void HandleStarted()
@@ -75,8 +209,7 @@ namespace EmotivUnityPlugin.Core
             try
             {
                 CortexLog.Info(Tag, () => $"{Step("OnCortexLog")} log={PreviewOneLine(message)}");
-                // Android log callback is a plain string (not JSON)
-                EmitLog(WrapRawText(message));
+                EmitLog(WrapRawText(message, "message"));
             }
             catch (Exception ex)
             {
@@ -84,97 +217,102 @@ namespace EmotivUnityPlugin.Core
             }
         }
 
-        private sealed class ResponseProxy : AndroidJavaProxy
+        private sealed class SharedResponseProxy : AndroidJavaProxy
         {
-            private readonly AndroidCortexConnection _outer;
-
-            public ResponseProxy(AndroidCortexConnection outer)
-                : base("com.emotiv.unityplugin.CortexConnectionInterface")
-            {
-                _outer = outer;
-            }
-
-            public void onReceivedMessage(string msg) => _outer.HandleResponse(msg);
-
-            public void onCortexStarted() => _outer.HandleStarted();
+            public SharedResponseProxy() : base("com.emotiv.unityplugin.CortexConnectionInterface") { }
+            public void onReceivedMessage(string msg) => SharedDispatchResponse(msg);
+            public void onCortexStarted() => SharedDispatchStarted();
         }
 
-        private sealed class LogProxy : AndroidJavaProxy
+        private sealed class SharedLogProxy : AndroidJavaProxy
         {
-            private readonly AndroidCortexConnection _outer;
-
-            public LogProxy(AndroidCortexConnection outer)
-                : base("com.emotiv.unityplugin.JavaLogInterface")
-            {
-                _outer = outer;
-            }
-
-            public void onReceivedLog(string msg) => _outer.HandleLog(msg);
+            public SharedLogProxy() : base("com.emotiv.unityplugin.JavaLogInterface") { }
+            public void onReceivedLog(string msg) => SharedDispatchLog(msg);
         }
 
         public override bool Init(object? context = null)
         {
-            CortexLog.Info(Tag, () => $"{Step(nameof(Init))} contextType={context?.GetType().FullName ?? "null"}");
-            Close();
+            CortexLog.Info(Tag, () => $"{Step(nameof(Init))} instanceId={_instanceId} contextType={context?.GetType().FullName ?? "null"}");
             ResetStarted();
             _isDisposed = false;
+
+            // If this instance was previously initialized, unregister its old shared registration.
+            // IMPORTANT: do NOT stop the shared Java manager here; other connections may be using it.
+            UnregisterFromShared(stopIfLast: false);
+            _cortexLibManager = null;
 
             var activity = context as AndroidJavaObject;
             if (activity == null)
             {
                 CortexLog.Error(Tag, () => $"{Step(nameof(Init))} Expected AndroidJavaObject activity in context.");
+                // If this init attempt effectively removed the last active ref, ensure the shared manager is stopped.
+                UnregisterFromShared(stopIfLast: true);
                 SetStarted(false);
                 return false;
             }
 
-            AndroidJavaObject? cortexLibManager = null;
-            var initialized = false;
+            // Register this instance for shared dispatch.
+            lock (SharedLock)
+            {
+                SharedConnections.Add(new WeakReference<AndroidCortexConnection>(this));
+                SharedRefCount++;
+                _registeredWithShared = true;
+            }
+
+            // If already started previously, reflect immediately.
+            lock (SharedLock)
+            {
+                if (SharedStarted)
+                    SetStarted(true);
+            }
 
             try
             {
-                CortexLog.Info(Tag, () => $"{Step(nameof(Init))} Creating Android proxies");
-                var responseProxy = new ResponseProxy(this);
-                var logProxy = new LogProxy(this);
-
-                CortexLog.Info(Tag, () => $"{Step(nameof(Init))} Creating CortexLibManager...");
                 var application = activity.Call<AndroidJavaObject>("getApplication");
 
+                lock (SharedLock)
+                {
+                    SharedResponse ??= new SharedResponseProxy();
+                    SharedLog ??= new SharedLogProxy();
+
+                    if (SharedManager != null)
+                    {
+                        _cortexLibManager = SharedManager;
+                        return true;
+                    }
+                }
+
+                AndroidJavaObject? manager;
                 using (var cortexLibActivityClass = new AndroidJavaClass("com.emotiv.unityplugin.CortexLibActivity"))
                 {
-                    cortexLibManager = cortexLibActivityClass.CallStatic<AndroidJavaObject>("getInstance");
+                    manager = cortexLibActivityClass.CallStatic<AndroidJavaObject>("getInstance");
                 }
-                if (cortexLibManager == null)
+
+                if (manager == null)
                 {
                     CortexLog.Error(Tag, () => $"{Step(nameof(Init))} CortexLibManager is null.");
                     SetStarted(false);
                     return false;
                 }
 
-                CortexLog.Info(Tag, () => $"{Step(nameof(Init))} load + setJavaLogInterface + start(responseProxy)");
-                cortexLibManager.Call("load", application, activity);
-                cortexLibManager.Call("setJavaLogInterface", logProxy);
-                cortexLibManager.Call("start", responseProxy);
+                CortexLog.Info(Tag, () => $"{Step(nameof(Init))} load + setJavaLogInterface + start(sharedProxy)");
+                manager.Call("load", application, activity);
+                manager.Call("setJavaLogInterface", SharedLog);
+                manager.Call("start", SharedResponse);
 
-                _responseProxy = responseProxy;
-                _logProxy = logProxy;
+                lock (SharedLock)
+                {
+                    SharedManager = manager;
+                    _cortexLibManager = SharedManager;
+                }
 
-                _cortexLibManager = cortexLibManager;
-                cortexLibManager = null;
-
-                initialized = true;
                 return true;
             }
-            finally
+            catch
             {
-                if (!initialized)
-                {
-                    try { cortexLibManager?.Call("stop"); } catch { /* ignore */ }
-
-                    _cortexLibManager = null;
-                    _responseProxy = null;
-                    _logProxy = null;
-                    ResetStarted();
-                }
+                // Unregister on init failure
+                Close();
+                throw;
             }
         }
 
@@ -192,31 +330,21 @@ namespace EmotivUnityPlugin.Core
                 CortexLog.Warn(Tag, () => $"{Step(nameof(Send))} Sending before started callback.");
             }
 
-            var requestText = StringFromObject(request);
+            var requestText = stringFromObject(request);
             CortexLog.Info(Tag, () => $"{Step(nameof(Send))} request={PreviewOneLine(requestText)}");
             _cortexLibManager.Call("sendRequest", requestText);
         }
 
         public override void Close()
         {
-            CortexLog.Info(Tag, () => $"{Step(nameof(Close))}");
+            CortexLog.Info(Tag, () => $"{Step(nameof(Close))} instanceId={_instanceId}");
 
             _isDisposed = true;
 
-            try
-            {
-                _cortexLibManager?.Call("stop");
-            }
-            catch (Exception ex)
-            {
-                CortexLog.Warn(Tag, () => $"{Step(nameof(Close))} stop() threw: {ex}");
-            }
+            UnregisterFromShared(stopIfLast: true);
 
             _cortexLibManager = null;
             ResetStarted();
-
-            _responseProxy = null;
-            _logProxy = null;
         }
     }
 }
