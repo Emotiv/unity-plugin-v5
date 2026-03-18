@@ -36,6 +36,9 @@ namespace Emotiv.Cortex.Service
         /// <summary>
         /// Logs out the current user and clears local auth state.
         /// </summary>
-        void Logout();
+        /// <returns>
+        /// A <see cref="CortexResult{T}"/> containing the resulting <see cref="ApiDataInfo"/> or error.
+        /// </returns>
+        Task<CortexResult<ApiDataInfo>> Logout();
     }
 }

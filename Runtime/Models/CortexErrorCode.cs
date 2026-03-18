@@ -8,7 +8,7 @@ namespace Emotiv.Cortex.Models
         NotInitialized = 1002,
         InvalidState = 1003,
         CortexError = 1004,
-        NoUserLogin = 1005, // Indicates that there is no user logged in.
+        NoApiInfoData = 1005, // Indicates that there is no API info data available.
         AuthorizationFailed = 1006, // Indicates that the authorization process failed overall.
         LicenseError = 1007, // Indicates that there is an issue with the license (e.g., invalid or expired license).
         HeadsetNotFound = 1008, // Indicates that the specified headset could not be found.

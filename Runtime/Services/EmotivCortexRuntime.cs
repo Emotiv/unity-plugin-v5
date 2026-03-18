@@ -8,13 +8,15 @@ namespace Emotiv.Cortex.Service
     public class EmotivCortexRuntime : IEmotivCortexRuntime
     {
         private readonly CortexRuntimeContext _context;
-        private CortexAPI _client;
+        private CortexAPI _cortexApi;
         private IAuthService _auth;
+        EmotivCortexConfig _config;
         
-        public EmotivCortexRuntime()
+        public EmotivCortexRuntime(EmotivCortexConfig config)
         {
             _context = new CortexRuntimeContext();
-            _client = new CortexAPI();
+            _cortexApi = new CortexAPI();
+            _config = config ?? throw new ArgumentNullException(nameof(config));
 
 
             object context = null;
@@ -24,12 +26,12 @@ namespace Emotiv.Cortex.Service
                 context = unityPlayer.GetStatic<UnityEngine.AndroidJavaObject>("currentActivity");
             }
         #endif
-            _client.CortexStarted += OnCortexConnectionStarted;
+            _cortexApi.CortexStarted += OnCortexConnectionStarted;
         }
         
         private void OnCortexConnectionStarted(object sender, bool isConnected)
         {
-            _client.CortexStarted -= OnCortexConnectionStarted;
+            _cortexApi.CortexStarted -= OnCortexConnectionStarted;
             _context.SetConnectionStatus(isConnected);
             
             if (!isConnected)
@@ -39,12 +41,12 @@ namespace Emotiv.Cortex.Service
             UnityEngine.Debug.Log("EmotivCortexRuntime: Cortex connection established.");
         }
         public IAuthService Auth
-            => _auth ??= new AuthService(_context, _client);
+            => _auth ??= new AuthService(_context, _cortexApi, _config);
         
             
         public void Dispose()
         {
-            _client.CortexStarted -= OnCortexConnectionStarted;
+            _cortexApi.CortexStarted -= OnCortexConnectionStarted;
         }
     }
 }
