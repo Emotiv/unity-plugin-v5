@@ -6,6 +6,8 @@ using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using EmotivUnityPlugin.Core.Logging;
 using Emotiv.Cortex.SDK.Core;
+using Emotiv.Cortex.Models;
+using ModelsCortexError = Emotiv.Cortex.Models.CortexError;
 
 namespace EmotivUnityPlugin.Core
 {
@@ -198,7 +200,7 @@ namespace EmotivUnityPlugin.Core
         /// </remarks>
         public async Task<CortexResult<JObject>> SendRequestResultAsync(
             string method,
-            object? parameters = null,
+            JObject? parameters = null,
             Action<JObject>? onProgress = null,
             Action<int>? onRequestIdCreated = null)
         {
@@ -211,7 +213,7 @@ namespace EmotivUnityPlugin.Core
                 var startedOk = await WaitForStartedAsync();
                 if (startedOk != true)
                 {
-                    return CortexResult<JObject>.Fail(CortexErrorCode.CortexError, "local_error=InvalidState detail=Cortex transport failed to start (Started=false).");
+                    return CortexResult<JObject>.Fail(new ModelsCortexError(CortexErrorCode.CortexError, "local_error=InvalidState detail=Cortex transport failed to start (Started=false)."));
                 }
 
                 if (string.IsNullOrWhiteSpace(method))
@@ -221,11 +223,10 @@ namespace EmotivUnityPlugin.Core
                 var requestId = Interlocked.Increment(ref _requestCounter);
                 onRequestIdCreated?.Invoke(requestId);
 
-                JToken? parametersToken = null;
-                if (parameters != null)
-                {
-                    parametersToken = parameters as JToken ?? JToken.FromObject(parameters);
-                }
+                // V5 spec: `params` must be an object (not an array).
+                // Enforced by signature, but keep a defensive runtime check.
+                if (parameters != null && parameters.Type != JTokenType.Object)
+                    throw new ArgumentException("Parameters must be a JSON object (JObject) for V5 'params'.", nameof(parameters));
 
                 var request = new JObject
                 {
@@ -234,9 +235,9 @@ namespace EmotivUnityPlugin.Core
                     ["method"] = method,
                 };
 
-                if (parametersToken != null)
+                if (parameters != null)
                 {
-                    request["params"] = parametersToken;
+                    request["params"] = parameters;
                 }
 
                 // Log what we are about to send.
@@ -267,7 +268,7 @@ namespace EmotivUnityPlugin.Core
             }
             catch (ObjectDisposedException odex)
             {
-                return CortexResult<JObject>.Fail(CortexErrorCode.CortexError, $"local_error=InvalidState detail={odex.Message}");
+                return CortexResult<JObject>.Fail(new ModelsCortexError(CortexErrorCode.CortexError, $"local_error=InvalidState detail={odex.Message}"));
             }
             catch (Exception ex)
             {
@@ -294,28 +295,12 @@ namespace EmotivUnityPlugin.Core
             // Error envelopes use { error: { code, message, data? }, requestId }.
             if (message["error"] is JObject err)
             {
-                var rid = RequireRequestId(message);
-                var code = err["code"]?.ToString() ?? string.Empty;
-                var msg = err["message"]?.ToString() ?? string.Empty;
-                var data = err["data"];
+                // requestId still required for correlation.
+                _ = RequireRequestId(message);
 
-                // On some mobile/embedded paths, Cortex returns an error with empty "message".
-                // Preserve backwards compatibility (requestId/code/message), but also include the full error payload.
-                var errPayload = err.ToString(Formatting.None);
-                var dataPayload = data != null ? data.ToString(Formatting.None) : string.Empty;
-
-                if (string.IsNullOrWhiteSpace(msg))
-                {
-                    msg = errPayload;
-                }
-
-                var detail = $"requestId={rid} code={code} message={msg}";
-                if (!string.IsNullOrWhiteSpace(dataPayload))
-                {
-                    detail += $" data={dataPayload}";
-                }
-
-                return CortexResult<JObject>.Fail(CortexErrorCode.CortexError, detail);
+                var error = err.ToObject<ModelsCortexError>() ?? new ModelsCortexError();
+                error.Code = CortexErrorCode.CortexError;
+                return CortexResult<JObject>.Fail(error);
             }
 
             if (message["result"] == null)
@@ -330,7 +315,7 @@ namespace EmotivUnityPlugin.Core
                 // This wrapper intentionally standardizes on JObject results.
                 // If Cortex returns a non-object JSON token, this throws (fail-fast).
                 var data = message["result"]!.ToObject<JObject>();
-                return CortexResult<JObject>.Ok(data);
+                return CortexResult<JObject>.Success(data);
             }
             catch (Exception ex)
             {
@@ -402,15 +387,19 @@ namespace EmotivUnityPlugin.Core
             // They are optional and only routed to the per-request callback.
             if (message["progress"] != null)
             {
+                if (!(message["progress"] is JObject progressObj))
+                    throw new JsonException($"Progress payload must be an object. msg={PreviewOneLine(message)}");
+
                 if (_pending.TryGetValue(requestId.Value, out var pendingRequest))
                 {
-                    CortexLog.Info(Tag, () => $"rx progress: requestId={requestId.Value} method={pendingRequest.Method} progress={message["progress"]} msg={PreviewOneLine(message)}");
+                    CortexLog.Info(Tag, () => $"rx progress: requestId={requestId.Value} method={pendingRequest.Method} progress={PreviewOneLine(progressObj)}");
 
                     if (pendingRequest.OnProgress != null)
                     {
                         try
                         {
-                            pendingRequest.OnProgress(message);
+                            // Emit only the progress object (per V5 design).
+                            pendingRequest.OnProgress(progressObj);
                         }
                         catch (Exception ex)
                         {
@@ -422,7 +411,7 @@ namespace EmotivUnityPlugin.Core
                 }
 
                 // Orphan progress
-                CortexLog.Warn(Tag, () => $"rx orphan progress (no pending request): requestId={requestId.Value} progress={message["progress"]} msg={PreviewOneLine(message)}");
+                CortexLog.Warn(Tag, () => $"rx orphan progress (no pending request): requestId={requestId.Value} progress={PreviewOneLine(progressObj)}");
                 return;
             }
 
