@@ -32,14 +32,12 @@ namespace EmotivUnityPlugin.Core
             public int Code { get; }
             public string Label { get; }
             public JObject Data { get; }
-            public JObject Raw { get; }
 
-            public ApiEvent(int code, string label, JObject data, JObject raw)
+            public ApiEvent(int code, string label, JObject data)
             {
                 Code = code;
                 Label = label ?? string.Empty;
                 Data = data ?? new JObject();
-                Raw = raw ?? new JObject();
             }
 
             public bool TryGetKnownCode(out CortexEventCode known)
@@ -72,7 +70,10 @@ namespace EmotivUnityPlugin.Core
             {
                 Completion = completion ?? throw new ArgumentNullException(nameof(completion));
                 OnProgress = onProgress;
-                Method = method ?? string.Empty;
+                if (string.IsNullOrWhiteSpace(method))
+                    throw new ArgumentException("Method cannot be null/empty.", nameof(method));
+
+                Method = method;
             }
         }
 
@@ -103,7 +104,6 @@ namespace EmotivUnityPlugin.Core
         // Dedicated signals for representative event codes.
         public event EventHandler<ApiEvent>? Event23_CortexServiceReady;
         public event EventHandler<ApiEvent>? Event104_HeadsetConnected;
-        public event EventHandler<ApiEvent>? EventUnknown;
 
         private bool _disposed;
 
@@ -112,8 +112,7 @@ namespace EmotivUnityPlugin.Core
         /// It creates the platform <see cref="ICortexClient"/>, calls <c>Init()</c>, and waits for <c>Started=true</c>
         /// automatically before sending the first request.
         /// </summary>
-        /// <param name="startedTimeout">Reserved for API compatibility; currently unused (no implicit timeouts).</param>
-        public CortexAPI(TimeSpan? startedTimeout = null)
+        public CortexAPI()
         {
             _client = CortexClientFactory.Create();
             InitializeAndStartClient();
@@ -148,12 +147,10 @@ namespace EmotivUnityPlugin.Core
 
             // Treat transport Started=true as the readiness signal for sending API requests.
             // (This is the signal behind: "[CortexConnectionBase] emit Started value=True ...")
-            if (ok)
+            // Always complete readiness (true/false) so callers don't hang indefinitely.
+            if (_cortexStartedTcs.TrySetResult(ok))
             {
-                if (_cortexStartedTcs.TrySetResult(true))
-                {
-                    CortexStarted?.Invoke(this, true);
-                }
+                CortexStarted?.Invoke(this, ok);
             }
 
             try { _client.Started -= OnClientStarted; } catch { /* ignore */ }
@@ -185,26 +182,25 @@ namespace EmotivUnityPlugin.Core
         private Task<bool> WaitForStartedAsync() => _startedTcs.Task;
 
         // Non-throwing readiness helper.
-        // With timeout <= 0, this is a fast "is-ready" check (no waiting).
-        public async Task<bool> WaitForCortexStartedAsync(TimeSpan? timeout = null)
+        public async Task<bool> WaitForCortexStartedAsync()
         {
-            // Default behavior is non-blocking: if timeout is not provided (or <= 0), just return current state.
-            var wait = timeout ?? TimeSpan.Zero;
-            if (wait <= TimeSpan.Zero)
-                return _cortexStartedTcs.Task.IsCompletedSuccessfully;
-
-            var winner = await Task.WhenAny(_cortexStartedTcs.Task, Task.Delay(wait));
-            if (winner == _cortexStartedTcs.Task)
-                return await _cortexStartedTcs.Task;
-
-            return false;
+            return await _cortexStartedTcs.Task;
         }
 
-        public async Task<CortexResult<T>> SendRequestResultAsync<T>(
+        /// <summary>
+        /// Send a single Cortex request and await the final response envelope.
+        /// </summary>
+        /// <remarks>
+        /// Error semantics in this wrapper:
+        /// - <see cref="CortexErrorCode.CortexError"/>: Cortex returned an <c>{ error: ... }</c> envelope.
+        /// - Local wrapper/transport failures are also surfaced as <see cref="CortexErrorCode.CortexError"/> (unified error code).
+        /// - Protocol violations (missing requestId/result) and result deserialization failures throw (fail-fast).
+        /// </remarks>
+        public async Task<CortexResult<JObject>> SendRequestResultAsync(
             string method,
             object? parameters = null,
             Action<JObject>? onProgress = null,
-            TimeSpan? timeout = null)
+            Action<int>? onRequestIdCreated = null)
         {
             try
             {
@@ -215,17 +211,15 @@ namespace EmotivUnityPlugin.Core
                 var startedOk = await WaitForStartedAsync();
                 if (startedOk != true)
                 {
-                    return CortexResult<T>.Fail(CortexErrorCode.InvalidState, "Cortex transport failed to start (Started=false).");
+                    return CortexResult<JObject>.Fail(CortexErrorCode.CortexError, "local_error=InvalidState detail=Cortex transport failed to start (Started=false).");
                 }
 
                 if (string.IsNullOrWhiteSpace(method))
                     throw new ArgumentException("Method cannot be null/empty.", nameof(method));
 
-                if (timeout.HasValue && timeout.Value <= TimeSpan.Zero)
-                    throw new TimeoutException("CortexApi request timed out immediately.");
-
                 // requestId must be unique per request; used for correlating responses.
                 var requestId = Interlocked.Increment(ref _requestCounter);
+                onRequestIdCreated?.Invoke(requestId);
 
                 JToken? parametersToken = null;
                 if (parameters != null)
@@ -242,8 +236,12 @@ namespace EmotivUnityPlugin.Core
 
                 if (parametersToken != null)
                 {
-                    request["parameters"] = parametersToken;
+                    request["params"] = parametersToken;
                 }
+
+                // Log what we are about to send.
+                // This is intentionally Info-level to help field debugging on mobile.
+                CortexLog.Info(Tag, () => $"tx requestId={requestId} method={method} req={request.ToString(Formatting.None)}");
 
                 var tcs = new TaskCompletionSource<JObject>(
                     TaskCreationOptions.RunContinuationsAsynchronously);
@@ -263,41 +261,40 @@ namespace EmotivUnityPlugin.Core
                 }
                 JObject message;
 
-                if (timeout == null)
-                {
-                    message = await tcs.Task;
-                }
-                else
-                {
-                    // Explicit per-request timeout only.
-                    message = await WaitForResponseAsync(requestId, tcs, timeout);
-                }
+                message = await tcs.Task;
 
-                return ConvertMessageToResult<T>(message);
-            }
-            catch (TimeoutException tex)
-            {
-                return CortexResult<T>.Fail(CortexErrorCode.Timeout, tex.Message);
+                return ConvertMessageToResult(message);
             }
             catch (ObjectDisposedException odex)
             {
-                return CortexResult<T>.Fail(CortexErrorCode.InvalidState, odex.Message);
+                return CortexResult<JObject>.Fail(CortexErrorCode.CortexError, $"local_error=InvalidState detail={odex.Message}");
             }
             catch (Exception ex)
             {
-                return CortexResult<T>.Fail(CortexErrorCode.UnknownError, ex.Message);
+                // Fail-fast: unexpected exceptions (protocol violations, JSON parse errors, etc.)
+                // should surface immediately rather than being silently converted into CortexResult.
+                CortexLog.Error(Tag, () => $"SendRequestResultAsync threw: {ex.Message}", ex);
+                throw;
             }
         }
 
-        private static CortexResult<T> ConvertMessageToResult<T>(JObject message)
+        private static CortexResult<JObject> ConvertMessageToResult(JObject message)
         {
             if (message == null)
-                return CortexResult<T>.Fail(CortexErrorCode.UnknownError, "Message is null.");
+                throw new ArgumentNullException(nameof(message));
+
+            static string RequireRequestId(JObject msg)
+            {
+                var rid = msg["requestId"]?.ToString();
+                if (string.IsNullOrWhiteSpace(rid))
+                    throw new JsonException("Cortex envelope is missing a non-empty 'requestId'.");
+                return rid;
+            }
 
             // Error envelopes use { error: { code, message, data? }, requestId }.
             if (message["error"] is JObject err)
             {
-                var rid = message["requestId"]?.ToString() ?? string.Empty;
+                var rid = RequireRequestId(message);
                 var code = err["code"]?.ToString() ?? string.Empty;
                 var msg = err["message"]?.ToString() ?? string.Empty;
                 var data = err["data"];
@@ -318,63 +315,29 @@ namespace EmotivUnityPlugin.Core
                     detail += $" data={dataPayload}";
                 }
 
-                return CortexResult<T>.Fail(CortexErrorCode.CortexError, detail);
+                return CortexResult<JObject>.Fail(CortexErrorCode.CortexError, detail);
             }
 
             if (message["result"] == null)
             {
-                var rid = message["requestId"]?.ToString();
-                return CortexResult<T>.Fail(CortexErrorCode.UnknownError, $"Missing result. requestId={rid ?? string.Empty}");
+                // Fail-fast: a non-error envelope without `result` is a protocol violation.
+                var rid = RequireRequestId(message);
+                throw new JsonException($"Cortex envelope missing 'result' (and no 'error'). requestId={rid}");
             }
 
             try
             {
-                // If T is JObject, this will round-trip and return a JObject instance.
-                var data = message["result"]!.ToObject<T>();
-                return CortexResult<T>.Ok(data);
+                // This wrapper intentionally standardizes on JObject results.
+                // If Cortex returns a non-object JSON token, this throws (fail-fast).
+                var data = message["result"]!.ToObject<JObject>();
+                return CortexResult<JObject>.Ok(data);
             }
             catch (Exception ex)
             {
-                var rid = message["requestId"]?.ToString();
-                return CortexResult<T>.Fail(CortexErrorCode.UnknownError, $"Result parse failed. requestId={rid ?? string.Empty} error={ex.Message}");
-            }
-        }
-
-        private async Task<JObject> WaitForResponseAsync(
-            int requestId,
-            TaskCompletionSource<JObject> tcs,
-            TimeSpan? timeout)
-        {
-            CancellationTokenSource? timeoutCts = null;
-            Task? timeoutTask = null;
-
-            if (timeout.HasValue)
-            {
-                timeoutCts = new CancellationTokenSource();
-                timeoutTask = Task.Delay(timeout.Value, timeoutCts.Token);
-            }
-
-            try
-            {
-                if (timeoutTask == null)
-                    return await tcs.Task;
-
-                var winner = await Task.WhenAny(tcs.Task, timeoutTask);
-
-                if (winner == tcs.Task || tcs.Task.IsCompleted)
-                    return await tcs.Task;
-
-                _pending.TryRemove(requestId, out var pending);
-                pending?.Completion.TrySetException(new TimeoutException($"CortexAPI request timed out. requestId={requestId}"));
-                throw new TimeoutException($"CortexAPI request timed out. requestId={requestId}");
-            }
-            finally
-            {
-                if (timeoutCts != null)
-                {
-                    timeoutCts.Cancel();
-                    timeoutCts.Dispose();
-                }
+                // Fail-fast: parsing into the requested type should never silently downgrade to UnknownError.
+                // If this happens, Cortex returned an unexpected payload shape.
+                var rid = RequireRequestId(message);
+                throw new JsonException($"Cortex result parse failed. requestId={rid} error={ex.Message}", ex);
             }
         }
 
@@ -401,11 +364,15 @@ namespace EmotivUnityPlugin.Core
                 }
                 if (!requestId.HasValue)
                 {
+                    var looksLikeResponseEnvelope = message["result"] != null
+                        || message["error"] != null
+                        || message["progress"] != null;
+
                     if (isEventMessage)
                     {
                         if (TryParseV5Event(message, out var apiEvent))
                         {
-                            CortexLog.Info(Tag, () => $"rx event: code={apiEvent.Code} label={apiEvent.Label} data={PreviewOneLine(apiEvent.Data)} raw={PreviewOneLine(apiEvent.Raw)}");
+                            CortexLog.Info(Tag, () => $"rx event: code={apiEvent.Code} label={apiEvent.Label} data={PreviewOneLine(apiEvent.Data)}");
                             EmitEventByCode(apiEvent);
                         }
                         else
@@ -420,6 +387,11 @@ namespace EmotivUnityPlugin.Core
                         // These are not Cortex API envelopes (result/progress/error/event), so ignore them.
                         if (message["message"] != null)
                             return;
+
+                        // Fail-fast: a response-like envelope without requestId will break correlation and
+                        // can lead to silent timeouts and wrong app state.
+                        if (looksLikeResponseEnvelope)
+                            throw new JsonException($"Cortex response envelope missing/invalid requestId. msg={PreviewOneLine(message)}");
 
                         CortexLog.Warn(Tag, () => $"rx message without requestId: msg={PreviewOneLine(message)}");
                     }
@@ -466,6 +438,11 @@ namespace EmotivUnityPlugin.Core
 
                 CortexLog.Warn(Tag, () => $"rx orphan response (no pending request): requestId={requestId.Value} msg={PreviewOneLine(message)}");
             }
+            catch (JsonException jex)
+            {
+                CortexLog.Error(Tag, () => $"OnMessageReceived protocol/JSON violation: {jex.Message}", jex);
+                throw;
+            }
             catch (Exception ex)
             {
                 CortexLog.Error(Tag, () => $"OnMessageReceived threw: {ex.Message}", ex);
@@ -490,7 +467,7 @@ namespace EmotivUnityPlugin.Core
             var dataObj = message["Data"] as JObject
                           ?? new JObject();
 
-            apiEvent = new ApiEvent(code, label, dataObj, message);
+            apiEvent = new ApiEvent(code, label, dataObj);
             return true;
         }
 
@@ -500,7 +477,7 @@ namespace EmotivUnityPlugin.Core
             switch (e.Code)
             {
                 case 104: Event104_HeadsetConnected?.Invoke(this, e); break;
-                default: EventUnknown?.Invoke(this, e); break;
+                default: break;
             }
         }
 
