@@ -296,11 +296,23 @@ namespace EmotivUnityPlugin.Core
             if (message["error"] is JObject err)
             {
                 // requestId still required for correlation.
-                _ = RequireRequestId(message);
+                var rid = RequireRequestId(message);
 
-                var error = err.ToObject<ModelsCortexError>() ?? new ModelsCortexError();
-                error.Code = CortexErrorCode.CortexError;
-                return CortexResult<JObject>.Fail(error);
+                // Keep the raw error object as-is (old behavior) so call sites can inspect it.
+                // Do not attempt to deserialize it into a model.
+                var rawMsg = err["message"]?.ToString() ?? string.Empty;
+                var rawCode = err["code"]?.Value<int?>();
+                var internalCode = err["internalCode"]?.Value<int?>();
+                var label = err["label"]?.ToString();
+
+                var error = new ModelsCortexError(
+                    CortexErrorCode.CortexError,
+                    string.IsNullOrWhiteSpace(rawMsg) ? $"requestId={rid}" : $"requestId={rid} message={rawMsg}",
+                    rawCortexCode: rawCode,
+                    internalCode: internalCode,
+                    label: label);
+
+                return CortexResult<JObject>.Fail(error, err);
             }
 
             if (message["result"] == null)
