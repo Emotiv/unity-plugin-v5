@@ -64,14 +64,10 @@ namespace EmotivUnityPlugin.Core
             // Only APIs that emit `progress` should pass this callback.
             public Action<JObject>? OnProgress { get; }
 
-            // Stored for logging/telemetry only (helps when parsing orphan packets).
-            public string Method { get; }
-
-            public PendingRequest(TaskCompletionSource<JObject> completion, Action<JObject>? onProgress, string method)
+            public PendingRequest(TaskCompletionSource<JObject> completion, Action<JObject>? onProgress)
             {
                 Completion = completion ?? throw new ArgumentNullException(nameof(completion));
                 OnProgress = onProgress;
-                Method = method ?? string.Empty;
             }
         }
 
@@ -243,7 +239,7 @@ namespace EmotivUnityPlugin.Core
                     TaskCreationOptions.RunContinuationsAsynchronously);
 
                 // Insert into the pending map BEFORE sending, so we can catch fast responses.
-                _pending[requestId] = new PendingRequest(tcs, onProgress, methodText);
+                _pending[requestId] = new PendingRequest(tcs, onProgress);
 
                 try
                 {
@@ -386,7 +382,7 @@ namespace EmotivUnityPlugin.Core
 
                 if (_pending.TryGetValue(requestId.Value, out var pendingRequest))
                 {
-                    CortexLog.Info(Tag, () => $"rx progress: requestId={requestId.Value} method={pendingRequest.Method} progress={PreviewOneLine(progressObj)}");
+                    CortexLog.Info(Tag, () => $"rx progress: requestId={requestId.Value} progress={PreviewOneLine(progressObj)}");
 
                     if (pendingRequest.OnProgress != null)
                     {
@@ -412,7 +408,7 @@ namespace EmotivUnityPlugin.Core
                 // Non-progress response completes the pending request (single-response model).
                 if (_pending.TryRemove(requestId.Value, out var pendingToComplete))
                 {
-                    CortexLog.Info(Tag, () => $"rx response: requestId={requestId.Value} method={pendingToComplete.Method} msg={PreviewOneLine(message)}");
+                    CortexLog.Info(Tag, () => $"rx response: requestId={requestId.Value} msg={PreviewOneLine(message)}");
 
                     // Complete the awaiting call site with the final envelope.
                     pendingToComplete.Completion.TrySetResult(message);
