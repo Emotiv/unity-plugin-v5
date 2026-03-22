@@ -7,7 +7,6 @@ using Newtonsoft.Json.Linq;
 using EmotivUnityPlugin.Core.Logging;
 using Emotiv.Cortex.SDK.Core;
 using Emotiv.Cortex.Models;
-using ModelsCortexError = Emotiv.Cortex.Models.CortexError;
 
 namespace EmotivUnityPlugin.Core
 {
@@ -72,10 +71,7 @@ namespace EmotivUnityPlugin.Core
             {
                 Completion = completion ?? throw new ArgumentNullException(nameof(completion));
                 OnProgress = onProgress;
-                if (string.IsNullOrWhiteSpace(method))
-                    throw new ArgumentException("Method cannot be null/empty.", nameof(method));
-
-                Method = method;
+                Method = method ?? string.Empty;
             }
         }
 
@@ -213,11 +209,10 @@ namespace EmotivUnityPlugin.Core
                 var startedOk = await WaitForStartedAsync();
                 if (startedOk != true)
                 {
-                    return CortexResult<JObject>.Fail(new ModelsCortexError(CortexErrorCode.CortexError, "local_error=InvalidState detail=Cortex transport failed to start (Started=false)."));
+                    return CortexResult<JObject>.Fail(CortexErrorCode.CortexError, "local_error=InvalidState detail=Cortex transport failed to start (Started=false).");
                 }
 
-                if (string.IsNullOrWhiteSpace(method))
-                    throw new ArgumentException("Method cannot be null/empty.", nameof(method));
+                var methodText = method ?? string.Empty;
 
                 // requestId must be unique per request; used for correlating responses.
                 var requestId = Interlocked.Increment(ref _requestCounter);
@@ -232,7 +227,7 @@ namespace EmotivUnityPlugin.Core
                 {
                     // Cortex protocol uses requestId as string in some SDK paths; we normalize to string.
                     ["requestId"] = requestId.ToString(),
-                    ["method"] = method,
+                    ["method"] = methodText,
                 };
 
                 if (parameters != null)
@@ -242,13 +237,13 @@ namespace EmotivUnityPlugin.Core
 
                 // Log what we are about to send.
                 // This is intentionally Info-level to help field debugging on mobile.
-                CortexLog.Info(Tag, () => $"tx requestId={requestId} method={method} req={request.ToString(Formatting.None)}");
+                CortexLog.Info(Tag, () => $"tx requestId={requestId} method={methodText} req={request.ToString(Formatting.None)}");
 
                 var tcs = new TaskCompletionSource<JObject>(
                     TaskCreationOptions.RunContinuationsAsynchronously);
 
                 // Insert into the pending map BEFORE sending, so we can catch fast responses.
-                _pending[requestId] = new PendingRequest(tcs, onProgress, method);
+                _pending[requestId] = new PendingRequest(tcs, onProgress, methodText);
 
                 try
                 {
@@ -268,7 +263,7 @@ namespace EmotivUnityPlugin.Core
             }
             catch (ObjectDisposedException odex)
             {
-                return CortexResult<JObject>.Fail(new ModelsCortexError(CortexErrorCode.CortexError, $"local_error=InvalidState detail={odex.Message}"));
+                return CortexResult<JObject>.Fail(CortexErrorCode.CortexError, $"local_error=InvalidState detail={odex.Message}");
             }
             catch (Exception ex)
             {
@@ -298,21 +293,8 @@ namespace EmotivUnityPlugin.Core
                 // requestId still required for correlation.
                 var rid = RequireRequestId(message);
 
-                // Keep the raw error object as-is (old behavior) so call sites can inspect it.
-                // Do not attempt to deserialize it into a model.
-                var rawMsg = err["message"]?.ToString() ?? string.Empty;
-                var rawCode = err["code"]?.Value<int?>();
-                var internalCode = err["internalCode"]?.Value<int?>();
-                var label = err["label"]?.ToString();
-
-                var error = new ModelsCortexError(
-                    CortexErrorCode.CortexError,
-                    string.IsNullOrWhiteSpace(rawMsg) ? $"requestId={rid}" : $"requestId={rid} message={rawMsg}",
-                    rawCortexCode: rawCode,
-                    internalCode: internalCode,
-                    label: label);
-
-                return CortexResult<JObject>.Fail(error, err);
+                // Do not parse any error fields here; keep the raw error payload for call sites.
+                return CortexResult<JObject>.Fail(CortexErrorCode.CortexError, $"requestId={rid}", err);
             }
 
             if (message["result"] == null)
@@ -475,10 +457,17 @@ namespace EmotivUnityPlugin.Core
         private void EmitEventByCode(ApiEvent e)
         {
             // Route by numeric code. The enum above is intentionally non-exhaustive.
-            switch (e.Code)
+            if (!e.TryGetKnownCode(out var known))
+                return;
+
+            switch (known)
             {
-                case 104: Event104_HeadsetConnected?.Invoke(this, e); break;
-                default: break;
+                case CortexEventCode.HeadsetConnected:
+                    Event104_HeadsetConnected?.Invoke(this, e);
+                    break;
+
+                default:
+                    break;
             }
         }
 
