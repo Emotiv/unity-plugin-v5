@@ -272,9 +272,6 @@ namespace EmotivUnityPlugin.Core
 
         private static CortexResult<JObject> ConvertMessageToResult(JObject message)
         {
-            if (message == null)
-                throw new ArgumentNullException(nameof(message));
-
             static string RequireRequestId(JObject msg)
             {
                 var rid = msg["requestId"]?.ToString();
