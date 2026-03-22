@@ -25,32 +25,19 @@ namespace EmotivUnityPlugin.Core
         // Keep this intentionally small: V5 event codes are not fully defined/stable here.
         public enum CortexEventCode
         {
+            CortexServiceReady = 23,
             HeadsetConnected = 104,
         }
 
         public readonly struct ApiEvent
         {
-            public int Code { get; }
             public string Label { get; }
             public JObject Data { get; }
 
-            public ApiEvent(int code, string label, JObject data)
+            public ApiEvent(string label, JObject data)
             {
-                Code = code;
                 Label = label ?? string.Empty;
                 Data = data ?? new JObject();
-            }
-
-            public bool TryGetKnownCode(out CortexEventCode known)
-            {
-                if (Enum.IsDefined(typeof(CortexEventCode), Code))
-                {
-                    known = (CortexEventCode)Code;
-                    return true;
-                }
-
-                known = default;
-                return false;
             }
         }
 
@@ -342,10 +329,18 @@ namespace EmotivUnityPlugin.Core
 
                     if (isEventMessage)
                     {
-                        if (TryParseV5Event(message, out var apiEvent))
+                        if (TryParseV5EventPayload(message, out var codeInt, out var apiEvent))
                         {
-                            CortexLog.Info(Tag, () => $"rx event: code={apiEvent.Code} label={apiEvent.Label} data={PreviewOneLine(apiEvent.Data)}");
-                            EmitEventByCode(apiEvent);
+                            if (Enum.IsDefined(typeof(CortexEventCode), codeInt))
+                            {
+                                var knownCode = (CortexEventCode)codeInt;
+                                CortexLog.Info(Tag, () => $"rx event: code={knownCode} label={apiEvent.Label} data={PreviewOneLine(apiEvent.Data)}");
+                                EmitEventByCode(knownCode, apiEvent);
+                            }
+                            else
+                            {
+                                CortexLog.Warn(Tag, () => $"rx unknown event code={codeInt} label={apiEvent.Label} data={PreviewOneLine(apiEvent.Data)}");
+                            }
                         }
                         else
                         {
@@ -425,9 +420,10 @@ namespace EmotivUnityPlugin.Core
             }
         }
 
-        private static bool TryParseV5Event(JObject message, out ApiEvent apiEvent)
+        private static bool TryParseV5EventPayload(JObject message, out int code, out ApiEvent apiEvent)
         {
             apiEvent = default;
+            code = default;
             if (message == null) return false;
 
             // Required: event code
@@ -435,7 +431,7 @@ namespace EmotivUnityPlugin.Core
             if (eventToken == null) return false;
 
             var eventText = eventToken.ToString();
-            if (!int.TryParse(eventText, out var code)) return false;
+            if (!int.TryParse(eventText, out code)) return false;
 
             var label = message["label"]?.ToString() ?? string.Empty;
 
@@ -443,18 +439,19 @@ namespace EmotivUnityPlugin.Core
             var dataObj = message["Data"] as JObject
                           ?? new JObject();
 
-            apiEvent = new ApiEvent(code, label, dataObj);
+            apiEvent = new ApiEvent(label, dataObj);
             return true;
         }
 
-        private void EmitEventByCode(ApiEvent e)
+        private void EmitEventByCode(CortexEventCode code, ApiEvent e)
         {
-            // Route by numeric code. The enum above is intentionally non-exhaustive.
-            if (!e.TryGetKnownCode(out var known))
-                return;
-
-            switch (known)
+            // Route by enum code. The enum above is intentionally non-exhaustive.
+            switch (code)
             {
+                case CortexEventCode.CortexServiceReady:
+                    Event23_CortexServiceReady?.Invoke(this, e);
+                    break;
+
                 case CortexEventCode.HeadsetConnected:
                     Event104_HeadsetConnected?.Invoke(this, e);
                     break;
