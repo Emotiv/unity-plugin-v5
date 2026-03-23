@@ -180,8 +180,7 @@ namespace EmotivUnityPlugin.Core
         public async Task<CortexResult<JObject>> SendRequestResultAsync(
             string method,
             JObject? parameters = null,
-            Action<JObject>? onProgress = null,
-            Action<int>? onRequestIdCreated = null)
+            Action<JObject>? onProgress = null)
         {
             try
             {
@@ -199,7 +198,6 @@ namespace EmotivUnityPlugin.Core
 
                 // requestId must be unique per request; used for correlating responses.
                 var requestId = Interlocked.Increment(ref _requestCounter);
-                onRequestIdCreated?.Invoke(requestId);
 
                 // V5 spec: `params` must be an object (not an array).
                 // Enforced by signature, but keep a defensive runtime check.
@@ -323,10 +321,6 @@ namespace EmotivUnityPlugin.Core
                 }
                 if (!requestId.HasValue)
                 {
-                    var looksLikeResponseEnvelope = message["result"] != null
-                        || message["error"] != null
-                        || message["progress"] != null;
-
                     if (isEventMessage)
                     {
                         if (TryParseV5EventPayload(message, out var codeInt, out var apiEvent))
@@ -350,19 +344,10 @@ namespace EmotivUnityPlugin.Core
                     }
                     else
                     {
-                        // Many platforms forward native log lines as push messages with only a "message" field.
-                        // These are not Cortex API envelopes (result/progress/error/event), so ignore them.
-                        if (message["message"] != null)
-                            return;
-
-                        // Fail-fast: a response-like envelope without requestId will break correlation and
-                        // can lead to silent timeouts and wrong app state.
-                        if (looksLikeResponseEnvelope)
-                            throw new JsonException($"Cortex response envelope missing/invalid requestId. msg={PreviewOneLine(message)}");
-
-                        CortexLog.Warn(Tag, () => $"rx message without requestId: msg={PreviewOneLine(message)}");
+                        // Fail-fast: non-event packets must be request-correlated.
+                        // If requestId is missing/invalid, correlation breaks and app state can become wrong.
+                        throw new JsonException($"Cortex non-event message missing/invalid requestId. msg={PreviewOneLine(message)}");
                     }
-                    return;
                 }
 
             // Progress packets should NOT complete the pending request.
@@ -428,8 +413,6 @@ namespace EmotivUnityPlugin.Core
 
             // Required: event code
             var eventToken = message["event"];
-            if (eventToken == null) return false;
-
             var eventText = eventToken.ToString();
             if (!int.TryParse(eventText, out code)) return false;
 
