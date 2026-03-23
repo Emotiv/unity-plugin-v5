@@ -150,12 +150,6 @@ namespace EmotivUnityPlugin.Core
 
         private Task<bool> WaitForStartedAsync() => _startedTcs.Task;
 
-        // Non-throwing readiness helper.
-        public async Task<bool> WaitForCortexStartedAsync()
-        {
-            return await _cortexStartedTcs.Task;
-        }
-
         /// <summary>
         /// Send a single Cortex request and await the final response envelope.
         /// </summary>
