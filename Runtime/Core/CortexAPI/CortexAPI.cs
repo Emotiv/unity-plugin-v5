@@ -29,18 +29,6 @@ namespace EmotivUnityPlugin.Core
             HeadsetConnected = 104,
         }
 
-        public readonly struct ApiEvent
-        {
-            public string Label { get; }
-            public JObject Data { get; }
-
-            public ApiEvent(string label, JObject data)
-            {
-                Label = label ?? string.Empty;
-                Data = data ?? new JObject();
-            }
-        }
-
         private sealed class PendingRequest
         {
             // Completes with the *final* envelope for this requestId (result or error).
@@ -83,8 +71,8 @@ namespace EmotivUnityPlugin.Core
         public event EventHandler<bool>? CortexStarted;
 
         // Dedicated signals for representative event codes.
-        public event EventHandler<ApiEvent>? Event23_CortexServiceReady;
-        public event EventHandler<ApiEvent>? Event104_HeadsetConnected;
+        public event EventHandler<JObject>? Event23_CortexServiceReady;
+        public event EventHandler<JObject>? Event104_HeadsetConnected;
 
         private bool _disposed;
 
@@ -187,13 +175,6 @@ namespace EmotivUnityPlugin.Core
                 if (_disposed)
                     throw new ObjectDisposedException(nameof(CortexAPI));
 
-                // Hard gate: never send requests until the transport says it's started.
-                var startedOk = await WaitForStartedAsync();
-                if (startedOk != true)
-                {
-                    return CortexResult<JObject>.Fail(CortexErrorCode.CortexError, "local_error=InvalidState detail=Cortex transport failed to start (Started=false).");
-                }
-
                 var methodText = method ?? string.Empty;
 
                 // requestId must be unique per request; used for correlating responses.
@@ -257,20 +238,16 @@ namespace EmotivUnityPlugin.Core
 
         private static CortexResult<JObject> ConvertMessageToResult(JObject message)
         {
-            static string RequireRequestId(JObject msg)
-            {
-                var rid = msg["requestId"]?.ToString();
-                if (string.IsNullOrWhiteSpace(rid))
-                    throw new JsonException("Cortex envelope is missing a non-empty 'requestId'.");
-                return rid;
-            }
+            if (message == null)
+                throw new ArgumentNullException(nameof(message));
+
+            var rid = message["requestId"]?.ToString();
+            if (string.IsNullOrWhiteSpace(rid))
+                throw new JsonException("Cortex envelope is missing a non-empty 'requestId'.");
 
             // Error envelopes use { error: { code, message, data? }, requestId }.
             if (message["error"] is JObject err)
             {
-                // requestId still required for correlation.
-                var rid = RequireRequestId(message);
-
                 // Do not parse any error fields here; keep the raw error payload for call sites.
                 return CortexResult<JObject>.Fail(CortexErrorCode.CortexError, $"requestId={rid}", err);
             }
@@ -278,7 +255,6 @@ namespace EmotivUnityPlugin.Core
             if (message["result"] == null)
             {
                 // Fail-fast: a non-error envelope without `result` is a protocol violation.
-                var rid = RequireRequestId(message);
                 throw new JsonException($"Cortex envelope missing 'result' (and no 'error'). requestId={rid}");
             }
 
@@ -293,7 +269,6 @@ namespace EmotivUnityPlugin.Core
             {
                 // Fail-fast: parsing into the requested type should never silently downgrade to UnknownError.
                 // If this happens, Cortex returned an unexpected payload shape.
-                var rid = RequireRequestId(message);
                 throw new JsonException($"Cortex result parse failed. requestId={rid} error={ex.Message}", ex);
             }
         }
@@ -323,23 +298,22 @@ namespace EmotivUnityPlugin.Core
                 {
                     if (isEventMessage)
                     {
-                        if (TryParseV5EventPayload(message, out var codeInt, out var apiEvent))
+                        var eventToken = message["event"];
+
+                        if (eventToken.Type != JTokenType.Integer)
+                            throw new JsonException($"Cortex event code must be an int. eventType={eventToken.Type} event={eventToken} msg={PreviewOneLine(message)}");
+
+                        var codeInt = eventToken.Value<int>();
+
+                        if (!Enum.IsDefined(typeof(CortexEventCode), codeInt))
                         {
-                            if (Enum.IsDefined(typeof(CortexEventCode), codeInt))
-                            {
-                                var knownCode = (CortexEventCode)codeInt;
-                                CortexLog.Info(Tag, () => $"rx event: code={knownCode} label={apiEvent.Label} data={PreviewOneLine(apiEvent.Data)}");
-                                EmitEventByCode(knownCode, apiEvent);
-                            }
-                            else
-                            {
-                                CortexLog.Warn(Tag, () => $"rx unknown event code={codeInt} label={apiEvent.Label} data={PreviewOneLine(apiEvent.Data)}");
-                            }
+                            CortexLog.Warn(Tag, () => $"rx unknown event code={codeInt} msg={PreviewOneLine(message)}");
+                            return;
                         }
-                        else
-                        {
-                            CortexLog.Warn(Tag, () => $"rx event message but failed to parse: msg={PreviewOneLine(message)}");
-                        }
+
+                        var knownCode = (CortexEventCode)codeInt;
+                        CortexLog.Info(Tag, () => $"rx event: code={knownCode} msg={PreviewOneLine(message)}");
+                        EmitEventByCode(knownCode, message);
                         return;
                     }
                     else
@@ -405,38 +379,17 @@ namespace EmotivUnityPlugin.Core
             }
         }
 
-        private static bool TryParseV5EventPayload(JObject message, out int code, out ApiEvent apiEvent)
-        {
-            apiEvent = default;
-            code = default;
-            if (message == null) return false;
-
-            // Required: event code
-            var eventToken = message["event"];
-            var eventText = eventToken.ToString();
-            if (!int.TryParse(eventText, out code)) return false;
-
-            var label = message["label"]?.ToString() ?? string.Empty;
-
-            // V5 event payload field is `Data` (capital D).
-            var dataObj = message["Data"] as JObject
-                          ?? new JObject();
-
-            apiEvent = new ApiEvent(label, dataObj);
-            return true;
-        }
-
-        private void EmitEventByCode(CortexEventCode code, ApiEvent e)
+        private void EmitEventByCode(CortexEventCode code, JObject message)
         {
             // Route by enum code. The enum above is intentionally non-exhaustive.
             switch (code)
             {
                 case CortexEventCode.CortexServiceReady:
-                    Event23_CortexServiceReady?.Invoke(this, e);
+                    Event23_CortexServiceReady?.Invoke(this, message);
                     break;
 
                 case CortexEventCode.HeadsetConnected:
-                    Event104_HeadsetConnected?.Invoke(this, e);
+                    Event104_HeadsetConnected?.Invoke(this, message);
                     break;
 
                 default:
