@@ -149,7 +149,7 @@ namespace EmotivUnityPlugin.Core
         /// - Local wrapper/transport failures are surfaced as <see cref="CortexError"/> (raw cortex code + message).
         /// - Protocol violations (missing requestId/result) and result deserialization failures throw (fail-fast).
         /// </remarks>
-        public async Task<CortexResult<JObject>> SendRequestResultAsync(
+        public async Task<CortexResponse<JObject>> SendRequestResultAsync(
             string method,
             JObject? parameters = null,
             Action<ApiProgress>? onProgress = null)
@@ -208,13 +208,13 @@ namespace EmotivUnityPlugin.Core
             }
             catch (ObjectDisposedException odex)
             {
-                return CortexResult<JObject>.Fail(
+                return CortexResponse<JObject>.Fail(
                     new Emotiv.Cortex.Models.CortexError($"local_error=InvalidState detail={odex.Message}"));
             }
             catch (Exception ex)
             {
                 // Fail-fast: unexpected exceptions (protocol violations, JSON parse errors, etc.)
-                // should surface immediately rather than being silently converted into CortexResult.
+                // should surface immediately rather than being silently converted into CortexResponse.
                 CortexLog.Error(Tag, () => $"SendRequestResultAsync threw: {ex.Message}", ex);
                 throw;
             }
@@ -224,7 +224,7 @@ namespace EmotivUnityPlugin.Core
             }
         }
 
-        private static CortexResult<JObject> ConvertMessageToResult(JObject message)
+        private static CortexResponse<JObject> ConvertMessageToResult(JObject message)
         {
             if (message == null)
                 throw new ArgumentNullException(nameof(message));
@@ -248,7 +248,7 @@ namespace EmotivUnityPlugin.Core
                     throw new JsonException($"Cortex error parse failed. requestId={rid} error={ex.Message}", ex);
                 }
 
-                return CortexResult<JObject>.Fail(error);
+                return CortexResponse<JObject>.Fail(error);
             }
 
             if (message["result"] == null)
@@ -262,7 +262,7 @@ namespace EmotivUnityPlugin.Core
                 // This wrapper intentionally standardizes on JObject results.
                 // If Cortex returns a non-object JSON token, this throws (fail-fast).
                 var data = message["result"]!.ToObject<JObject>();
-                return CortexResult<JObject>.Success(data);
+                return CortexResponse<JObject>.Success(data);
             }
             catch (Exception ex)
             {
