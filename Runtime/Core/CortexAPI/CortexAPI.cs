@@ -209,7 +209,7 @@ namespace EmotivUnityPlugin.Core
             catch (ObjectDisposedException odex)
             {
                 return CortexResponse<JObject>.Fail(
-                    new Emotiv.Cortex.Models.CortexError($"local_error=InvalidState detail={odex.Message}"));
+                    new CortexError($"local_error=InvalidState detail={odex.Message}"));
             }
             catch (Exception ex)
             {
@@ -237,10 +237,10 @@ namespace EmotivUnityPlugin.Core
             if (message["error"] is JObject err)
             {
                 // Do not parse any error fields here; keep the raw error payload for call sites.
-                Emotiv.Cortex.Models.CortexError error;
+                CortexError error;
                 try
                 {
-                    error = err.ToObject<Emotiv.Cortex.Models.CortexError>()
+                    error = err.ToObject<CortexError>()
                         ?? throw new JsonException("Cortex error payload parsed to null.");
                 }
                 catch (Exception ex)
