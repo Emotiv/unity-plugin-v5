@@ -7,6 +7,7 @@ using Newtonsoft.Json.Linq;
 using EmotivUnityPlugin.Core.Logging;
 using Emotiv.Cortex.SDK.Core;
 using Emotiv.Cortex.Models;
+using EmotivUnityPlugin.Core.V5;
 
 namespace EmotivUnityPlugin.Core
 {
@@ -21,14 +22,6 @@ namespace EmotivUnityPlugin.Core
     {
         private const string Tag = "[CortexAPI]";
 
-        // Representative V5 event codes.
-        // Keep this intentionally small: V5 event codes are not fully defined/stable here.
-        public enum CortexEventCode
-        {
-            CortexServiceReady = 23,
-            HeadsetConnected = 104,
-        }
-
         private sealed class PendingRequest
         {
             // Completes with the *final* envelope for this requestId (result or error).
@@ -37,9 +30,9 @@ namespace EmotivUnityPlugin.Core
 
             // Optional per-request progress callback.
             // Only APIs that emit `progress` should pass this callback.
-            public Action<JObject>? OnProgress { get; }
+            public Action<ApiProgress>? OnProgress { get; }
 
-            public PendingRequest(TaskCompletionSource<JObject> completion, Action<JObject>? onProgress)
+            public PendingRequest(TaskCompletionSource<JObject> completion, Action<ApiProgress>? onProgress)
             {
                 Completion = completion ?? throw new ArgumentNullException(nameof(completion));
                 OnProgress = onProgress;
@@ -70,9 +63,8 @@ namespace EmotivUnityPlugin.Core
         // `true` means the underlying ICortexClient has reported Started=true.
         public event EventHandler<bool>? CortexStarted;
 
-        // Dedicated signals for representative event codes.
-        public event EventHandler<JObject>? Event23_CortexServiceReady;
-        public event EventHandler<JObject>? Event104_HeadsetConnected;
+        // Generic event hook for any Cortex `{ event: ... }` packet.
+        public event EventHandler<ApiEvent>? ApiEventReceived;
 
         private bool _disposed;
 
@@ -162,14 +154,17 @@ namespace EmotivUnityPlugin.Core
         public async Task<CortexResult<JObject>> SendRequestResultAsync(
             string method,
             JObject? parameters = null,
-            Action<JObject>? onProgress = null)
+            Action<ApiProgress>? onProgress = null)
         {
             try
             {
                 if (_disposed)
                     throw new ObjectDisposedException(nameof(CortexAPI));
 
-                var methodText = method ?? string.Empty;
+                if (string.IsNullOrWhiteSpace(method))
+                    throw new ArgumentException("Method must be a non-empty string.", nameof(method));
+
+                CortexLog.Info(Tag, () => $"Start send: method={method} params={(parameters == null ? "<none>" : parameters.ToString(Formatting.None))}");
 
                 // requestId must be unique per request; used for correlating responses.
                 var requestId = Interlocked.Increment(ref _requestCounter);
@@ -183,17 +178,13 @@ namespace EmotivUnityPlugin.Core
                 {
                     // Cortex protocol uses requestId as string in some SDK paths; we normalize to string.
                     ["requestId"] = requestId.ToString(),
-                    ["method"] = methodText,
+                    ["method"] = method,
                 };
 
                 if (parameters != null)
                 {
                     request["params"] = parameters;
                 }
-
-                // Log what we are about to send.
-                // This is intentionally Info-level to help field debugging on mobile.
-                CortexLog.Info(Tag, () => $"tx requestId={requestId} method={methodText} req={request.ToString(Formatting.None)}");
 
                 var tcs = new TaskCompletionSource<JObject>(
                     TaskCreationOptions.RunContinuationsAsynchronously);
@@ -227,6 +218,10 @@ namespace EmotivUnityPlugin.Core
                 // should surface immediately rather than being silently converted into CortexResult.
                 CortexLog.Error(Tag, () => $"SendRequestResultAsync threw: {ex.Message}", ex);
                 throw;
+            }
+            finally
+            {
+                CortexLog.Info(Tag, () => $"End send: method={method}");
             }
         }
 
@@ -277,6 +272,8 @@ namespace EmotivUnityPlugin.Core
                 if (message == null)
                     return;
 
+                CortexLog.Info(Tag, () => $"Receive: msg={PreviewOneLine(message)}");
+
                 // Two broad categories of inbound packets in this wrapper:
                 // 1) Push events: { event, ... }
                 // 2) Request-correlated packets: { requestId, result|error|progress }
@@ -299,15 +296,12 @@ namespace EmotivUnityPlugin.Core
 
                         var codeInt = eventToken.Value<int>();
 
-                        if (!Enum.IsDefined(typeof(CortexEventCode), codeInt))
-                        {
-                            CortexLog.Warn(Tag, () => $"rx unknown event code={codeInt} msg={PreviewOneLine(message)}");
-                            return;
-                        }
+                        var label = message["label"]?.ToString();
+                        if (string.IsNullOrWhiteSpace(label))
+                            throw new JsonException($"Cortex event message missing a non-empty 'label'. event={codeInt} msg={PreviewOneLine(message)}");
 
-                        var knownCode = (CortexEventCode)codeInt;
-                        CortexLog.Info(Tag, () => $"rx event: code={knownCode} msg={PreviewOneLine(message)}");
-                        EmitEventByCode(knownCode, message);
+                        var data = message["data"] as JObject;
+                        ApiEventReceived?.Invoke(this, new ApiEvent(codeInt, label, data));
                         return;
                     }
                     else
@@ -327,14 +321,21 @@ namespace EmotivUnityPlugin.Core
 
                 if (_pending.TryGetValue(requestId.Value, out var pendingRequest))
                 {
-                    CortexLog.Info(Tag, () => $"rx progress: requestId={requestId.Value} progress={PreviewOneLine(progressObj)}");
-
                     if (pendingRequest.OnProgress != null)
                     {
                         try
                         {
-                            // Emit only the progress object (per V5 design).
-                            pendingRequest.OnProgress(progressObj);
+                            ApiProgress progress;
+                            try
+                            {
+                                progress = progressObj.ToObject<ApiProgress>() ?? new ApiProgress();
+                            }
+                            catch (Exception ex)
+                            {
+                                throw new JsonException($"Progress parse failed. requestId={requestId.Value} error={ex.Message}", ex);
+                            }
+
+                            pendingRequest.OnProgress(progress);
                         }
                         catch (Exception ex)
                         {
@@ -353,8 +354,6 @@ namespace EmotivUnityPlugin.Core
                 // Non-progress response completes the pending request (single-response model).
                 if (_pending.TryRemove(requestId.Value, out var pendingToComplete))
                 {
-                    CortexLog.Info(Tag, () => $"rx response: requestId={requestId.Value} msg={PreviewOneLine(message)}");
-
                     // Complete the awaiting call site with the final envelope.
                     pendingToComplete.Completion.TrySetResult(message);
                     return;
@@ -370,24 +369,6 @@ namespace EmotivUnityPlugin.Core
             catch (Exception ex)
             {
                 CortexLog.Error(Tag, () => $"OnMessageReceived threw: {ex.Message}", ex);
-            }
-        }
-
-        private void EmitEventByCode(CortexEventCode code, JObject message)
-        {
-            // Route by enum code. The enum above is intentionally non-exhaustive.
-            switch (code)
-            {
-                case CortexEventCode.CortexServiceReady:
-                    Event23_CortexServiceReady?.Invoke(this, message);
-                    break;
-
-                case CortexEventCode.HeadsetConnected:
-                    Event104_HeadsetConnected?.Invoke(this, message);
-                    break;
-
-                default:
-                    break;
             }
         }
 
