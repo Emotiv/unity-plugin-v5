@@ -283,10 +283,6 @@ namespace EmotivUnityPlugin.Core
                     return;
 
                 CortexLog.Info(Tag, () => $"Receive: msg={PreviewOneLine(message)}");
-
-                // Two broad categories of inbound packets in this wrapper:
-                // 1) Push events: { event, ... }
-                // 2) Request-correlated packets: { requestId, result|error|progress }
                 var isEventMessage = message["event"] != null;
 
                 int? requestId = null;
@@ -299,25 +295,13 @@ namespace EmotivUnityPlugin.Core
                 {
                     if (isEventMessage)
                     {
-                        var eventToken = message["event"];
-
-                        if (eventToken.Type != JTokenType.Integer)
-                            throw new JsonException($"Cortex event code must be an int. eventType={eventToken.Type} event={eventToken} msg={PreviewOneLine(message)}");
-
-                        var codeInt = eventToken.Value<int>();
-
-                        var label = message["label"]?.ToString();
-                        if (string.IsNullOrWhiteSpace(label))
-                            throw new JsonException($"Cortex event message missing a non-empty 'label'. event={codeInt} msg={PreviewOneLine(message)}");
-
-                        var data = message["data"] as JObject;
-                        ApiEventReceived?.Invoke(this, new ApiEvent(codeInt, label, data));
+                        var apiEvent = message.ToObject<ApiEvent>()
+                            ?? throw new JsonException($"ApiEvent parse returned null. msg={PreviewOneLine(message)}");
+                        ApiEventReceived?.Invoke(this, apiEvent);
                         return;
                     }
                     else
                     {
-                        // Fail-fast: non-event packets must be request-correlated.
-                        // If requestId is missing/invalid, correlation breaks and app state can become wrong.
                         throw new JsonException($"Cortex non-event message missing/invalid requestId. msg={PreviewOneLine(message)}");
                     }
                 }

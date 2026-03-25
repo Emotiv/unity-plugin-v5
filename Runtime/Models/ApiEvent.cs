@@ -13,7 +13,7 @@ namespace Emotiv.Cortex.Models
         public string Label { get; set; }
 
         [JsonProperty("data")]
-        public JObject Data { get; set; }
+        public JObject? Data { get; set; }
 
         public ApiEvent()
         {

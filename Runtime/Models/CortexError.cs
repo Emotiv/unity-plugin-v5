@@ -8,7 +8,7 @@ namespace Emotiv.Cortex.Models
         public string Message { get; set; }
 
         [JsonProperty("code")]
-        public int? CortexCode { get; set; }
+        public int CortexCode { get; set; }
 
         [JsonProperty("internalCode")]
         public int? InternalCode { get; set; }
@@ -24,7 +24,7 @@ namespace Emotiv.Cortex.Models
 
         public CortexError(
             string message,
-            int? code = null,
+            int code = 0,
             int? internalCode = null,
             string? label = null)
         {
