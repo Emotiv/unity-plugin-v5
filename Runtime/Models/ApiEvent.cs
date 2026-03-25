@@ -2,7 +2,7 @@ using System;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 
-namespace EmotivUnityPlugin.Core.V5
+namespace Emotiv.Cortex.Models
 {
     public sealed class ApiEvent
     {

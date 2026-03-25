@@ -5,9 +5,7 @@ using System.Threading.Tasks;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using EmotivUnityPlugin.Core.Logging;
-using Emotiv.Cortex.SDK.Core;
 using Emotiv.Cortex.Models;
-using EmotivUnityPlugin.Core.V5;
 
 namespace EmotivUnityPlugin.Core
 {
@@ -147,8 +145,8 @@ namespace EmotivUnityPlugin.Core
         /// </summary>
         /// <remarks>
         /// Error semantics in this wrapper:
-        /// - <see cref="CortexErrorCode.CortexError"/>: Cortex returned an <c>{ error: ... }</c> envelope.
-        /// - Local wrapper/transport failures are also surfaced as <see cref="CortexErrorCode.CortexError"/> (unified error code).
+        /// - Cortex returned an <c>{ error: ... }</c> envelope.
+        /// - Local wrapper/transport failures are surfaced as <see cref="CortexError"/> (raw cortex code + message).
         /// - Protocol violations (missing requestId/result) and result deserialization failures throw (fail-fast).
         /// </remarks>
         public async Task<CortexResult<JObject>> SendRequestResultAsync(
@@ -210,7 +208,8 @@ namespace EmotivUnityPlugin.Core
             }
             catch (ObjectDisposedException odex)
             {
-                return CortexResult<JObject>.Fail(CortexErrorCode.CortexError, $"local_error=InvalidState detail={odex.Message}");
+                return CortexResult<JObject>.Fail(
+                    new Emotiv.Cortex.Models.CortexError($"local_error=InvalidState detail={odex.Message}"));
             }
             catch (Exception ex)
             {
@@ -238,7 +237,18 @@ namespace EmotivUnityPlugin.Core
             if (message["error"] is JObject err)
             {
                 // Do not parse any error fields here; keep the raw error payload for call sites.
-                return CortexResult<JObject>.Fail(CortexErrorCode.CortexError, $"requestId={rid}", err);
+                Emotiv.Cortex.Models.CortexError error;
+                try
+                {
+                    error = err.ToObject<Emotiv.Cortex.Models.CortexError>()
+                        ?? throw new JsonException("Cortex error payload parsed to null.");
+                }
+                catch (Exception ex)
+                {
+                    throw new JsonException($"Cortex error parse failed. requestId={rid} error={ex.Message}", ex);
+                }
+
+                return CortexResult<JObject>.Fail(error);
             }
 
             if (message["result"] == null)

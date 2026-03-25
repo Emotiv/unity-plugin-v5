@@ -1,6 +1,6 @@
 using Newtonsoft.Json;
 
-namespace EmotivUnityPlugin.Core.V5
+namespace Emotiv.Cortex.Models
 {
     public class CortexError
     {
