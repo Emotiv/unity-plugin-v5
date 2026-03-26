@@ -115,7 +115,6 @@ namespace EmotivUnityPlugin.Core
         public override bool Init(object? context = null)
         {
             CortexLog.Info(Tag, () => $"{Step(nameof(Init))} contextType={context?.GetType().FullName ?? "null"}");
-            Close();
             ResetStarted();
             _isDisposed = false;
 
