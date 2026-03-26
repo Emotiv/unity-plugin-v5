@@ -2,13 +2,13 @@ using Newtonsoft.Json;
 
 namespace Emotiv.Cortex.Models
 {
-    public class CortexError
+    public class ApiError
     {
         [JsonProperty("message")]
         public string Message { get; set; }
 
         [JsonProperty("code")]
-        public int CortexCode { get; set; }
+        public int? CortexCode { get; set; }
 
         [JsonProperty("internalCode")]
         public int? InternalCode { get; set; }
@@ -16,15 +16,15 @@ namespace Emotiv.Cortex.Models
         [JsonProperty("label")]
         public string Label { get; set; }
 
-        public CortexError()
+        public ApiError()
         {
             Message = string.Empty;
             Label = string.Empty;
         }
 
-        public CortexError(
+        public ApiError(
             string message,
-            int code = 0,
+            int? code = null,
             int? internalCode = null,
             string? label = null)
         {

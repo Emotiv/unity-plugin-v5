@@ -4,10 +4,10 @@ using System.Threading;
 using System.Threading.Tasks;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
-using EmotivUnityPlugin.Core.Logging;
+using Emotiv.Cortex.Core.Logging;
 using Emotiv.Cortex.Models;
 
-namespace EmotivUnityPlugin.Core
+namespace Emotiv.Cortex.Core
 {
     /// <summary>
     /// Cortex API request/response correlator on top of <see cref="ICortexClient"/>.
@@ -146,7 +146,7 @@ namespace EmotivUnityPlugin.Core
         /// <remarks>
         /// Error semantics in this wrapper:
         /// - Cortex returned an <c>{ error: ... }</c> envelope.
-        /// - Local wrapper/transport failures are surfaced as <see cref="CortexError"/> (raw cortex code + message).
+        /// - Local wrapper/transport failures are surfaced as <see cref="ApiError"/> (raw cortex code + message).
         /// - Protocol violations (missing requestId/result) and result deserialization failures throw (fail-fast).
         /// </remarks>
         public async Task<CortexResponse<JObject>> SendRequestResultAsync(
@@ -209,7 +209,7 @@ namespace EmotivUnityPlugin.Core
             catch (ObjectDisposedException odex)
             {
                 return CortexResponse<JObject>.Fail(
-                    new CortexError($"local_error=InvalidState detail={odex.Message}"));
+                    new Emotiv.Cortex.Models.ApiError($"local_error=InvalidState detail={odex.Message}"));
             }
             catch (Exception ex)
             {
@@ -237,10 +237,10 @@ namespace EmotivUnityPlugin.Core
             if (message["error"] is JObject err)
             {
                 // Do not parse any error fields here; keep the raw error payload for call sites.
-                CortexError error;
+                Emotiv.Cortex.Models.ApiError error;
                 try
                 {
-                    error = err.ToObject<CortexError>()
+                    error = err.ToObject<Emotiv.Cortex.Models.ApiError>()
                         ?? throw new JsonException("Cortex error payload parsed to null.");
                 }
                 catch (Exception ex)
@@ -266,8 +266,6 @@ namespace EmotivUnityPlugin.Core
             }
             catch (Exception ex)
             {
-                // Fail-fast: parsing into the requested type should never silently downgrade to UnknownError.
-                // If this happens, Cortex returned an unexpected payload shape.
                 throw new JsonException($"Cortex result parse failed. requestId={rid} error={ex.Message}", ex);
             }
         }
