@@ -10,18 +10,18 @@ namespace Emotiv.Cortex.Service
         /// Get some basic information about Cortex, the client application, the user, and the license
         /// </summary>
         /// <returns>
-        /// A <see cref="CortexResult{T}"/> containing the resulting <see cref="ApiDataInfo"/> or error.
+        /// A <see cref="CortexResponse{T}"/> containing the resulting <see cref="ApiDataInfo"/> or error.
         /// </returns>
-        Task<CortexResult<ApiDataInfo>> GetApiInfoAsync();
+        Task<CortexResponse<ApiDataInfo>> GetApiInfoAsync();
 
         /// <summary>
         /// To init authorization, the API should be called after GetApiInfoAsync. 
         /// If the user is already logged in, this will complete authorization and return user info. Otherwise, it will return an error indicating that no user is logged in.
         /// </summary>
         /// <returns>
-        /// A <see cref="CortexResult{T}"/> containing the resulting <see cref="ApiDataInfo"/> or error.
+        /// A <see cref="CortexResponse{T}"/> containing the resulting <see cref="ApiDataInfo"/> or error.
         /// </returns>
-        Task<CortexResult<ApiDataInfo>> InitAsync();
+        Task<CortexResponse<ApiDataInfo>> InitAsync();
 
         /// <summary>
         /// Starts the interactive login flow and attempts authorization. The API should be called after GetApiInfoAsync and the result indicates that no user is logged in.
@@ -29,16 +29,16 @@ namespace Emotiv.Cortex.Service
         /// After the user completes the flow, the method will return the result of the authorization attempt.
         /// </summary>
         /// <returns>
-        /// A <see cref="CortexResult{T}"/> containing the resulting <see cref="ApiDataInfo"/> or error.
+        /// A <see cref="CortexResponse{T}"/> containing the resulting <see cref="ApiDataInfo"/> or error.
         /// </returns>
-        Task<CortexResult<ApiDataInfo>> LoginAsync();
+        Task<CortexResponse<ApiDataInfo>> LoginAsync();
 
         /// <summary>
         /// Logs out the current user and clears local auth state.
         /// </summary>
         /// <returns>
-        /// A <see cref="CortexResult{T}"/> containing the resulting <see cref="ApiDataInfo"/> or error.
+        /// A <see cref="CortexResponse{T}"/> containing the resulting <see cref="ApiDataInfo"/> or error.
         /// </returns>
-        Task<CortexResult<ApiDataInfo>> Logout();
+        Task<CortexResponse<ApiDataInfo>> Logout();
     }
 }

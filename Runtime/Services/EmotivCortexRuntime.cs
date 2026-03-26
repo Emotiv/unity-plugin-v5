@@ -1,21 +1,21 @@
 using System;
 using Emotiv.Cortex.Models;
 using UnityEngine;
-using EmotivUnityPlugin.Core;
+using Emotiv.Cortex.Core;
 
 namespace Emotiv.Cortex.Service
 {
     public class EmotivCortexRuntime : IEmotivCortexRuntime
     {
         private readonly CortexRuntimeContext _context;
-        private CortexAPI _cortexApi;
+        private CortexApi _cortexApi;
         private IAuthService _auth;
-        EmotivCortexConfig _config;
+        private EmotivCortexConfig _config;
         
         public EmotivCortexRuntime(EmotivCortexConfig config)
         {
             _context = new CortexRuntimeContext();
-            _cortexApi = new CortexAPI();
+            _cortexApi = new CortexApi();
             _config = config ?? throw new ArgumentNullException(nameof(config));
 
 

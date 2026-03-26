@@ -4,21 +4,22 @@ using System.Threading;
 using System.Threading.Tasks;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
-using Emotiv.Cortex.Core.Logging;
+using EmotivUnityPlugin.Core;
+using EmotivUnityPlugin.Core.Logging; // TODO (Someone): replace by Emotiv.Cortex.Core.Logging 
 using Emotiv.Cortex.Models;
 
 namespace Emotiv.Cortex.Core
 {
     /// <summary>
-    /// Cortex API request/response correlator on top of <see cref="ICortexClient"/>.
+    /// Cortex Api request/response correlator on top of <see cref="ICortexClient"/>.
     /// This type manages the transport lifecycle internally:
     /// - Create platform client
     /// - Init transport
     /// - Wait for Started=true before sending the first request
     /// </summary>
-    public class CortexAPI : IDisposable
+    public class CortexApi : IDisposable
     {
-        private const string Tag = "[CortexAPI]";
+        private const string Tag = "[CortexApi]";
 
         private sealed class PendingRequest
         {
@@ -45,7 +46,7 @@ namespace Emotiv.Cortex.Core
         private readonly TaskCompletionSource<bool> _startedTcs
             = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
 
-        // Readiness gate exposed by CortexAPI.
+        // Readiness gate exposed by CortexApi.
         // In this implementation, readiness is equivalent to ICortexClient.Started == true.
         private readonly TaskCompletionSource<bool> _cortexStartedTcs
             = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -67,11 +68,11 @@ namespace Emotiv.Cortex.Core
         private bool _disposed;
 
         /// <summary>
-        /// Convenience constructor: CortexAPI manages the full transport lifecycle.
+        /// Convenience constructor: CortexApi manages the full transport lifecycle.
         /// It creates the platform <see cref="ICortexClient"/>, calls <c>Init()</c>, and waits for <c>Started=true</c>
         /// automatically before sending the first request.
         /// </summary>
-        public CortexAPI()
+        public CortexApi()
         {
             _client = CortexClientFactory.Create();
             InitializeAndStartClient();
@@ -129,7 +130,7 @@ namespace Emotiv.Cortex.Core
             foreach (var pending in _pending.Values)
             {
                 // Unblock any awaiting callers.
-                pending.Completion.TrySetException(new ObjectDisposedException(nameof(CortexAPI)));
+                pending.Completion.TrySetException(new ObjectDisposedException(nameof(CortexApi)));
             }
 
             _pending.Clear();
@@ -157,7 +158,7 @@ namespace Emotiv.Cortex.Core
             try
             {
                 if (_disposed)
-                    throw new ObjectDisposedException(nameof(CortexAPI));
+                    throw new ObjectDisposedException(nameof(CortexApi));
 
                 if (string.IsNullOrWhiteSpace(method))
                     throw new ArgumentException("Method must be a non-empty string.", nameof(method));
