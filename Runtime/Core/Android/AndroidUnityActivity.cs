@@ -1,7 +1,7 @@
 #if UNITY_ANDROID
 using UnityEngine;
 
-namespace EmotivUnityPlugin.Core
+namespace Emotiv.Cortex.Core
 {
     public static class AndroidUnityActivity
     {
