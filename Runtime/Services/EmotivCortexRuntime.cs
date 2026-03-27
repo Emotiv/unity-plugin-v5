@@ -17,15 +17,6 @@ namespace Emotiv.Cortex.Service
             _context = new CortexRuntimeContext();
             _cortexApi = new CortexApi();
             _config = config ?? throw new ArgumentNullException(nameof(config));
-
-
-            object context = null;
-        #if UNITY_ANDROID
-            using (var unityPlayer = new UnityEngine.AndroidJavaClass("com.unity3d.player.UnityPlayer"))
-            {
-                context = unityPlayer.GetStatic<UnityEngine.AndroidJavaObject>("currentActivity");
-            }
-        #endif
             _cortexApi.CortexStarted += OnCortexConnectionStarted;
         }
         
@@ -36,7 +27,8 @@ namespace Emotiv.Cortex.Service
             
             if (!isConnected)
             {
-                throw new InvalidOperationException("Cortex connection failed.");
+                UnityEngine.Debug.LogError("EmotivCortexRuntime: Failed to connect to Cortex.");
+                return;
             }
             UnityEngine.Debug.Log("EmotivCortexRuntime: Cortex connection established.");
         }
@@ -47,6 +39,8 @@ namespace Emotiv.Cortex.Service
         public void Dispose()
         {
             _cortexApi.CortexStarted -= OnCortexConnectionStarted;
+            _cortexApi.Dispose();
+            _auth = null;
         }
     }
 }

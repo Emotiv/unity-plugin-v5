@@ -39,6 +39,6 @@ namespace Emotiv.Cortex.Service
         /// <returns>
         /// A <see cref="CortexResponse{T}"/> containing the resulting <see cref="ApiDataInfo"/> or error.
         /// </returns>
-        Task<CortexResponse<ApiDataInfo>> Logout();
+        Task<CortexResponse<ApiDataInfo>> LogoutAsync();
     }
 }

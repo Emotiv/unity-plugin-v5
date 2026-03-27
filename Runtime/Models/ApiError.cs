@@ -24,6 +24,12 @@ namespace Emotiv.Cortex.Models
 
          public const int NotSupportedPlatform = 1002;
 
+        /// <summary>
+        /// Cortex connection timeout.
+        /// Occurs when the SDK fails to establish a connection to Cortex within the expected timeframe.
+        /// </summary>
+        public const int ConnectionTimeout = 1003;
+
     }
 
     /// <summary>

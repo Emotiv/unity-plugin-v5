@@ -1,4 +1,5 @@
 using System;
+using System.Threading;
 using System.Threading.Tasks;
 using Emotiv.Cortex.Models;
 using Newtonsoft.Json.Linq;
@@ -12,6 +13,13 @@ namespace Emotiv.Cortex.Service
 {
     internal class AuthService : IAuthService
     {
+        private const string CloudServerAddress = "cerebrum.emotivcloud.com";
+
+        /// <summary>
+        /// Maximum time to wait for Cortex connection to be established before timing out.
+        /// </summary>
+        private const int ConnectionTimeoutMs = 5000; // 5 seconds
+
         private readonly CortexRuntimeContext _context;
         private readonly CortexApi _cortexApi;
         private readonly EmotivCortexConfig _config;
@@ -22,18 +30,37 @@ namespace Emotiv.Cortex.Service
             _cortexApi = cortexApi ?? throw new ArgumentNullException(nameof(cortexApi));
             _config = config ?? throw new ArgumentNullException(nameof(config));
 
-            // init for authentication flow use UniWebview
-            InitAuthentication(_config.ClientId);
+            // init for authentication flow use UniWebview on mobile platforms
+#if UNITY_ANDROID || UNITY_IOS
+            InitUniWebview(_config.ClientId);
+#endif
         }
         
         public async Task<CortexResponse<ApiDataInfo>> GetApiInfoAsync()
         {
-            while (!_context.IsConnected)
+            try
             {
-                // Wait until Cortex connection is established before proceeding with API calls
-                await Task.Delay(1000);
+                // Create a timeout-aware cancellation token for connection wait
+                using (var timeoutCts = new CancellationTokenSource(ConnectionTimeoutMs))
+                {
+                    // Wait until Cortex connection is established before proceeding with API calls
+                    while (!_context.IsConnected)
+                    {
+                        // Check if timeout was triggered
+                        timeoutCts.Token.ThrowIfCancellationRequested();
+                        await Task.Delay(100, timeoutCts.Token);
+                    }
+                }
             }
-            // delay 3s to ensure connection stability before making API calls
+            catch (OperationCanceledException)
+            {
+                var timeoutError = new ApiError(
+                    $"AuthService: GetApiInfoAsync(): Cortex connection timeout after {ConnectionTimeoutMs}ms",
+                    SdkErrorCode.ConnectionTimeout);
+                return CortexResponse<ApiDataInfo>.Fail(timeoutError);
+            }
+
+            // delay 3s to ensure connection stability before making API calls. TODO(someone): wait cortex ready signal instead of fixed delay
             await Task.Delay(3000);
 
             var result = await _cortexApi.SendRequestResultAsync(
@@ -129,7 +156,7 @@ namespace Emotiv.Cortex.Service
 #endif
         }
 
-        public async Task<CortexResponse<ApiDataInfo>> Logout()
+        public async Task<CortexResponse<ApiDataInfo>> LogoutAsync()
         {
             var result = await _cortexApi.SendRequestResultAsync(
                 method: "logout",
@@ -159,9 +186,6 @@ namespace Emotiv.Cortex.Service
                 parameters: parameters,
                 onProgress: null);
             
-            // print result for debugging
-            UnityEngine.Debug.Log($"AuthService: LoginWithAuthenticationCodeAsync() - loginWithAuthenticationCode response received. Success: {result.IsSuccess}, Data: {result.Data}, Error: {result.Error?.Message}");
-
             if (!result.IsSuccess)
             {
                 return CortexResponse<ApiDataInfo>.Fail(result.Error);
@@ -171,10 +195,10 @@ namespace Emotiv.Cortex.Service
         }
 
 
-        private void InitAuthentication(string clientId)
+        private void InitUniWebview(string clientId)
         {
 #if UNITY_ANDROID || UNITY_IOS
-            string server = "cerebrum-dev.emotivcloud.com";
+            string server = CloudServerAddress;
             string hash = Md5(clientId);
             string prefixRedirectUrl = "emotiv-" + hash;
             string redirectUrl = prefixRedirectUrl + "://authorize";
@@ -182,7 +206,7 @@ namespace Emotiv.Cortex.Service
 
             string authorizationUrl = $"https://{server}/api/oauth/authorize/?response_type=code" +
                         $"&client_id={Uri.EscapeDataString(clientId)}" +
-                        $"&redirect_uri={redirectUrl}" + "&hide_signup=1&hide_social_signin=1";
+                        $"&redirect_uri={Uri.EscapeDataString(redirectUrl)}" + "&hide_signup=1&hide_social_signin=1";
             UniWebViewManager.Instance.Init(
                 authorizationUrl,
                 prefixRedirectUrl
