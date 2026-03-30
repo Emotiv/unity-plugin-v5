@@ -55,26 +55,25 @@ namespace Emotiv.Cortex.Service
             {
                 var timeoutError = new ApiError(
                     $"AuthService: GetApiInfoAsync(): Cortex connection timeout after {ConnectionTimeoutMs}ms",
-                    ErrorCode.ConnectionTimeout);
+                    ErrorCode.OperationFailed);
                 return CortexResponse<AppAccessInfo>.Fail(timeoutError);
             }
 
             // delay 3s to ensure connection stability before making API calls. TODO(someone): wait cortex ready signal instead of fixed delay
             await Task.Delay(3000);
 
-            var result = await _cortexApi.SendRequestResultAsync(
-                method: "api.info",
-                parameters: null,
-                onProgress: null);
-
-            if (!result.IsSuccess)
-            {
-                return CortexResponse<AppAccessInfo>.Fail(result.Error);
-            }
-
             try
             {
-                // convert jobj to AppAccessInfo
+                var result = await _cortexApi.SendRequestResultAsync(
+                    method: "api.info",
+                    parameters: null,
+                    onProgress: null);
+
+                if (!result.IsSuccess)
+                {
+                    return CortexResponse<AppAccessInfo>.Fail(result.Error);
+                }
+                
                 var appAccessInfo = result.Data!.ToObject<AppAccessInfo>();
 
                 UnityEngine.Debug.Log($"AuthService: GetApiInfoAsync() - API info retrieved successfully. Application: {appAccessInfo.Application?.ApplicationId}, User: {appAccessInfo.User?.EmotivId}, License: {appAccessInfo.License?.LicenseId}, InitDone: {appAccessInfo.InitDone}");
@@ -84,9 +83,10 @@ namespace Emotiv.Cortex.Service
             catch (Exception ex)
             {
                 return CortexResponse<AppAccessInfo>.Fail(
-                    new ApiError($"AuthService: GetApiInfoAsync(): Exception occurred - {ex.Message}", ErrorCode.DeserializationFailed));
+                    new ApiError($"AuthService: GetApiInfoAsync(): Exception occurred - {ex.Message}", ErrorCode.OperationFailed));
             }
         }
+
         public async Task<CortexResponse<AppAccessInfo>> InitAsync()
         {
             var parameters = new JObject
@@ -95,17 +95,17 @@ namespace Emotiv.Cortex.Service
                 ["clientSecret"] = _config.ClientSecret
             };
 
-            var result = await _cortexApi.SendRequestResultAsync(
-                method: "api.init",
-                parameters: parameters,
-                onProgress: null);
-
-            if (!result.IsSuccess)
-            {
-                return CortexResponse<AppAccessInfo>.Fail(result.Error);
-            }
             try
             {
+                var result = await _cortexApi.SendRequestResultAsync(
+                    method: "api.init",
+                    parameters: parameters,
+                    onProgress: null);
+
+                if (!result.IsSuccess)
+                {
+                    return CortexResponse<AppAccessInfo>.Fail(result.Error);
+                }
                 var appAccessInfo = result.Data!.ToObject<AppAccessInfo>();
                 UnityEngine.Debug.Log($"AuthService: InitAsync() - API initialized successfully. Application: {appAccessInfo.Application?.ApplicationId}, User: {appAccessInfo.User?.EmotivId}, License: {appAccessInfo.License?.LicenseId}, InitDone: {appAccessInfo.InitDone}");
 
@@ -115,64 +115,53 @@ namespace Emotiv.Cortex.Service
             catch (Exception ex)
             {
                 return CortexResponse<AppAccessInfo>.Fail(
-                    new ApiError($"AuthService: InitAsync(): Exception occurred - {ex.Message}", ErrorCode.DeserializationFailed));
+                    new ApiError($"AuthService: InitAsync(): Exception occurred - {ex.Message}", ErrorCode.OperationFailed));
             }
         }
 
         public async Task<CortexResponse<AppAccessInfo>> LoginAsync()
         {
-            UnityEngine.Debug.Log("AuthService: LoginAsync(): Start login flow");
 #if UNITY_ANDROID || UNITY_IOS
             var tcs = new TaskCompletionSource<CortexResponse<AppAccessInfo>>(TaskCreationOptions.RunContinuationsAsynchronously);
             UniWebViewManager.Instance.StartAuthorization(
                 onSuccess: async (authCode) => {
-                    try
-                    {
-                        Debug.Log("UniWebView Authorization succeeded! Starting login with auth code");
+                    Debug.Log("UniWebView Authorization succeeded! Starting login with auth code");
                         var result = await LoginWithAuthenticationCodeAsync(authCode);
                         tcs.TrySetResult(result);
-                    }
-                    catch (Exception ex)
-                    {
-                        Debug.LogError($"AuthService: LoginAsync(): Exception in onSuccess callback - {ex.Message}");
-                        tcs.TrySetException(ex);
-                    }
                 },
                 onError: (errorCode, errorMessage) => {
-                    try
-                    {
-                        Debug.LogError($"Authorization failed! Error {errorCode}: {errorMessage}");
+                    Debug.LogError($"Authorization failed! Error {errorCode}: {errorMessage}");
                         tcs.TrySetResult(CortexResponse<AppAccessInfo>.Fail(
                             new ApiError(errorMessage, ErrorCode.LoginFailed)));
-                    }
-                    catch (Exception ex)
-                    {
-                        Debug.LogError($"AuthService: LoginAsync(): Exception in onError callback - {ex.Message}");
-                        tcs.TrySetException(ex);
-                    }
                 }
             );
             return await tcs.Task;
 #else
-            await Task.Yield();
-            return CortexResponse<AppAccessInfo>.Fail(
-                new ApiError("Login is only supported on Android and iOS platforms", ErrorCode.NotSupportedPlatform));
+            throw new NotSupportedException("Login is only supported on Android and iOS platforms");
 #endif
         }
 
         public async Task<CortexResponse<AppAccessInfo>> LogoutAsync()
         {
-            var result = await _cortexApi.SendRequestResultAsync(
-                method: "logout",
-                parameters: null,
-                onProgress: null);
-
-            if (result.IsSuccess)
+            try
             {
-                return await GetApiInfoAsync();
-            }
+                var result = await _cortexApi.SendRequestResultAsync(
+                    method: "logout",
+                    parameters: null,
+                    onProgress: null);
 
-            return CortexResponse<AppAccessInfo>.Fail(result.Error);
+                if (result.IsSuccess)
+                {
+                    return await GetApiInfoAsync();
+                }
+
+                return CortexResponse<AppAccessInfo>.Fail(result.Error);
+            }
+            catch (Exception ex)
+            {
+                return CortexResponse<AppAccessInfo>.Fail(
+                    new ApiError($"AuthService: LogoutAsync(): Exception occurred - {ex.Message}", ErrorCode.OperationFailed));
+            }
         }
 
         private async Task<CortexResponse<AppAccessInfo>> LoginWithAuthenticationCodeAsync(string code)
@@ -185,17 +174,25 @@ namespace Emotiv.Cortex.Service
                 ["code"] = code
             };
 
-            var result = await _cortexApi.SendRequestResultAsync(
-                method: "loginWithAuthenticationCode",
-                parameters: parameters,
-                onProgress: null);
-            
-            if (!result.IsSuccess)
+            try
             {
-                return CortexResponse<AppAccessInfo>.Fail(result.Error);
-            }
+                var result = await _cortexApi.SendRequestResultAsync(
+                    method: "loginWithAuthenticationCode",
+                    parameters: parameters,
+                    onProgress: null);
+                
+                if (!result.IsSuccess)
+                {
+                    return CortexResponse<AppAccessInfo>.Fail(result.Error);
+                }
 
-            return await InitAsync();
+                return await InitAsync();
+            }
+            catch (Exception ex)
+            {
+                return CortexResponse<AppAccessInfo>.Fail(
+                    new ApiError($"AuthService: LoginWithAuthenticationCodeAsync(): Exception occurred - {ex.Message}", ErrorCode.OperationFailed));
+            }
         }
 
 
@@ -207,7 +204,9 @@ namespace Emotiv.Cortex.Service
             
             if (string.IsNullOrEmpty(hash))
             {
-                throw new InvalidOperationException("Failed to compute MD5 hash for client ID during UniWebView initialization.");
+                // log error and return early if hash generation fails
+                UnityEngine.Debug.LogError("AuthService: InitUniWebview(): Failed to generate hash from clientId. Check if clientId is valid.");
+                return;
             }
             
             string prefixRedirectUrl = "emotiv-" + hash;
@@ -220,27 +219,16 @@ namespace Emotiv.Cortex.Service
                 authorizationUrl,
                 prefixRedirectUrl
             );
-#else
-// throw exception if not mobile
-            throw new NotSupportedException("Authentication flow is only supported on Android and iOS platforms.");
 #endif
         }
 
         private string Md5(string s)
         {
-            try
+            using (var md5 = MD5.Create())
             {
-                using (var md5 = MD5.Create())
-                {
-                    byte[] inputBytes = Encoding.UTF8.GetBytes(s);
-                    byte[] hashBytes = md5.ComputeHash(inputBytes);
-                    return BitConverter.ToString(hashBytes).Replace("-", "").ToLower();
-                }
-            }
-            catch (Exception e)
-            {
-                Debug.LogError(e);
-                return string.Empty;
+                byte[] inputBytes = Encoding.UTF8.GetBytes(s);
+                byte[] hashBytes = md5.ComputeHash(inputBytes);
+                return BitConverter.ToString(hashBytes).Replace("-", "").ToLower();
             }
         }
         

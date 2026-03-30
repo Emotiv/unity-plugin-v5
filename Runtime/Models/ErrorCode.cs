@@ -11,26 +11,15 @@ namespace Emotiv.Cortex.Models
     public static class ErrorCode
     {
         /// <summary>
-        /// Failed to deserialize API response (JObject) to a specific data structure.
+        /// SDK operation failed ( protocol violation, deserialization, timeout etc.).
+        /// Represents general SDK operation failures including API request errors and data conversion errors etc...
         /// </summary>
-        public const int DeserializationFailed = 1000;
+        public const int OperationFailed = 1000;
         
         /// <summary>
         /// Login operation failed.
         /// Occurs when the login process encounters an error, such as invalid credentials or network issues.
         /// </summary>
         public const int LoginFailed = 1001;
-
-        /// <summary>
-        /// Operation not supported on the current platform.
-        /// Occurs when the operation is only available on specific platforms (e.g., Android, iOS).
-        /// </summary>
-        public const int NotSupportedPlatform = 1002;
-
-        /// <summary>
-        /// Cortex connection timeout.
-        /// Occurs when the SDK fails to establish a connection to Cortex within the expected timeframe.
-        /// </summary>
-        public const int ConnectionTimeout = 1003;
     }
 }
