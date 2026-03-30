@@ -2,14 +2,14 @@ using EmotivUnityPlugin.Core.Logging;
 
 namespace Emotiv.Cortex.Models
 {
-    public class EmotivCortexConfig
+    public class CortexRuntimeConfig
     {
         public string ClientId { get; set; }
         public string ClientSecret { get; set; }
         public bool EnableDebugLog { get; set; } = false;
         public CortexLogLevel DebugLogLevel { get; set; } = CortexLogLevel.Info;
 
-        public EmotivCortexConfig(string clientId, string clientSecret)
+        public CortexRuntimeConfig(string clientId, string clientSecret)
         {
             ClientId = clientId;
             ClientSecret = clientSecret;

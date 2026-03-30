@@ -11,10 +11,9 @@ namespace Emotiv.Cortex.Models
     public static class ErrorCode
     {
         /// <summary>
-        /// No valid API info could be extracted from the Cortex API response.
-        /// Occurs when the API info response data is null, missing required fields, or cannot be deserialized from JObject.
+        /// Failed to deserialize API response (JObject) to a specific data structure.
         /// </summary>
-        public const int NoApiInfo = 1000;
+        public const int DeserializationFailed = 1000;
         
         /// <summary>
         /// Login operation failed.

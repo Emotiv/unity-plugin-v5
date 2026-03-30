@@ -21,9 +21,9 @@ namespace Emotiv.Cortex.Service
 
         private readonly CortexRuntimeContext _context;
         private readonly CortexApi _cortexApi;
-        private readonly EmotivCortexConfig _config;
+        private readonly CortexRuntimeConfig _config;
 
-        public AuthService(CortexRuntimeContext context, CortexApi cortexApi, EmotivCortexConfig config)
+        public AuthService(CortexRuntimeContext context, CortexApi cortexApi, CortexRuntimeConfig config)
         {
             _context = context ?? throw new ArgumentNullException(nameof(context));
             _cortexApi = cortexApi ?? throw new ArgumentNullException(nameof(cortexApi));
@@ -75,21 +75,16 @@ namespace Emotiv.Cortex.Service
             try
             {
                 // convert jobj to AppAccessInfo
-                var apiInfo = result.Data!.ToObject<AppAccessInfo>();
-                if (apiInfo == null)
-                {
-                    return CortexResponse<AppAccessInfo>.Fail(
-                        new ApiError("AuthService: GetApiInfoAsync(): Failed to retrieve API info", ErrorCode.NoApiInfo));
-                }
+                var appAccessInfo = result.Data!.ToObject<AppAccessInfo>();
 
-                UnityEngine.Debug.Log($"AuthService: GetApiInfoAsync() - API info retrieved successfully. Application: {apiInfo.Application?.ApplicationId}, User: {apiInfo.User?.EmotivId}, License: {apiInfo.License?.LicenseId}, InitDone: {apiInfo.InitDone}");
-                _context.SetApiInfo(apiInfo);
-                return CortexResponse<AppAccessInfo>.Success(apiInfo);
+                UnityEngine.Debug.Log($"AuthService: GetApiInfoAsync() - API info retrieved successfully. Application: {appAccessInfo.Application?.ApplicationId}, User: {appAccessInfo.User?.EmotivId}, License: {appAccessInfo.License?.LicenseId}, InitDone: {appAccessInfo.InitDone}");
+                _context.SetAppAccessInfo(appAccessInfo);
+                return CortexResponse<AppAccessInfo>.Success(appAccessInfo);
             }
             catch (Exception ex)
             {
                 return CortexResponse<AppAccessInfo>.Fail(
-                    new ApiError($"AuthService: GetApiInfoAsync(): Exception occurred - {ex.Message}", ErrorCode.NoApiInfo));
+                    new ApiError($"AuthService: GetApiInfoAsync(): Exception occurred - {ex.Message}", ErrorCode.DeserializationFailed));
             }
         }
         public async Task<CortexResponse<AppAccessInfo>> InitAsync()
@@ -111,22 +106,16 @@ namespace Emotiv.Cortex.Service
             }
             try
             {
-                var apiInfo = result.Data!.ToObject<AppAccessInfo>();
-                if (apiInfo == null)
-                {
-                    return CortexResponse<AppAccessInfo>.Fail(
-                        new ApiError("AuthService: InitAsync(): Failed to initialize API ", ErrorCode.NoApiInfo));
-                }
-                
-                UnityEngine.Debug.Log($"AuthService: InitAsync() - API initialized successfully. Application: {apiInfo.Application?.ApplicationId}, User: {apiInfo.User?.EmotivId}, License: {apiInfo.License?.LicenseId}, InitDone: {apiInfo.InitDone}");
+                var appAccessInfo = result.Data!.ToObject<AppAccessInfo>();
+                UnityEngine.Debug.Log($"AuthService: InitAsync() - API initialized successfully. Application: {appAccessInfo.Application?.ApplicationId}, User: {appAccessInfo.User?.EmotivId}, License: {appAccessInfo.License?.LicenseId}, InitDone: {appAccessInfo.InitDone}");
 
-                _context.SetApiInfo(apiInfo);
-                return CortexResponse<AppAccessInfo>.Success(apiInfo);
+                _context.SetAppAccessInfo(appAccessInfo);
+                return CortexResponse<AppAccessInfo>.Success(appAccessInfo);
             }
             catch (Exception ex)
             {
                 return CortexResponse<AppAccessInfo>.Fail(
-                    new ApiError($"AuthService: InitAsync(): Exception occurred - {ex.Message}", ErrorCode.NoApiInfo));
+                    new ApiError($"AuthService: InitAsync(): Exception occurred - {ex.Message}", ErrorCode.DeserializationFailed));
             }
         }
 

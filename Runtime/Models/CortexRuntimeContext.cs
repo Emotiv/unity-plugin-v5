@@ -7,24 +7,24 @@ namespace Emotiv.Cortex.Models
 
         public CortexRuntimeContext()
         {
-            _apiInfo = new AppAccessInfo();
+            _appAccessInfo = new AppAccessInfo();
         }
 
         // ------------------------
         // API Info
         // ------------------------
-        private AppAccessInfo? _apiInfo;
+        private AppAccessInfo? _appAccessInfo;
         /// <summary>
         /// Gets the current API information, or null if not yet initialized.
         /// The API info is populated by calling GetApiInfoAsync() or InitAsync() on the AuthService.
         /// </summary>
-        public AppAccessInfo? ApiInfo
+        public AppAccessInfo? AppAccessInfo
         {
             get
             {
                 lock (_lock)
                 {
-                    return _apiInfo;
+                    return _appAccessInfo;
                 }
             }
         }
@@ -32,16 +32,16 @@ namespace Emotiv.Cortex.Models
         /// <summary>
         /// Sets the API information for the runtime context.
         /// </summary>
-        /// <param name="apiInfo">The API data info to store. Cannot be null.</param>
-        /// <exception cref="ArgumentNullException">Thrown if apiInfo is null.</exception>
-        public void SetApiInfo(AppAccessInfo apiInfo)
+        /// <param name="appAccessInfo">The application access info to store. Cannot be null.</param>
+        /// <exception cref="ArgumentNullException">Thrown if appAccessInfo is null.</exception>
+        public void SetAppAccessInfo(AppAccessInfo appAccessInfo)
         {
-            if (apiInfo == null)
-                throw new ArgumentNullException(nameof(apiInfo));
+            if (appAccessInfo == null)
+                throw new ArgumentNullException(nameof(appAccessInfo));
                 
             lock (_lock)
             {
-                _apiInfo = apiInfo;
+                _appAccessInfo = appAccessInfo;
             }
         }
 

@@ -5,14 +5,14 @@ using Emotiv.Cortex.Core;
 
 namespace Emotiv.Cortex.Service
 {
-    public class EmotivCortexRuntime : IEmotivCortexRuntime
+    public class CortexRuntimeManager : ICortexRuntimeManager
     {
         private readonly CortexRuntimeContext _context;
         private CortexApi _cortexApi;
         private IAuthService _auth;
-        private EmotivCortexConfig _config;
+        private CortexRuntimeConfig _config;
         
-        public EmotivCortexRuntime(EmotivCortexConfig config)
+        public CortexRuntimeManager(CortexRuntimeConfig config)
         {
             _context = new CortexRuntimeContext();
             _cortexApi = new CortexApi();
@@ -26,10 +26,10 @@ namespace Emotiv.Cortex.Service
             _context.SetCortexReady(isConnected);
             if (!isConnected)
             {
-                UnityEngine.Debug.LogError("EmotivCortexRuntime: Failed to connect to Cortex.");
+                UnityEngine.Debug.LogError("CortexRuntimeManager: Failed to connect to Cortex.");
                 return;
             }
-            UnityEngine.Debug.Log("EmotivCortexRuntime: Cortex connection established.");
+            UnityEngine.Debug.Log("CortexRuntimeManager: Cortex connection established.");
         }
         public IAuthService Auth
             => _auth ??= new AuthService(_context, _cortexApi, _config);
