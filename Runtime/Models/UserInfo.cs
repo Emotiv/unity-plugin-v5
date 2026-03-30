@@ -2,7 +2,7 @@ using Newtonsoft.Json;
 
 namespace Emotiv.Cortex.Models
 {
-    public class UserDataInfo
+    public class UserInfo
     {
         [JsonProperty("emotivId")]
         public string EmotivId { get; set; }
@@ -21,17 +21,5 @@ namespace Emotiv.Cortex.Models
 
         [JsonProperty("lastLoginTime")]
         public string LastLoginTime { get; set; }
-
-        [JsonProperty("currentOSUId")]
-        public string CurrentOSUId { get; set; }
-
-        [JsonProperty("currentOSUsername")]
-        public string CurrentOSUsername { get; set; }
-
-        [JsonProperty("loggedInOSUId")]
-        public string LoggedInOSUId { get; set; }
-
-        [JsonProperty("loggedInOSUsername")]
-        public string LoggedInOSUsername { get; set; }
     }
 }

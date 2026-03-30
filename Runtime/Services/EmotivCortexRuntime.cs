@@ -23,8 +23,7 @@ namespace Emotiv.Cortex.Service
         private void OnCortexConnectionStarted(object sender, bool isConnected)
         {
             _cortexApi.CortexStarted -= OnCortexConnectionStarted;
-            _context.SetConnectionStatus(isConnected);
-            
+            _context.SetCortexReady(isConnected);
             if (!isConnected)
             {
                 UnityEngine.Debug.LogError("EmotivCortexRuntime: Failed to connect to Cortex.");

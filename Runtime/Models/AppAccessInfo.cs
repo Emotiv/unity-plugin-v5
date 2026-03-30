@@ -2,13 +2,13 @@ using Newtonsoft.Json;
 
 namespace Emotiv.Cortex.Models
 {
-    public class ApiDataInfo
+    public class AppAccessInfo
     {
         [JsonProperty("application")]
         public ApplicationInfo? Application { get; set; }
 
         [JsonProperty("user")]
-        public UserDataInfo? User { get; set; }
+        public UserInfo? User { get; set; }
 
         [JsonProperty("license")]
         public LicenseInfo? License { get; set; }

@@ -7,18 +7,18 @@ namespace Emotiv.Cortex.Models
 
         public CortexRuntimeContext()
         {
-            _apiInfo = new ApiDataInfo();
+            _apiInfo = new AppAccessInfo();
         }
 
         // ------------------------
         // API Info
         // ------------------------
-        private ApiDataInfo? _apiInfo;
+        private AppAccessInfo? _apiInfo;
         /// <summary>
         /// Gets the current API information, or null if not yet initialized.
         /// The API info is populated by calling GetApiInfoAsync() or InitAsync() on the AuthService.
         /// </summary>
-        public ApiDataInfo? ApiInfo
+        public AppAccessInfo? ApiInfo
         {
             get
             {
@@ -34,7 +34,7 @@ namespace Emotiv.Cortex.Models
         /// </summary>
         /// <param name="apiInfo">The API data info to store. Cannot be null.</param>
         /// <exception cref="ArgumentNullException">Thrown if apiInfo is null.</exception>
-        public void SetApiInfo(ApiDataInfo apiInfo)
+        public void SetApiInfo(AppAccessInfo apiInfo)
         {
             if (apiInfo == null)
                 throw new ArgumentNullException(nameof(apiInfo));
@@ -46,24 +46,24 @@ namespace Emotiv.Cortex.Models
         }
 
         // ------------------------
-        // Connection Status
+        // Cortex Ready Status
         // ------------------------
-        private bool _isConnected;
-        public bool IsConnected
+        private bool _isCortexReady;
+        public bool IsCortexReady
         {
             get
             {
                 lock (_lock)
                 {
-                    return _isConnected;
+                    return _isCortexReady;
                 }
             }
         }
-        public void SetConnectionStatus(bool isConnected)
+        public void SetCortexReady(bool isReady)
         {
             lock (_lock)
             {
-                _isConnected = isConnected;
+                _isCortexReady = isReady;
             }
         }
     }

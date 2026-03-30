@@ -4,7 +4,6 @@ using System.Threading.Tasks;
 using Emotiv.Cortex.Models;
 using Newtonsoft.Json.Linq;
 using Emotiv.Cortex.Core;
-using Newtonsoft.Json;
 using System.Security.Cryptography;
 using UnityEngine;
 using System.Text;
@@ -18,7 +17,7 @@ namespace Emotiv.Cortex.Service
         /// <summary>
         /// Maximum time to wait for Cortex connection to be established before timing out.
         /// </summary>
-        private const int ConnectionTimeoutMs = 5000; // 5 seconds
+        private const int ConnectionTimeoutMs = 10000; // 10 seconds
 
         private readonly CortexRuntimeContext _context;
         private readonly CortexApi _cortexApi;
@@ -36,15 +35,15 @@ namespace Emotiv.Cortex.Service
 #endif
         }
         
-        public async Task<CortexResponse<ApiDataInfo>> GetApiInfoAsync()
+        public async Task<CortexResponse<AppAccessInfo>> GetApiInfoAsync()
         {
             try
             {
                 // Create a timeout-aware cancellation token for connection wait
                 using (var timeoutCts = new CancellationTokenSource(ConnectionTimeoutMs))
                 {
-                    // Wait until Cortex connection is established before proceeding with API calls
-                    while (!_context.IsConnected)
+                    // Wait until Cortex is ready before proceeding with API calls
+                    while (!_context.IsCortexReady)
                     {
                         // Check if timeout was triggered
                         timeoutCts.Token.ThrowIfCancellationRequested();
@@ -56,8 +55,8 @@ namespace Emotiv.Cortex.Service
             {
                 var timeoutError = new ApiError(
                     $"AuthService: GetApiInfoAsync(): Cortex connection timeout after {ConnectionTimeoutMs}ms",
-                    SdkErrorCode.ConnectionTimeout);
-                return CortexResponse<ApiDataInfo>.Fail(timeoutError);
+                    ErrorCode.ConnectionTimeout);
+                return CortexResponse<AppAccessInfo>.Fail(timeoutError);
             }
 
             // delay 3s to ensure connection stability before making API calls. TODO(someone): wait cortex ready signal instead of fixed delay
@@ -70,30 +69,30 @@ namespace Emotiv.Cortex.Service
 
             if (!result.IsSuccess)
             {
-                return CortexResponse<ApiDataInfo>.Fail(result.Error);
+                return CortexResponse<AppAccessInfo>.Fail(result.Error);
             }
 
             try
             {
-                // convert jobj to ApiDataInfo
-                var apiInfo = result.Data!.ToObject<ApiDataInfo>();
+                // convert jobj to AppAccessInfo
+                var apiInfo = result.Data!.ToObject<AppAccessInfo>();
                 if (apiInfo == null)
                 {
-                    return CortexResponse<ApiDataInfo>.Fail(
-                        new ApiError("AuthService: GetApiInfoAsync(): Failed to retrieve API info", SdkErrorCode.NoApiInfo));
+                    return CortexResponse<AppAccessInfo>.Fail(
+                        new ApiError("AuthService: GetApiInfoAsync(): Failed to retrieve API info", ErrorCode.NoApiInfo));
                 }
 
                 UnityEngine.Debug.Log($"AuthService: GetApiInfoAsync() - API info retrieved successfully. Application: {apiInfo.Application?.ApplicationId}, User: {apiInfo.User?.EmotivId}, License: {apiInfo.License?.LicenseId}, InitDone: {apiInfo.InitDone}");
                 _context.SetApiInfo(apiInfo);
-                return CortexResponse<ApiDataInfo>.Success(apiInfo);
+                return CortexResponse<AppAccessInfo>.Success(apiInfo);
             }
             catch (Exception ex)
             {
-                return CortexResponse<ApiDataInfo>.Fail(
-                    new ApiError($"AuthService: GetApiInfoAsync(): Exception occurred - {ex.Message}", SdkErrorCode.NoApiInfo));
+                return CortexResponse<AppAccessInfo>.Fail(
+                    new ApiError($"AuthService: GetApiInfoAsync(): Exception occurred - {ex.Message}", ErrorCode.NoApiInfo));
             }
         }
-        public async Task<CortexResponse<ApiDataInfo>> InitAsync()
+        public async Task<CortexResponse<AppAccessInfo>> InitAsync()
         {
             var parameters = new JObject
             {
@@ -108,55 +107,71 @@ namespace Emotiv.Cortex.Service
 
             if (!result.IsSuccess)
             {
-                return CortexResponse<ApiDataInfo>.Fail(result.Error);
+                return CortexResponse<AppAccessInfo>.Fail(result.Error);
             }
             try
             {
-                var apiInfo = result.Data!.ToObject<ApiDataInfo>();
+                var apiInfo = result.Data!.ToObject<AppAccessInfo>();
                 if (apiInfo == null)
                 {
-                    return CortexResponse<ApiDataInfo>.Fail(
-                        new ApiError("AuthService: InitAsync(): Failed to initialize API ", SdkErrorCode.NoApiInfo));
+                    return CortexResponse<AppAccessInfo>.Fail(
+                        new ApiError("AuthService: InitAsync(): Failed to initialize API ", ErrorCode.NoApiInfo));
                 }
                 
                 UnityEngine.Debug.Log($"AuthService: InitAsync() - API initialized successfully. Application: {apiInfo.Application?.ApplicationId}, User: {apiInfo.User?.EmotivId}, License: {apiInfo.License?.LicenseId}, InitDone: {apiInfo.InitDone}");
 
                 _context.SetApiInfo(apiInfo);
-                return CortexResponse<ApiDataInfo>.Success(apiInfo);
+                return CortexResponse<AppAccessInfo>.Success(apiInfo);
             }
             catch (Exception ex)
             {
-                return CortexResponse<ApiDataInfo>.Fail(
-                    new ApiError($"AuthService: InitAsync(): Exception occurred - {ex.Message}", SdkErrorCode.NoApiInfo));
+                return CortexResponse<AppAccessInfo>.Fail(
+                    new ApiError($"AuthService: InitAsync(): Exception occurred - {ex.Message}", ErrorCode.NoApiInfo));
             }
         }
 
-        public async Task<CortexResponse<ApiDataInfo>> LoginAsync()
+        public async Task<CortexResponse<AppAccessInfo>> LoginAsync()
         {
             UnityEngine.Debug.Log("AuthService: LoginAsync(): Start login flow");
 #if UNITY_ANDROID || UNITY_IOS
-            var tcs = new TaskCompletionSource<CortexResponse<ApiDataInfo>>();
+            var tcs = new TaskCompletionSource<CortexResponse<AppAccessInfo>>(TaskCreationOptions.RunContinuationsAsynchronously);
             UniWebViewManager.Instance.StartAuthorization(
                 onSuccess: async (authCode) => {
-                    Debug.Log("UniWebView Authorization succeeded! Starting login with auth code");
-                    var result = await LoginWithAuthenticationCodeAsync(authCode);
-                    tcs.TrySetResult(result);
+                    try
+                    {
+                        Debug.Log("UniWebView Authorization succeeded! Starting login with auth code");
+                        var result = await LoginWithAuthenticationCodeAsync(authCode);
+                        tcs.TrySetResult(result);
+                    }
+                    catch (Exception ex)
+                    {
+                        Debug.LogError($"AuthService: LoginAsync(): Exception in onSuccess callback - {ex.Message}");
+                        tcs.TrySetException(ex);
+                    }
                 },
                 onError: (errorCode, errorMessage) => {
-                    Debug.LogError($"Authorization failed! Error {errorCode}: {errorMessage}");
-                    tcs.TrySetResult(CortexResponse<ApiDataInfo>.Fail(
-                        new ApiError(errorMessage, SdkErrorCode.LoginFailed)));
+                    try
+                    {
+                        Debug.LogError($"Authorization failed! Error {errorCode}: {errorMessage}");
+                        tcs.TrySetResult(CortexResponse<AppAccessInfo>.Fail(
+                            new ApiError(errorMessage, ErrorCode.LoginFailed)));
+                    }
+                    catch (Exception ex)
+                    {
+                        Debug.LogError($"AuthService: LoginAsync(): Exception in onError callback - {ex.Message}");
+                        tcs.TrySetException(ex);
+                    }
                 }
             );
             return await tcs.Task;
 #else
             await Task.Yield();
-            return CortexResponse<ApiDataInfo>.Fail(
-                new ApiError("Login is only supported on Android and iOS platforms", SdkErrorCode.NotSupportedPlatform));
+            return CortexResponse<AppAccessInfo>.Fail(
+                new ApiError("Login is only supported on Android and iOS platforms", ErrorCode.NotSupportedPlatform));
 #endif
         }
 
-        public async Task<CortexResponse<ApiDataInfo>> LogoutAsync()
+        public async Task<CortexResponse<AppAccessInfo>> LogoutAsync()
         {
             var result = await _cortexApi.SendRequestResultAsync(
                 method: "logout",
@@ -168,10 +183,10 @@ namespace Emotiv.Cortex.Service
                 return await GetApiInfoAsync();
             }
 
-            return CortexResponse<ApiDataInfo>.Fail(result.Error);
+            return CortexResponse<AppAccessInfo>.Fail(result.Error);
         }
 
-        private async Task<CortexResponse<ApiDataInfo>> LoginWithAuthenticationCodeAsync(string code)
+        private async Task<CortexResponse<AppAccessInfo>> LoginWithAuthenticationCodeAsync(string code)
         {
             UnityEngine.Debug.Log("AuthService: LoginWithAuthenticationCodeAsync(): code: " + code);
             var parameters = new JObject
@@ -188,7 +203,7 @@ namespace Emotiv.Cortex.Service
             
             if (!result.IsSuccess)
             {
-                return CortexResponse<ApiDataInfo>.Fail(result.Error);
+                return CortexResponse<AppAccessInfo>.Fail(result.Error);
             }
 
             return await InitAsync();
@@ -200,9 +215,14 @@ namespace Emotiv.Cortex.Service
 #if UNITY_ANDROID || UNITY_IOS
             string server = CloudServerAddress;
             string hash = Md5(clientId);
+            
+            if (string.IsNullOrEmpty(hash))
+            {
+                throw new InvalidOperationException("Failed to compute MD5 hash for client ID during UniWebView initialization.");
+            }
+            
             string prefixRedirectUrl = "emotiv-" + hash;
             string redirectUrl = prefixRedirectUrl + "://authorize";
-            string serverUrl = $"https://{server}";
 
             string authorizationUrl = $"https://{server}/api/oauth/authorize/?response_type=code" +
                         $"&client_id={Uri.EscapeDataString(clientId)}" +
