@@ -155,74 +155,43 @@ namespace Emotiv.Cortex.Core
             JObject? parameters = null,
             Action<ApiProgress>? onProgress = null)
         {
-            try
+            if (_disposed)
+                throw new ObjectDisposedException(nameof(CortexApi));
+
+            CortexLog.Info(Tag, () => $"Start send: method={method} params={(parameters == null ? "<none>" : parameters.ToString(Formatting.None))}");
+
+            // requestId must be unique per request; used for correlating responses.
+            var requestId = Interlocked.Increment(ref _requestCounter);
+
+            // V5 spec: `params` must be an object (not an array).
+            // Enforced by signature, but keep a defensive runtime check.
+            if (parameters != null && parameters.Type != JTokenType.Object)
+                throw new ArgumentException("Parameters must be a JSON object (JObject) for V5 'params'.", nameof(parameters));
+
+            var request = new JObject
             {
-                if (_disposed)
-                    throw new ObjectDisposedException(nameof(CortexApi));
+                // Cortex protocol uses requestId as string in some SDK paths; we normalize to string.
+                ["requestId"] = requestId.ToString(),
+                ["method"] = method,
+            };
 
-                if (string.IsNullOrWhiteSpace(method))
-                    throw new ArgumentException("Method must be a non-empty string.", nameof(method));
 
-                CortexLog.Info(Tag, () => $"Start send: method={method} params={(parameters == null ? "<none>" : parameters.ToString(Formatting.None))}");
-
-                // requestId must be unique per request; used for correlating responses.
-                var requestId = Interlocked.Increment(ref _requestCounter);
-
-                // V5 spec: `params` must be an object (not an array).
-                // Enforced by signature, but keep a defensive runtime check.
-                if (parameters != null && parameters.Type != JTokenType.Object)
-                    throw new ArgumentException("Parameters must be a JSON object (JObject) for V5 'params'.", nameof(parameters));
-
-                var request = new JObject
-                {
-                    // Cortex protocol uses requestId as string in some SDK paths; we normalize to string.
-                    ["requestId"] = requestId.ToString(),
-                    ["method"] = method,
-                };
-
-                if (parameters != null)
-                {
-                    request["params"] = parameters;
-                }
-
-                var tcs = new TaskCompletionSource<JObject>(
-                    TaskCreationOptions.RunContinuationsAsynchronously);
-
-                // Insert into the pending map BEFORE sending, so we can catch fast responses.
-                _pending[requestId] = new PendingRequest(tcs, onProgress);
-
-                try
-                {
-                    _client.Send(request);
-                }
-                catch
-                {
-                    // If Send throws, remove the pending entry to avoid leaks.
-                    _pending.TryRemove(requestId, out _);
-                    throw;
-                }
-                JObject message;
-
-                message = await tcs.Task;
-
-                return ConvertMessageToResult(message);
-            }
-            catch (ObjectDisposedException odex)
+            if (parameters != null)
             {
-                return CortexResponse<JObject>.Fail(
-                    new Emotiv.Cortex.Models.ApiError($"local_error=InvalidState detail={odex.Message}"));
+                request["params"] = parameters;
             }
-            catch (Exception ex)
-            {
-                // Fail-fast: unexpected exceptions (protocol violations, JSON parse errors, etc.)
-                // should surface immediately rather than being silently converted into CortexResponse.
-                CortexLog.Error(Tag, () => $"SendRequestResultAsync threw: {ex.Message}", ex);
-                throw;
-            }
-            finally
-            {
-                CortexLog.Info(Tag, () => $"End send: method={method}");
-            }
+
+            var tcs = new TaskCompletionSource<JObject>(
+                TaskCreationOptions.RunContinuationsAsynchronously);
+
+            // Insert into the pending map BEFORE sending, so we can catch fast responses.
+            _pending[requestId] = new PendingRequest(tcs, onProgress);
+
+            _client.Send(request);
+
+            var message = await tcs.Task;
+
+            return ConvertMessageToResult(message);
         }
 
         private static CortexResponse<JObject> ConvertMessageToResult(JObject message)
@@ -237,17 +206,9 @@ namespace Emotiv.Cortex.Core
             // Error envelopes use { error: { code, message, data? }, requestId }.
             if (message["error"] is JObject err)
             {
-                // Do not parse any error fields here; keep the raw error payload for call sites.
-                Emotiv.Cortex.Models.ApiError error;
-                try
-                {
-                    error = err.ToObject<Emotiv.Cortex.Models.ApiError>()
+
+                ApiError error = err.ToObject<ApiError>()
                         ?? throw new JsonException("Cortex error payload parsed to null.");
-                }
-                catch (Exception ex)
-                {
-                    throw new JsonException($"Cortex error parse failed. requestId={rid} error={ex.Message}", ex);
-                }
 
                 return CortexResponse<JObject>.Fail(error);
             }
@@ -258,111 +219,62 @@ namespace Emotiv.Cortex.Core
                 throw new JsonException($"Cortex envelope missing 'result' (and no 'error'). requestId={rid}");
             }
 
-            try
-            {
-                // This wrapper intentionally standardizes on JObject results.
-                // If Cortex returns a non-object JSON token, this throws (fail-fast).
-                var data = message["result"]!.ToObject<JObject>();
-                return CortexResponse<JObject>.Success(data);
-            }
-            catch (Exception ex)
-            {
-                throw new JsonException($"Cortex result parse failed. requestId={rid} error={ex.Message}", ex);
-            }
+            // This wrapper intentionally standardizes on JObject results.
+            // If Cortex returns a non-object JSON token, this throws (fail-fast).
+            var data = message["result"]!.ToObject<JObject>();
+            return CortexResponse<JObject>.Success(data);
         }
 
         private void OnMessageReceived(object? sender, JObject message)
         {
-            try
+            if (_disposed || message == null)
+                return;
+
+            CortexLog.Info(Tag, () => $"Receive: msg={PreviewOneLine(message)}");
+
+            if (message["event"] != null)
             {
-                if (_disposed)
-                    return;
+                var apiEvent = message["event"]!.ToObject<ApiEvent>()
+                    ?? throw new JsonException($"ApiEvent parse returned null. msg={PreviewOneLine(message)}");
+                ApiEventReceived?.Invoke(this, apiEvent);
+                return;
+            }
 
-                if (message == null)
-                    return;
-
-                CortexLog.Info(Tag, () => $"Receive: msg={PreviewOneLine(message)}");
-                var isEventMessage = message["event"] != null;
-
-                int? requestId = null;
-                var requestIdText = message["requestId"]?.ToString();
-                if (!string.IsNullOrWhiteSpace(requestIdText) && int.TryParse(requestIdText, out var parsedRequestId))
-                {
-                    requestId = parsedRequestId;
-                }
-                if (!requestId.HasValue)
-                {
-                    if (isEventMessage)
-                    {
-                        var apiEvent = message.ToObject<ApiEvent>()
-                            ?? throw new JsonException($"ApiEvent parse returned null. msg={PreviewOneLine(message)}");
-                        ApiEventReceived?.Invoke(this, apiEvent);
-                        return;
-                    }
-                    else
-                    {
-                        throw new JsonException($"Cortex non-event message missing/invalid requestId. msg={PreviewOneLine(message)}");
-                    }
-                }
+            // All non-event messages (results/errors/progress) must have a requestId for correlation.
+            var requestIdText = message["requestId"]?.ToString();
+            if (string.IsNullOrWhiteSpace(requestIdText) || !int.TryParse(requestIdText, out var requestId))
+                throw new JsonException($"Cortex non-event message missing/invalid requestId. msg={PreviewOneLine(message)}");
 
             // Progress packets should NOT complete the pending request.
             // They are optional and only routed to the per-request callback.
             if (message["progress"] != null)
             {
-                if (!(message["progress"] is JObject progressObj))
-                    throw new JsonException($"Progress payload must be an object. msg={PreviewOneLine(message)}");
+                var progressObj = message["progress"] as JObject
+                    ?? throw new JsonException($"Progress payload must be an object. msg={PreviewOneLine(message)}");
 
-                if (_pending.TryGetValue(requestId.Value, out var pendingRequest))
+                if (_pending.TryGetValue(requestId, out var pendingRequest))
                 {
                     if (pendingRequest.OnProgress != null)
                     {
-                        try
-                        {
-                            ApiProgress progress;
-                            try
-                            {
-                                progress = progressObj.ToObject<ApiProgress>() ?? new ApiProgress();
-                            }
-                            catch (Exception ex)
-                            {
-                                throw new JsonException($"Progress parse failed. requestId={requestId.Value} error={ex.Message}", ex);
-                            }
-
-                            pendingRequest.OnProgress(progress);
-                        }
-                        catch (Exception ex)
-                        {
-                            CortexLog.Warn(Tag, () => $"progress callback threw: requestId={requestId.Value} error={ex.Message}");
-                        }
+                        var progress = progressObj.ToObject<ApiProgress>() ?? new ApiProgress();
+                        pendingRequest.OnProgress(progress);
                     }
-
-                    return;
                 }
-
-                // Orphan progress
-                CortexLog.Warn(Tag, () => $"rx orphan progress (no pending request): requestId={requestId.Value} progress={PreviewOneLine(progressObj)}");
+                else
+                {
+                    CortexLog.Warn(Tag, () => $"rx orphan progress (no pending request): requestId={requestId} progress={PreviewOneLine(progressObj)}");
+                }
                 return;
             }
 
-                // Non-progress response completes the pending request (single-response model).
-                if (_pending.TryRemove(requestId.Value, out var pendingToComplete))
-                {
-                    // Complete the awaiting call site with the final envelope.
-                    pendingToComplete.Completion.TrySetResult(message);
-                    return;
-                }
+            // Non-progress response completes the pending request (single-response model).
+            if (_pending.TryRemove(requestId, out var pendingToComplete))
+            {
+                pendingToComplete.Completion.TrySetResult(message);
+                return;
+            }
 
-                CortexLog.Warn(Tag, () => $"rx orphan response (no pending request): requestId={requestId.Value} msg={PreviewOneLine(message)}");
-            }
-            catch (JsonException jex)
-            {
-                CortexLog.Error(Tag, () => $"OnMessageReceived protocol/JSON violation: {jex.Message}", jex);
-                throw;
-            }
-            catch (Exception ex)
-            {
-                CortexLog.Error(Tag, () => $"OnMessageReceived threw: {ex.Message}", ex);
-            }
+            CortexLog.Warn(Tag, () => $"rx orphan response (no pending request): requestId={requestId} msg={PreviewOneLine(message)}");
         }
 
         private static string PreviewOneLine(JObject obj, int maxLen = 400)

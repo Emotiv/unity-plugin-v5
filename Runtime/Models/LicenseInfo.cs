@@ -16,5 +16,10 @@ namespace Emotiv.Cortex.Models
 
         [JsonProperty("validTo")]
         public DateTimeOffset ValidTo { get; set; }
+
+        public LicenseInfo()
+        {
+            LicenseId = string.Empty;
+        }
     }
 }

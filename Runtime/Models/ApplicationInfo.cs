@@ -9,5 +9,11 @@ namespace Emotiv.Cortex.Models
 
         [JsonProperty("clientId")]
         public string ClientId { get; set; }
+
+        public ApplicationInfo()
+        {
+            ApplicationId = string.Empty;
+            ClientId = string.Empty;
+        }
     }
 }

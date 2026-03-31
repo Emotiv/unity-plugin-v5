@@ -5,6 +5,10 @@ namespace Emotiv.Cortex.Service
 {
     public interface IAuthService
     {
+        /// <summary>
+        /// Gets a value indicating whether the Cortex connection is ready for operations.
+        /// </summary>
+        bool IsCortexReady { get; }
 
         /// <summary>
         /// Get some basic information about Cortex, the client application, the user, and the license
