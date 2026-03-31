@@ -1,0 +1,70 @@
+using System;
+namespace Emotiv.Cortex.Models
+{
+    public sealed class CortexRuntimeContext
+    {
+        private readonly object _lock = new();
+
+        public CortexRuntimeContext()
+        {
+            _appAccessInfo = new AppAccessInfo();
+        }
+
+        // ------------------------
+        // API Info
+        // ------------------------
+        private AppAccessInfo? _appAccessInfo;
+        /// <summary>
+        /// Gets the current API information, or null if not yet initialized.
+        /// The API info is populated by calling GetApiInfoAsync() or InitAsync() on the AuthService.
+        /// </summary>
+        public AppAccessInfo? AppAccessInfo
+        {
+            get
+            {
+                lock (_lock)
+                {
+                    return _appAccessInfo;
+                }
+            }
+        }
+
+        /// <summary>
+        /// Sets the API information for the runtime context.
+        /// </summary>
+        /// <param name="appAccessInfo">The application access info to store. Cannot be null.</param>
+        /// <exception cref="ArgumentNullException">Thrown if appAccessInfo is null.</exception>
+        public void SetAppAccessInfo(AppAccessInfo appAccessInfo)
+        {
+            if (appAccessInfo == null)
+                throw new ArgumentNullException(nameof(appAccessInfo));
+                
+            lock (_lock)
+            {
+                _appAccessInfo = appAccessInfo;
+            }
+        }
+
+        // ------------------------
+        // Cortex Ready Status
+        // ------------------------
+        private bool _isCortexReady;
+        public bool IsCortexReady
+        {
+            get
+            {
+                lock (_lock)
+                {
+                    return _isCortexReady;
+                }
+            }
+        }
+        public void SetCortexReady(bool isReady)
+        {
+            lock (_lock)
+            {
+                _isCortexReady = isReady;
+            }
+        }
+    }
+}

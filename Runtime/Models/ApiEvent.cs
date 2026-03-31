@@ -6,11 +6,14 @@ namespace Emotiv.Cortex.Models
 {
     public sealed class ApiEvent
     {
-        [JsonProperty("event")]
-        public int Event { get; set; }
+        [JsonProperty("code")]
+        public int? Code { get; set; }
 
         [JsonProperty("label")]
         public string Label { get; set; }
+
+        [JsonProperty("message")]
+        public string? Message { get; set; }
 
         [JsonProperty("data")]
         public JObject? Data { get; set; }
@@ -18,14 +21,6 @@ namespace Emotiv.Cortex.Models
         public ApiEvent()
         {
             Label = string.Empty;
-            Data = new JObject();
-        }
-
-        public ApiEvent(int eventCode, string label, JObject? data = null)
-        {
-            Event = eventCode;
-            Label = label;
-            Data = data ?? new JObject();
         }
     }
 }
