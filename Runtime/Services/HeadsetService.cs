@@ -3,9 +3,8 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using Emotiv.Cortex.Models;
-using EmotivUnityPlugin.Core;
-using Newtonsoft.Json.Linq;
 using Emotiv.Cortex.Core;
+using Newtonsoft.Json.Linq;
 
 namespace Emotiv.Cortex.Service
 {
@@ -36,7 +35,7 @@ namespace Emotiv.Cortex.Service
         private void OnDataStreamReceived(object sender, JObject data)
         {
             if (data == null)
-                    return;
+                return;
 
             var headsetId = data["headsetId"]?.ToString();
             var timestamp = data["time"]?.Value<double>();
@@ -81,7 +80,6 @@ namespace Emotiv.Cortex.Service
                     if (sample != null)
                     {
                         headsetSamples[sampleType.Value] = sample;
-                        UnityEngine.Debug.Log($"HeadsetService: Stored {sampleType.Value} sample for {headsetId}");
                     }
                 }
             }
@@ -143,7 +141,7 @@ namespace Emotiv.Cortex.Service
             return CortexResponse.Success();
         }
 
-        public List<Headset> GetHeadsets()
+        public IReadOnlyList<Headset> GetHeadsets()
         {
             return _context.Headsets;
         }
@@ -242,7 +240,6 @@ namespace Emotiv.Cortex.Service
 
                 if (!headsetSamples.TryGetValue(streamType, out sample) || sample == null)
                 {
-                    sample = null;
                     return false;
                 }
 
@@ -353,15 +350,12 @@ namespace Emotiv.Cortex.Service
             // Mental command format: [action, power]
             if (streamData.Count > 0 && streamData[0] is JValue actionValue)
             {
-                action = actionValue.ToString();
+                action = actionValue.Value<string>() ?? string.Empty;
             }
 
             if (streamData.Count > 1 && streamData[1] is JValue powerValue)
             {
-                if (float.TryParse(powerValue.ToString(), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var parsedPower))
-                {
-                    power = parsedPower;
-                }
+                power = powerValue.Value<float>();
             }
 
             return new MentalCommandDataSample(timestamp, action, power);

@@ -86,14 +86,6 @@ namespace Emotiv.Cortex.Models
             return new BatteryInfo(overallPercent, leftPercent, rightPercent);
         }
 
-        private static BatteryInfo ParseBattery(IReadOnlyDictionary<string, float> source)
-        {
-            var overallPercent = source.TryGetValue(BatteryPercentKey, out var overall) ? overall : (float?)null;
-            var leftPercent = source.TryGetValue(BatteryLeftPercentKey, out var left) ? left : (float?)null;
-            var rightPercent = source.TryGetValue(BatteryRightPercentKey, out var right) ? right : (float?)null;
-            return new BatteryInfo(overallPercent, leftPercent, rightPercent);
-        }
-
         private static IReadOnlyDictionary<string, float> ParseCQValues(JArray streamData, StreamSchema schema, out float outCQOverall)
         {
             outCQOverall = 0f;

@@ -7,7 +7,7 @@ namespace Emotiv.Cortex.Models
     public readonly struct ColumnIndex
     {
         public int Index { get; }
-        public int SubIndex { get; } // -1 nếu không nested
+        public int SubIndex { get; } // -1 if not nested
 
         public ColumnIndex(int index, int subIndex = -1)
         {
@@ -37,6 +37,9 @@ namespace Emotiv.Cortex.Models
         // =============================
         private Dictionary<string, ColumnIndex> BuildIndexMap(JArray columns)
         {
+            if (columns == null)
+                throw new ArgumentNullException(nameof(columns));
+
             var map = new Dictionary<string, ColumnIndex>(StringComparer.OrdinalIgnoreCase);
 
             for (int i = 0; i < columns.Count; i++)

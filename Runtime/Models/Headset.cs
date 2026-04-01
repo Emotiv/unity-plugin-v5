@@ -21,6 +21,19 @@ namespace Emotiv.Cortex.Models
 
     public class Headset
     {
+        public Headset()
+        {
+            Id = "";
+            Status = "";
+            ConnectedBy = "";
+            CustomName = "";
+            Dongle = "";
+            Firmware = "";
+            MotionSensors = new string[] { };
+            Sensors = new string[] { };
+            Settings = new();
+        }
+
         [JsonProperty("id")]
         public string Id { get; set; }
 

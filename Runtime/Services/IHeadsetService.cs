@@ -7,17 +7,16 @@ namespace Emotiv.Cortex.Service
     public interface IHeadsetService
     {
         /// <summary>
-        /// Scans for available headsets and queries their status. Automatically retries the process when warning 142 is received (scanning finish warning).
-        /// The API only returns success or fail (no data). To get the headset list, use GetHeadsets().
+        /// Start scanning Bluetooth Emotiv devices and query for available headsets and their status.
         /// </summary>
-        /// <returns>Success or fail result. No headset data returned.</returns>
+        /// <returns>Success or fail result. No headset data returned. To get the headset list, use GetHeadsets()</returns>
         Task<CortexResponse> ScanHeadsetAsync();
 
         /// <summary>
         /// Retrieves the list of available headsets. This is a synchronous API.
         /// </summary>
         /// <returns>List of available headsets.</returns>
-        List<Headset> GetHeadsets();
+        IReadOnlyList<Headset> GetHeadsets();
 
         /// <summary>
         /// Starts a working session with the headset with the specified headsetId. If not already connected, establishes the connection.

@@ -72,13 +72,13 @@ namespace Emotiv.Cortex.Models
         // Headsets
         // ------------------------
         private List<Headset> _headsets = new();
-        public List<Headset> Headsets
+        public IReadOnlyList<Headset> Headsets
         {
             get
             {
                 lock (_lock)
                 {
-                    return _headsets;
+                    return _headsets.AsReadOnly();
                 }
             }
         }

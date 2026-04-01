@@ -4,6 +4,15 @@ namespace Emotiv.Cortex.Models
 {
     public class HeadsetSettings
     {
+        public HeadsetSettings()
+        {
+            EegRate = 0;
+            EegRes = 0;
+            MemsRate = 0;
+            MemsRes = 0;
+            Mode = "";
+        }
+
         [JsonProperty("eegRate")]
         public int EegRate { get; set; }
 
