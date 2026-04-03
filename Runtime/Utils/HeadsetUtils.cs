@@ -47,5 +47,8 @@ namespace Emotiv.Cortex.Utils
         public static bool IsInsightType(HeadsetType type)
             => type == HeadsetType.HEADSET_TYPE_INSIGHT ||
                type == HeadsetType.HEADSET_TYPE_INSIGHT2;
+        public static bool IsTwoEEGChannelsType(HeadsetType type)
+            => type == HeadsetType.HEADSET_TYPE_MN8 ||
+               type == HeadsetType.HEADSET_TYPE_MW20;
     }
 }
