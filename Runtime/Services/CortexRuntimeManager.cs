@@ -41,9 +41,10 @@ namespace Emotiv.Cortex.Service
         public void Dispose()
         {
             _cortexApi.CortexStarted -= OnCortexConnectionStarted;
-            _cortexApi.Dispose();
-            _auth = null;
+            _headset?.Dispose();
             _headset = null;
+            _auth = null;
+            _cortexApi.Dispose();
         }
     }
 }

@@ -10,6 +10,8 @@ namespace Emotiv.Cortex.Service
 {
     internal class HeadsetService : IHeadsetService
     {
+        private bool _disposed;
+
         private static readonly Dictionary<DataSampleType, string> _streamMap = new Dictionary<DataSampleType, string>
         {
             { DataSampleType.DevInfo, "dev" },
@@ -96,10 +98,19 @@ namespace Emotiv.Cortex.Service
 
                 case ApiEventCode.HeadsetDisconnected:
                     UnityEngine.Debug.Log($"HeadsetService: HeadsetDisconnected - Data: {apiEvent.Data?.ToString(Newtonsoft.Json.Formatting.Indented)}");
+                    var disconnectedHeadsetId = apiEvent.Data?["headsetId"]?.ToString();
+                    if (!string.IsNullOrEmpty(disconnectedHeadsetId))
+                    {
+                        _context.RemoveConnectedHeadset(disconnectedHeadsetId);
+                        ClearHeadsetData(disconnectedHeadsetId);
+                        UnityEngine.Debug.Log($"HeadsetService: Removed headset {disconnectedHeadsetId} from connected headsets");
+                    }
                     break;
 
                 case ApiEventCode.StreamStop:
                     UnityEngine.Debug.Log($"HeadsetService: StreamStop - Data: {apiEvent.Data?.ToString(Newtonsoft.Json.Formatting.Indented)}");
+                    var streamStopHeadsetId = apiEvent.Data?["headsetId"]?.ToString();
+                    ClearHeadsetData(streamStopHeadsetId);
                     break;
 
                 case ApiEventCode.HeadsetListUpdated:
@@ -199,6 +210,9 @@ namespace Emotiv.Cortex.Service
                 _schemas[headsetId] = schema;
             }
             
+            // Add to connected headsets in context
+            _context.AddConnectedHeadset(headsetId);
+            
             return CortexResponse.Success();
         }
 
@@ -245,6 +259,31 @@ namespace Emotiv.Cortex.Service
 
                 headsetSamples.Remove(streamType);
                 return true;
+            }
+        }
+
+        public void Dispose()
+        {
+            if (_disposed)
+                return;
+
+            _cortexApi.ApiEventReceived -= OnApiEventReceived;
+
+            lock (_lock)
+            {
+                _latestSamples.Clear();
+                _schemas.Clear();
+            }
+
+            _disposed = true;
+        }
+
+        private void ClearHeadsetData(string headsetId)
+        {
+            lock (_lock)
+            {
+                _latestSamples.Remove(headsetId);
+                _schemas.Remove(headsetId);
             }
         }
 

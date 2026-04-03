@@ -1,10 +1,11 @@
+using System;
 using System.Threading.Tasks;
 using Emotiv.Cortex.Models;
 using System.Collections.Generic;
 
 namespace Emotiv.Cortex.Service
 {
-    public interface IHeadsetService
+    public interface IHeadsetService : IDisposable
     {
         /// <summary>
         /// Start scanning Bluetooth Emotiv devices and query for available headsets and their status.

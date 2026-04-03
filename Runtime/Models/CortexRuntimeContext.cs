@@ -90,5 +90,53 @@ namespace Emotiv.Cortex.Models
                 _headsets = headsets ?? new();
             }
         }
+
+        // ------------------------
+        // Connected Headsets
+        // ------------------------
+        private List<string> _connectedHeadsets = new();
+        public IReadOnlyList<string> ConnectedHeadsets
+        {
+            get
+            {
+                lock (_lock)
+                {
+                    return _connectedHeadsets.AsReadOnly();
+                }
+            }
+        }
+
+        public void AddConnectedHeadset(string headsetId)
+        {
+            if (string.IsNullOrWhiteSpace(headsetId))
+                return;
+
+            lock (_lock)
+            {
+                if (!_connectedHeadsets.Contains(headsetId))
+                {
+                    _connectedHeadsets.Add(headsetId);
+                }
+            }
+        }
+
+        public void RemoveConnectedHeadset(string headsetId)
+        {
+            if (string.IsNullOrWhiteSpace(headsetId))
+                return;
+
+            lock (_lock)
+            {
+                _connectedHeadsets.Remove(headsetId);
+            }
+        }
+
+        public void ClearConnectedHeadsets()
+        {
+            lock (_lock)
+            {
+                _connectedHeadsets.Clear();
+            }
+        }
     }
 }
