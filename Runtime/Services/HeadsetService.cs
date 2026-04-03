@@ -146,7 +146,7 @@ namespace Emotiv.Cortex.Service
             return _context.Headsets;
         }
 
-        public async Task<CortexResponse> StartWorkingAsync(
+        public async Task<CortexResponse> ConnectHeadsetAsync(
             string headsetId,
             Dictionary<string, string> mappings = null,
             IReadOnlyList<DataSampleType> streams = null)
@@ -202,7 +202,7 @@ namespace Emotiv.Cortex.Service
             return CortexResponse.Success();
         }
 
-        public async Task<CortexResponse> StopWorkingAsync(string headsetId, bool disconnect = false)
+        public async Task<CortexResponse> DisconnectHeadsetAsync(string headsetId, bool disconnect = true)
         {
             UnityEngine.Debug.Log($"HeadsetService: StopWorkingAsync() - headsetId={headsetId} disconnect={disconnect}");
 

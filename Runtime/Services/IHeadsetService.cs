@@ -27,7 +27,7 @@ namespace Emotiv.Cortex.Service
         /// <param name="mappings">Optional. Channel mappings for the EPOC FLEX headset only.</param>
         /// <param name="streams">Optional. List of data stream (sample) types to subscribe (e.g., DataSampleType.DevInfo, DataSampleType.MentalCommand).</param>
         /// <returns>Success or fail result. No session info returned.</returns>
-        Task<CortexResponse> StartWorkingAsync(
+        Task<CortexResponse> ConnectHeadsetAsync(
             string headsetId,
             Dictionary<string, string> mappings = null,
             IReadOnlyList<DataSampleType> streams = null
@@ -37,9 +37,9 @@ namespace Emotiv.Cortex.Service
         /// Stops the working session with the headset with the specified headsetId.
         /// </summary>
         /// <param name="headsetId">The ID of the headset to disconnect.</param>
-        /// <param name="disconnect">If true, fully disconnects the headset; otherwise, just stops the working session. Default is false.</param>
+        /// <param name="disconnect">If true, fully disconnects the headset; otherwise, just stops the working session. Default is true.</param>
         /// <returns>Success or fail result.</returns>
-        Task<CortexResponse> StopWorkingAsync(string headsetId, bool disconnect = false);
+        Task<CortexResponse> DisconnectHeadsetAsync(string headsetId, bool disconnect = true);
 
         /// <summary>
         /// Takes the latest sample of the specified subscribed data stream type for a specific headset.
