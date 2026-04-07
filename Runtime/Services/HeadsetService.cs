@@ -14,7 +14,7 @@ namespace Emotiv.Cortex.Service
 
         private static readonly Dictionary<DataSampleType, string> _streamMap = new Dictionary<DataSampleType, string>
         {
-            { DataSampleType.DevInfo, "dev" },
+            { DataSampleType.DeviceInfo, "dev" },
             { DataSampleType.MentalCommand, "com" },
             { DataSampleType.EEG, "eeg" },
             { DataSampleType.PerformanceMetrics, "met" }
@@ -41,12 +41,6 @@ namespace Emotiv.Cortex.Service
 
             var headsetId = data["headsetId"]?.ToString();
             var timestamp = data["time"]?.Value<double>();
-
-            if (string.IsNullOrEmpty(headsetId) || !timestamp.HasValue)
-            {
-                UnityEngine.Debug.LogWarning($"HeadsetService: OnDataStreamReceived - Missing headsetId or timestamp");
-                return;
-            }
 
             lock (_lock)
             {
@@ -92,10 +86,6 @@ namespace Emotiv.Cortex.Service
             UnityEngine.Debug.Log($"HeadsetService: OnApiEventReceived - code={apiEvent.Code}");
             switch (apiEvent.Code)
             {
-                case ApiEventCode.HeadsetConnected:
-                    UnityEngine.Debug.Log($"HeadsetService: HeadsetConnected - {apiEvent.Message}");
-                    break;
-
                 case ApiEventCode.HeadsetDisconnected:
                     UnityEngine.Debug.Log($"HeadsetService: HeadsetDisconnected - Data: {apiEvent.Data?.ToString(Newtonsoft.Json.Formatting.Indented)}");
                     var disconnectedHeadsetId = apiEvent.Data?["headsetId"]?.ToString();
@@ -107,12 +97,6 @@ namespace Emotiv.Cortex.Service
                     }
                     break;
 
-                case ApiEventCode.StreamStop:
-                    UnityEngine.Debug.Log($"HeadsetService: StreamStop - Data: {apiEvent.Data?.ToString(Newtonsoft.Json.Formatting.Indented)}");
-                    var streamStopHeadsetId = apiEvent.Data?["headsetId"]?.ToString();
-                    ClearHeadsetData(streamStopHeadsetId);
-                    break;
-
                 case ApiEventCode.HeadsetListUpdated:
                     var headsetsArray = apiEvent.Data?["headsets"] as JArray;
                     if (headsetsArray != null)
@@ -122,8 +106,8 @@ namespace Emotiv.Cortex.Service
                         UnityEngine.Debug.Log($"HeadsetService: HeadsetListUpdated - Updated {headsets.Count} headsets");
                     }
                     break;
-                case ApiEventCode.DataStreamStarted:
-                    UnityEngine.Debug.Log($"HeadsetService: DataStreamStarted - Data: {apiEvent.Data?.ToString(Newtonsoft.Json.Formatting.Indented)}");
+                case ApiEventCode.DataStreamReceived:
+                    UnityEngine.Debug.Log($"HeadsetService: DataStreamReceived - Data: {apiEvent.Data?.ToString(Newtonsoft.Json.Formatting.Indented)}");
                     OnDataStreamReceived(this, apiEvent.Data);
                     break;
 
@@ -216,14 +200,14 @@ namespace Emotiv.Cortex.Service
             return CortexResponse.Success();
         }
 
-        public async Task<CortexResponse> DisconnectHeadsetAsync(string headsetId, bool disconnect = true)
+        public async Task<CortexResponse> DisconnectHeadsetAsync(string headsetId)
         {
-            UnityEngine.Debug.Log($"HeadsetService: StopWorkingAsync() - headsetId={headsetId} disconnect={disconnect}");
+            UnityEngine.Debug.Log($"HeadsetService: StopWorkingAsync() - headsetId={headsetId}");
 
             var parameters = new JObject
             {
                 ["headsetId"] = headsetId,
-                ["disconnect"] = disconnect,
+                ["disconnect"] = true, // Force to disconnect the headset. Set to false if you just want to stop the working session but keep the headset connected (if supported by the headset)
             };
 
             var result = await _cortexApi.SendRequestResultAsync(
@@ -349,7 +333,7 @@ namespace Emotiv.Cortex.Service
             {
                 switch (type)
                 {
-                    case DataSampleType.DevInfo:
+                    case DataSampleType.DeviceInfo:
                         return ParseDeviceInformationSample(streamData, schema, timestamp);
 
                     case DataSampleType.MentalCommand:

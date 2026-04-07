@@ -94,14 +94,14 @@ namespace Emotiv.Cortex.Models
         // ------------------------
         // Connected Headsets
         // ------------------------
-        private List<string> _connectedHeadsets = new();
-        public IReadOnlyList<string> ConnectedHeadsets
+        private List<string> _connectedHeadsetIds = new();
+        public IReadOnlyList<string> ConnectedHeadsetIds
         {
             get
             {
                 lock (_lock)
                 {
-                    return _connectedHeadsets.AsReadOnly();
+                    return _connectedHeadsetIds.AsReadOnly();
                 }
             }
         }
@@ -113,9 +113,9 @@ namespace Emotiv.Cortex.Models
 
             lock (_lock)
             {
-                if (!_connectedHeadsets.Contains(headsetId))
+                if (!_connectedHeadsetIds.Contains(headsetId))
                 {
-                    _connectedHeadsets.Add(headsetId);
+                    _connectedHeadsetIds.Add(headsetId);
                 }
             }
         }
@@ -127,15 +127,15 @@ namespace Emotiv.Cortex.Models
 
             lock (_lock)
             {
-                _connectedHeadsets.Remove(headsetId);
+                _connectedHeadsetIds.Remove(headsetId);
             }
         }
 
-        public void ClearConnectedHeadsets()
+        public void ClearConnectedHeadsetIds()
         {
             lock (_lock)
             {
-                _connectedHeadsets.Clear();
+                _connectedHeadsetIds.Clear();
             }
         }
     }

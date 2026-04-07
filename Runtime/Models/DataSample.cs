@@ -6,7 +6,7 @@ namespace Emotiv.Cortex.Models
 {
     public enum DataSampleType
     {
-        DevInfo, // for device information data stream (contains contact quality, battery level, etc.)
+        DeviceInfo, // for device information data stream (contains contact quality, battery level, etc.)
         MentalCommand, // for Mental Command data stream
         EEG, // for raw EEG data stream
         PerformanceMetrics // for performance metrics data stream
@@ -55,7 +55,7 @@ namespace Emotiv.Cortex.Models
         /// This is the preferred constructor as it avoids creating an intermediate dictionary.
         /// </summary>
         public DeviceInformationSample(double timestamp, JArray streamData, StreamSchema schema)
-            : base(DataSampleType.DevInfo, timestamp)
+            : base(DataSampleType.DeviceInfo, timestamp)
         {
             Battery = ParseBattery(streamData, schema);
             CQValues = ParseCQValues(streamData, schema, out float cqOverall);
