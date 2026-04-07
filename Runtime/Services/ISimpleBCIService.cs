@@ -20,17 +20,47 @@ namespace Emotiv.Cortex.Service
         /// Returns information about the mental command detection of a BCI profile from local context.
         /// Requires a profile to have been successfully loaded via LoadProfileAsync.
         /// </summary>
-        /// <param name="headsetId">The ID of the headset.</param>
         /// <returns>The mental command info, or null if not available.</returns>
-        MentalCommandInfo GetMentalCommandInfo(string headsetId);
+        MentalCommandInfo GetMentalCommandInfo();
 
         /// <summary>
         /// Configures mental command settings for the currently loaded profile.
         /// </summary>
-        /// <param name="headsetId">The ID of the headset.</param>
         /// <param name="actionSensitivities">Optional. Set the sensitivity of each action. Keys are action names, values are sensitivity (1-10).</param>
         /// <param name="activeActions">Optional. List of actions to activate. No more than 4 actions.</param>
         /// <returns>Success with updated MentalCommandInfo, or fail with error.</returns>
-        Task<CortexResponse<MentalCommandInfo>> ConfigureMentalCommandAsync(string headsetId, Dictionary<string, int> actionSensitivities = null, List<string> activeActions = null);
+        Task<CortexResponse<MentalCommandInfo>> ConfigureMentalCommandAsync(Dictionary<string, int> actionSensitivities = null, List<string> activeActions = null);
+
+        /// <summary>
+        /// Accepts the last training for the specified detection type.
+        /// </summary>
+        /// <param name="detection">The detection type: "mentalCommand" or "facialExpression".</param>
+        /// <returns>Success or fail with error.</returns>
+        Task<CortexResponse> AcceptTrainingAsync(string detection);
+
+        /// <summary>
+        /// Cancels the training that is in progress, or rejects the last training that was completed and not yet accepted.
+        /// </summary>
+        /// <param name="detection">The detection type: "mentalCommand" or "facialExpression".</param>
+        /// <returns>Success or fail with error.</returns>
+        Task<CortexResponse> CancelTrainingAsync(string detection);
+
+        /// <summary>
+        /// Deletes all the training for a specific action of the profile.
+        /// </summary>
+        /// <param name="detection">The detection type: "mentalCommand" or "facialExpression".</param>
+        /// <param name="action">The name of the action to erase (e.g., "push", "pull", "smile").</param>
+        /// <returns>Success or fail with error.</returns>
+        Task<CortexResponse> EraseTrainingAsync(string detection, string action);
+
+        /// <summary>
+        /// Starts training a mental command or facial expression.
+        /// Requires a connected headset and a loaded profile.
+        /// </summary>
+        /// <param name="detection">The detection type: "mentalCommand" or "facialExpression".</param>
+        /// <param name="action">The name of the action to train (e.g., "push", "pull", "smile").</param>
+        /// <param name="autoAccept">Optional. Whether to automatically accept the training result if training succeeds. Default is true.</param>
+        /// <returns>Success or fail with error.</returns>
+        Task<CortexResponse> StartTrainingAsync(string detection, string action, bool autoAccept = true);
     }
 }

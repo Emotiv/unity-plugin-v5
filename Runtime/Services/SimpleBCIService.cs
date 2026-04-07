@@ -17,6 +17,7 @@ namespace Emotiv.Cortex.Service
         private readonly CortexRuntimeContext _context;
         private readonly CortexApi _cortexApi;
         private string _loadedProfileId;
+        private string _connectedHeadsetId;
 
         public SimpleBCIService(CortexRuntimeContext context, CortexApi cortexApi)
         {
@@ -26,6 +27,7 @@ namespace Emotiv.Cortex.Service
 
         public async Task<CortexResponse> LoadProfileAsync(string headsetId)
         {
+            _connectedHeadsetId = headsetId;
             var profileName = HeadsetIdToProfileName(headsetId);
             if (profileName == null)
             {
@@ -144,15 +146,11 @@ namespace Emotiv.Cortex.Service
             return $"{headsetTypeStr}_Profile";
         }
 
-        public MentalCommandInfo GetMentalCommandInfo(string headsetId)
+        public MentalCommandInfo GetMentalCommandInfo()
         {
-            return _context.GetMentalCommandInfo(headsetId);
+            return _context.GetMentalCommandInfo(_connectedHeadsetId);
         }
 
-        /// <summary>
-        /// Returns information about the mental command detection of a BCI profile.
-        /// Requires a profile to have been successfully loaded via LoadProfileAsync.
-        /// </summary>
         private async Task<CortexResponse<MentalCommandInfo>> GetMentalCommandInfoAsync()
         {
             // throw exception if no profile is loaded
@@ -181,17 +179,11 @@ namespace Emotiv.Cortex.Service
             return CortexResponse<MentalCommandInfo>.Success(mentalCommandInfo);
         }
 
-        public void Dispose()
-        {
-            // TODO: Implement cleanup if needed
-        }
-
         /// <summary>
         /// Configures mental command settings for the currently loaded profile.
         /// </summary>
-        public async Task<CortexResponse<MentalCommandInfo>> ConfigureMentalCommandAsync(string headsetId, Dictionary<string, int> actionSensitivities = null, List<string> activeActions = null)
+        public async Task<CortexResponse<MentalCommandInfo>> ConfigureMentalCommandAsync(Dictionary<string, int> actionSensitivities = null, List<string> activeActions = null)
         {
-            // throw exception if no profile is loaded
             if (string.IsNullOrEmpty(_loadedProfileId))
             {
                 throw new InvalidOperationException("No BCI profile is currently loaded. Please call LoadProfileAsync() successfully before calling ConfigureMentalCommandAsync().");
@@ -199,19 +191,22 @@ namespace Emotiv.Cortex.Service
 
             var parameters = new JObject
             {
-                ["headsetId"] = headsetId
+                ["headsetId"] = _loadedProfileId
             };
 
-            // Add activeActions if provided
+            if (actionSensitivities != null && actionSensitivities.Count > 0)
+            {
+                var sensitivityObj = new JObject();
+                foreach (var kvp in actionSensitivities)
+                {
+                    sensitivityObj[kvp.Key] = kvp.Value;
+                }
+                parameters["actionSensitivities"] = sensitivityObj;
+            }
+
             if (activeActions != null && activeActions.Count > 0)
             {
                 parameters["activeActions"] = JArray.FromObject(activeActions);
-            }
-
-            // Add actionSensitivities if provided
-            if (actionSensitivities != null && actionSensitivities.Count > 0)
-            {
-                parameters["actionSensitivities"] = JObject.FromObject(actionSensitivities);
             }
 
             var result = await _cortexApi.SendRequestResultAsync(
@@ -224,13 +219,147 @@ namespace Emotiv.Cortex.Service
                 return CortexResponse<MentalCommandInfo>.Fail(result.Error);
             }
 
-            var mentalCommandInfo = result.Data?.ToObject<MentalCommandInfo>();
-            
-            // Save to context
-            _context.SetMentalCommandInfo(headsetId, mentalCommandInfo);
-            UnityEngine.Debug.Log($"SimpleBCIService: ConfigureMentalCommandAsync() bci.configureMentalCommand success - saved MentalCommandInfo for headsetId: {headsetId}");
-            
-            return CortexResponse<MentalCommandInfo>.Success(mentalCommandInfo);
+            var updatedMentalCommandInfo = result.Data?.ToObject<MentalCommandInfo>();
+            _context.SetMentalCommandInfo(_connectedHeadsetId, updatedMentalCommandInfo);
+            UnityEngine.Debug.Log($"SimpleBCIService: ConfigureMentalCommandAsync() bci.configureMentalCommand success");
+            return CortexResponse<MentalCommandInfo>.Success(updatedMentalCommandInfo);
+        }
+
+        /// <summary>
+        /// Accepts the last training for the specified detection type.
+        /// </summary>
+        /// <param name="detection">The detection type: "mentalCommand" or "facialExpression".</param>
+        /// <returns>Success or fail with error.</returns>
+        public async Task<CortexResponse> AcceptTrainingAsync(string detection)
+        {
+
+            var parameters = new JObject
+            {
+                ["headsetId"] = _connectedHeadsetId,
+                ["detection"] = detection
+            };
+
+            var result = await _cortexApi.SendRequestResultAsync(
+                method: "bci.acceptTraining",
+                parameters: parameters);
+
+            if (!result.IsSuccess)
+            {
+                UnityEngine.Debug.Log($"SimpleBCIService: AcceptTrainingAsync() bci.acceptTraining error - code={result.Error.CortexCode} message={result.Error.Message}");
+                return CortexResponse.Fail(result.Error);
+            }
+
+            UnityEngine.Debug.Log($"SimpleBCIService: AcceptTrainingAsync() bci.acceptTraining success for detection: {detection}");
+            return CortexResponse.Success();
+        }
+
+        /// <summary>
+        /// Cancels the training that is in progress, or rejects the last training that was completed and not yet accepted.
+        /// </summary>
+        /// <param name="detection">The detection type: "mentalCommand" or "facialExpression".</param>
+        /// <returns>Success or fail with error.</returns>
+        public async Task<CortexResponse> CancelTrainingAsync(string detection)
+        {
+
+            var parameters = new JObject
+            {
+                ["headsetId"] = _connectedHeadsetId,
+                ["detection"] = detection
+            };
+
+            var result = await _cortexApi.SendRequestResultAsync(
+                method: "bci.cancelTraining",
+                parameters: parameters);
+
+            if (!result.IsSuccess)
+            {
+                UnityEngine.Debug.Log($"SimpleBCIService: CancelTrainingAsync() bci.cancelTraining error - code={result.Error.CortexCode} message={result.Error.Message}");
+                return CortexResponse.Fail(result.Error);
+            }
+
+            UnityEngine.Debug.Log($"SimpleBCIService: CancelTrainingAsync() bci.cancelTraining success for detection: {detection}");
+            return CortexResponse.Success();
+        }
+
+        /// <summary>
+        /// Deletes all the training for a specific action of the profile.
+        /// </summary>
+        /// <param name="detection">The detection type: "mentalCommand" or "facialExpression".</param>
+        /// <param name="action">The name of the action to erase (e.g., "push", "pull", "smile").</param>
+        /// <returns>Success or fail with error.</returns>
+        public async Task<CortexResponse> EraseTrainingAsync(string detection, string action)
+        {
+
+            var parameters = new JObject
+            {
+                ["headsetId"] = _connectedHeadsetId,
+                ["detection"] = detection,
+                ["action"] = action
+            };
+
+            var result = await _cortexApi.SendRequestResultAsync(
+                method: "bci.eraseTraining",
+                parameters: parameters);
+
+            if (!result.IsSuccess)
+            {
+                UnityEngine.Debug.Log($"SimpleBCIService: EraseTrainingAsync() bci.eraseTraining error - code={result.Error.CortexCode} message={result.Error.Message}");
+                return CortexResponse.Fail(result.Error);
+            }
+
+            UnityEngine.Debug.Log($"SimpleBCIService: EraseTrainingAsync() bci.eraseTraining success for detection: {detection}, action: {action}");
+            return CortexResponse.Success();
+        }
+
+        /// <summary>
+        /// Starts training a mental command or facial expression.
+        /// Requires a connected headset and a loaded profile.
+        /// </summary>
+        /// <param name="detection">The detection type: "mentalCommand" or "facialExpression".</param>
+        /// <param name="action">The name of the action to train (e.g., "push", "pull", "smile").</param>
+        /// <param name="autoAccept">Optional. Whether to automatically accept the training result if training succeeds. Default is true.</param>
+        /// <returns>Success or fail with error.</returns>
+        public async Task<CortexResponse> StartTrainingAsync(string detection, string action, bool autoAccept = true)
+        {
+            var parameters = new JObject
+            {
+                ["headsetId"] = _connectedHeadsetId,
+                ["detection"] = detection,
+                ["action"] = action
+            };
+
+            var result = await _cortexApi.SendRequestResultAsync(
+                method: "bci.startTraining",
+                parameters: parameters);
+
+            if (!result.IsSuccess)
+            {
+                UnityEngine.Debug.Log($"SimpleBCIService: StartTrainingAsync() bci.startTraining error - code={result.Error.CortexCode} message={result.Error.Message}");
+                return CortexResponse.Fail(result.Error);
+            }
+
+            UnityEngine.Debug.Log($"SimpleBCIService: StartTrainingAsync() bci.startTraining success for detection: {detection}, action: {action}");
+
+            // If autoAccept is true, automatically accept the training
+            if (autoAccept)
+            {
+                var acceptResult = await AcceptTrainingAsync(detection);
+                if (!acceptResult.IsSuccess)
+                {
+                    UnityEngine.Debug.LogWarning($"SimpleBCIService: StartTrainingAsync() auto-accept failed for action: {action}");
+                    return acceptResult;
+                }
+                UnityEngine.Debug.Log($"SimpleBCIService: StartTrainingAsync() auto-accept successful for action: {action}");
+            }
+
+            return CortexResponse.Success();
+        }
+
+        public void Dispose()
+        {
+            // clear data
+            _loadedProfileId = null;
+            _connectedHeadsetId = null;
         }
     }
 }
