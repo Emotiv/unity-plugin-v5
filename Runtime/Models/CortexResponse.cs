@@ -1,23 +1,37 @@
 namespace Emotiv.Cortex.Models
 {
-
-    public readonly struct CortexResponse<T>
+    public class CortexResponse
     {
         public bool IsSuccess { get; }
         public ApiError? Error { get; }
-        public T? Data { get; }
 
-        private CortexResponse(bool isSuccess, ApiError? error, T? data)
+        protected CortexResponse(bool isSuccess, ApiError? error)
         {
             IsSuccess = isSuccess;
             Error = error;
+        }
+
+        public static CortexResponse Success()
+            => new CortexResponse(true, null);
+
+        public static CortexResponse Fail(ApiError error)
+            => new CortexResponse(false, error);
+    }
+
+    public sealed class CortexResponse<T> : CortexResponse
+    {
+        public T? Data { get; }
+
+        private CortexResponse(bool isSuccess, ApiError? error, T? data)
+            : base(isSuccess, error)
+        {
             Data = data;
         }
 
-        public static CortexResponse<T> Success(T data)
+        public static new CortexResponse<T> Success(T data)
             => new CortexResponse<T>(true, null, data);
 
-        public static CortexResponse<T> Fail(ApiError error)
+        public static new CortexResponse<T> Fail(ApiError error)
             => new CortexResponse<T>(false, error, default);
     }
 }

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 namespace Emotiv.Cortex.Models
 {
     public sealed class CortexRuntimeContext
@@ -64,6 +65,77 @@ namespace Emotiv.Cortex.Models
             lock (_lock)
             {
                 _isCortexReady = isReady;
+            }
+        }
+
+        // ------------------------
+        // Headsets
+        // ------------------------
+        private List<Headset> _headsets = new();
+        public IReadOnlyList<Headset> Headsets
+        {
+            get
+            {
+                lock (_lock)
+                {
+                    return _headsets.AsReadOnly();
+                }
+            }
+        }
+
+        public void SetHeadsets(List<Headset> headsets)
+        {
+            lock (_lock)
+            {
+                _headsets = headsets ?? new();
+            }
+        }
+
+        // ------------------------
+        // Connected Headsets
+        // ------------------------
+        private List<string> _connectedHeadsetIds = new();
+        public IReadOnlyList<string> ConnectedHeadsetIds
+        {
+            get
+            {
+                lock (_lock)
+                {
+                    return _connectedHeadsetIds.AsReadOnly();
+                }
+            }
+        }
+
+        public void AddConnectedHeadset(string headsetId)
+        {
+            if (string.IsNullOrWhiteSpace(headsetId))
+                return;
+
+            lock (_lock)
+            {
+                if (!_connectedHeadsetIds.Contains(headsetId))
+                {
+                    _connectedHeadsetIds.Add(headsetId);
+                }
+            }
+        }
+
+        public void RemoveConnectedHeadset(string headsetId)
+        {
+            if (string.IsNullOrWhiteSpace(headsetId))
+                return;
+
+            lock (_lock)
+            {
+                _connectedHeadsetIds.Remove(headsetId);
+            }
+        }
+
+        public void ClearConnectedHeadsetIds()
+        {
+            lock (_lock)
+            {
+                _connectedHeadsetIds.Clear();
             }
         }
     }
