@@ -163,5 +163,24 @@ namespace Emotiv.Cortex.Models
                 _mentalCommandInfoByHeadset[headsetId] = info;
             }
         }
+
+        public void RemoveMentalCommandInfo(string headsetId)
+        {
+            if (string.IsNullOrWhiteSpace(headsetId))
+                return;
+
+            lock (_lock)
+            {
+                _mentalCommandInfoByHeadset.Remove(headsetId);
+            }
+        }
+
+        public void ClearMentalCommandInfo()
+        {
+            lock (_lock)
+            {
+                _mentalCommandInfoByHeadset.Clear();
+            }
+        }
     }
 }

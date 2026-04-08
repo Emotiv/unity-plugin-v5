@@ -6,7 +6,7 @@ namespace Emotiv.Cortex.Models
     public class TrainedMCActionInfo
     {
         [JsonProperty("action")]
-        public string Action { get; set; }
+        public string Action { get; set; } = string.Empty;
 
         [JsonProperty("trainingCount")]
         public int TrainingCount { get; set; }
@@ -28,16 +28,16 @@ namespace Emotiv.Cortex.Models
         public float LastTrainingScore { get; set; }
 
         [JsonProperty("possibleActions")]
-        public List<string> PossibleActions { get; set; }
+        public List<string> PossibleActions { get; set; } = new List<string>();
 
         [JsonProperty("totalTrainingCount")]
         public int TotalTrainingCount { get; set; }
 
         [JsonProperty("activeActions")]
-        public List<string> ActiveActions { get; set; }
+        public List<string> ActiveActions { get; set; } = new List<string>();
 
         [JsonProperty("trainedActions")]
-        public List<TrainedMCActionInfo> TrainedActions { get; set; }
+        public List<TrainedMCActionInfo> TrainedActions { get; set; } = new List<TrainedMCActionInfo>();
 
         [JsonProperty("trainingDuration")]
         public int TrainingDuration { get; set; }

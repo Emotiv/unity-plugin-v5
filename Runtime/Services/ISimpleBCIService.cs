@@ -9,7 +9,7 @@ namespace Emotiv.Cortex.Service
     {
         /// <summary>
         /// Creates and loads a training profile for the specified headset. The
-        /// profile is bound to the headset type (for example, "MN8_profile", "INSIGHT_profile");
+        /// profile is bound to the headset type (for example, "TwoEEGChannels_Profile", "INSIGHT_profile");
         /// if it already exists, it is loaded. Returns the profile on success.
         /// </summary>
         /// <param name="headsetId">The ID of the headset for which to load or create a profile.</param>

@@ -16,8 +16,8 @@ namespace Emotiv.Cortex.Service
     {
         private readonly CortexRuntimeContext _context;
         private readonly CortexApi _cortexApi;
-        private string _loadedProfileId;
-        private string _connectedHeadsetId;
+        private string _loadedProfileId = String.Empty;
+        private string _connectedHeadsetId = String.Empty;
 
         public SimpleBCIService(CortexRuntimeContext context, CortexApi cortexApi)
         {
@@ -175,7 +175,8 @@ namespace Emotiv.Cortex.Service
             }
 
             var mentalCommandInfo = result.Data?.ToObject<MentalCommandInfo>();
-            UnityEngine.Debug.Log($"SimpleBCIService: GetMentalCommandInfoAsync() bci.mentalCommandInfo success - result: {string.Join(", ", mentalCommandInfo.PossibleActions)}");
+            _context.SetMentalCommandInfo(_connectedHeadsetId, mentalCommandInfo);
+            UnityEngine.Debug.Log($"SimpleBCIService: GetMentalCommandInfoAsync() bci.mentalCommandInfo success - result: {string.Join(", ", mentalCommandInfo.PossibleActions)}"); // TODO (someone): should remove before release, just for testing if deserialization works
             return CortexResponse<MentalCommandInfo>.Success(mentalCommandInfo);
         }
 
@@ -184,14 +185,9 @@ namespace Emotiv.Cortex.Service
         /// </summary>
         public async Task<CortexResponse<MentalCommandInfo>> ConfigureMentalCommandAsync(Dictionary<string, int> actionSensitivities = null, List<string> activeActions = null)
         {
-            if (string.IsNullOrEmpty(_loadedProfileId))
-            {
-                throw new InvalidOperationException("No BCI profile is currently loaded. Please call LoadProfileAsync() successfully before calling ConfigureMentalCommandAsync().");
-            }
-
             var parameters = new JObject
             {
-                ["headsetId"] = _loadedProfileId
+                ["headsetId"] = _connectedHeadsetId
             };
 
             if (actionSensitivities != null && actionSensitivities.Count > 0)
@@ -218,11 +214,11 @@ namespace Emotiv.Cortex.Service
                 UnityEngine.Debug.Log($"SimpleBCIService: ConfigureMentalCommandAsync() bci.configureMentalCommand error - code={result.Error.CortexCode} message={result.Error.Message}");
                 return CortexResponse<MentalCommandInfo>.Fail(result.Error);
             }
+            UnityEngine.Debug.Log($"SimpleBCIService: ConfigureMentalCommandAsync() bci.configureMentalCommand success for headsetId: {_connectedHeadsetId}");
 
-            var updatedMentalCommandInfo = result.Data?.ToObject<MentalCommandInfo>();
-            _context.SetMentalCommandInfo(_connectedHeadsetId, updatedMentalCommandInfo);
-            UnityEngine.Debug.Log($"SimpleBCIService: ConfigureMentalCommandAsync() bci.configureMentalCommand success");
-            return CortexResponse<MentalCommandInfo>.Success(updatedMentalCommandInfo);
+            // Fetch and update the mental command info in context
+            var mentalCommandInfoResponse = await GetMentalCommandInfoAsync();
+            return mentalCommandInfoResponse;
         }
 
         /// <summary>
@@ -298,16 +294,16 @@ namespace Emotiv.Cortex.Service
             };
 
             var result = await _cortexApi.SendRequestResultAsync(
-                method: "bci.eraseTraining",
+                method: "bci.eraseTrainingData",
                 parameters: parameters);
 
             if (!result.IsSuccess)
             {
-                UnityEngine.Debug.Log($"SimpleBCIService: EraseTrainingAsync() bci.eraseTraining error - code={result.Error.CortexCode} message={result.Error.Message}");
+                UnityEngine.Debug.Log($"SimpleBCIService: EraseTrainingAsync() bci.eraseTrainingData error - code={result.Error.CortexCode} message={result.Error.Message}");
                 return CortexResponse.Fail(result.Error);
             }
 
-            UnityEngine.Debug.Log($"SimpleBCIService: EraseTrainingAsync() bci.eraseTraining success for detection: {detection}, action: {action}");
+            UnityEngine.Debug.Log($"SimpleBCIService: EraseTrainingAsync() bci.eraseTrainingData success for detection: {detection}, action: {action}");
             return CortexResponse.Success();
         }
 
