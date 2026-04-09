@@ -91,13 +91,6 @@ namespace EmotivUnityPlugin.Core
         [DllImport(LibName)] private static extern IntPtr create(ResponseCallback handler, IntPtr userData);
         [DllImport(LibName)] private static extern void sendRequest(IntPtr client, string requestUtf8);
         [DllImport(LibName)] private static extern void destroy(IntPtr client);
-#else
-        // Editor stubs – keep project compilable outside of a device build.
-        private static void start(StartedCallback handler, IntPtr userData) { }
-        private static void stop() { }
-        private static IntPtr create(ResponseCallback handler, IntPtr userData) => IntPtr.Zero;
-        private static void sendRequest(IntPtr client, string requestUtf8) { }
-        private static void destroy(IntPtr client) { }
 #endif
 
         // =====================================================================
@@ -118,7 +111,6 @@ namespace EmotivUnityPlugin.Core
 
         // =====================================================================
         // Static callbacks – called from native layer via P/Invoke.
-        // IL2CPP does NOT support marshaling instance methods to native code.
         // =====================================================================
 
         [MonoPInvokeCallback(typeof(StartedCallback))]
@@ -131,15 +123,16 @@ namespace EmotivUnityPlugin.Core
                 CortexLog.Info(Tag, () => "OnStartedStatic – creating CortexClient");
 
                 // The lib is ready: create the WebSocket client.
+#if UNITY_IOS || UNITY_ANDROID
                 s_instance._clientHandle = create(s_instance._responseCallback!, IntPtr.Zero);
 
                 if (s_instance._clientHandle == IntPtr.Zero)
                 {
-                    CortexLog.Error(Tag, () => "OnStartedStatic: NativeClientNew returned null");
+                    CortexLog.Error(Tag, () => "OnStartedStatic: create() returned null");
                     s_instance.SetStarted(false);
                     return;
                 }
-
+#endif
                 s_instance.SetStarted(true);
             }
             catch (Exception ex)
@@ -209,7 +202,9 @@ namespace EmotivUnityPlugin.Core
 
             try
             {
+#if UNITY_IOS || UNITY_ANDROID
                 sendRequest(_clientHandle, StringFromObject(request));
+#endif
             }
             catch (Exception ex)
             {
@@ -226,13 +221,13 @@ namespace EmotivUnityPlugin.Core
 
             try
             {
+#if UNITY_IOS || UNITY_ANDROID
                 if (_clientHandle != IntPtr.Zero)
                 {
                     destroy(_clientHandle);
                     _clientHandle = IntPtr.Zero;
                 }
 
-#if UNITY_IOS || UNITY_ANDROID
                 stop();
 #endif
             }
