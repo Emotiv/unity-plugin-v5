@@ -31,6 +31,17 @@ namespace Emotiv.Cortex.Service
         /// <returns>Success with updated MentalCommandInfo, or fail with error.</returns>
         Task<CortexResponse<MentalCommandInfo>> ConfigureMentalCommandAsync(Dictionary<string, int> actionSensitivities = null, List<string> activeActions = null);
 
+        
+        /// <summary>
+        /// Starts training a mental command or facial expression.
+        /// Requires a connected headset and a loaded profile.
+        /// </summary>
+        /// <param name="detection">The detection type: "mentalCommand" or "facialExpression".</param>
+        /// <param name="action">The name of the action to train (e.g., "push", "pull", "smile").</param>
+        /// <param name="autoAccept">Optional. Whether to automatically accept the training result if training succeeds. Default is true.</param>
+        /// <returns>Success with TrainingResult or fail with error.</returns>
+        Task<CortexResponse<TrainingResult>> StartTrainingAsync(string detection, string action, bool autoAccept = true);
+        
         /// <summary>
         /// Accepts the last training for the specified detection type.
         /// </summary>
@@ -52,15 +63,5 @@ namespace Emotiv.Cortex.Service
         /// <param name="action">The name of the action to erase (e.g., "push", "pull", "smile").</param>
         /// <returns>Success or fail with error.</returns>
         Task<CortexResponse> EraseTrainingAsync(string detection, string action);
-
-        /// <summary>
-        /// Starts training a mental command or facial expression.
-        /// Requires a connected headset and a loaded profile.
-        /// </summary>
-        /// <param name="detection">The detection type: "mentalCommand" or "facialExpression".</param>
-        /// <param name="action">The name of the action to train (e.g., "push", "pull", "smile").</param>
-        /// <param name="autoAccept">Optional. Whether to automatically accept the training result if training succeeds. Default is true.</param>
-        /// <returns>Success or fail with error.</returns>
-        Task<CortexResponse> StartTrainingAsync(string detection, string action, bool autoAccept = true);
     }
 }

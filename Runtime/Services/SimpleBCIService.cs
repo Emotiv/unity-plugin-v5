@@ -25,6 +25,8 @@ namespace Emotiv.Cortex.Service
             _cortexApi = cortexApi ?? throw new ArgumentNullException(nameof(cortexApi));
         }
 
+        // ========== PUBLIC METHODS ==========
+
         public async Task<CortexResponse> LoadProfileAsync(string headsetId)
         {
             _connectedHeadsetId = headsetId;
@@ -93,91 +95,9 @@ namespace Emotiv.Cortex.Service
             }
         }
 
-        private async Task<CortexResponse> LoadTrainingProfileAsync(string headsetId, string profileId)
-        {
-            var parameters = new JObject
-            {
-                ["headsetId"] = headsetId,
-                ["profileId"] = profileId
-            };
-
-            var result = await _cortexApi.SendRequestResultAsync(
-                method: "bci.loadProfile",
-                parameters: parameters);
-
-            if (!result.IsSuccess)
-            {
-                UnityEngine.Debug.Log($"SimpleBCIService: LoadTrainingProfileAsync() bci.loadProfile error - code={result.Error.CortexCode} message={result.Error.Message}");
-                return CortexResponse.Fail(result.Error);
-            }
-
-            _loadedProfileId = profileId;
-            UnityEngine.Debug.Log($"SimpleBCIService: LoadTrainingProfileAsync() bci.loadProfile success - profileId: {profileId}");
-
-            var mentalCommandInfoResponse = await GetMentalCommandInfoAsync();
-            if (mentalCommandInfoResponse.IsSuccess)
-            {
-                _context.SetMentalCommandInfo(headsetId, mentalCommandInfoResponse.Data);
-                UnityEngine.Debug.Log($"SimpleBCIService: LoadTrainingProfileAsync() saved MentalCommandInfo for headsetId: {headsetId}");
-            }
-
-            return CortexResponse.Success();
-        }
-
-        /// <summary>
-        /// Converts a headset ID to a profile name.
-        /// The profile name is derived from the headset type and has the format "{HeadsetTypeStr}_Profile".
-        /// Returns null if the headset type is unrecognised.
-        /// </summary>
-        private static string HeadsetIdToProfileName(string headsetId)
-        {
-            var headsetType = HeadsetUtils.GetHeadsetTypeFromId(headsetId);
-
-            string headsetTypeStr;
-            if (HeadsetUtils.IsInsightType(headsetType))
-                headsetTypeStr = "Insight";
-            else if (HeadsetUtils.IsEpocType(headsetType))
-                headsetTypeStr = "Epoc";
-            else if (HeadsetUtils.IsTwoEEGChannelsType(headsetType))
-                headsetTypeStr = "TwoEEGChannels";
-            else
-                return null;
-
-            return $"{headsetTypeStr}_Profile";
-        }
-
         public MentalCommandInfo GetMentalCommandInfo()
         {
             return _context.GetMentalCommandInfo(_connectedHeadsetId);
-        }
-
-        private async Task<CortexResponse<MentalCommandInfo>> GetMentalCommandInfoAsync()
-        {
-            // throw exception if no profile is loaded
-            if (string.IsNullOrEmpty(_loadedProfileId))
-            {
-                throw new InvalidOperationException("No BCI profile is currently loaded. Please call LoadProfileAsync() successfully before calling GetMentalCommandInfoAsync().");
-            }
-            
-            var parameters = new JObject
-            {
-                ["profileId"] = _loadedProfileId
-            };
-
-            var result = await _cortexApi.SendRequestResultAsync(
-                method: "bci.mentalCommandInfo",
-                parameters: parameters);
-
-            if (!result.IsSuccess)
-            {
-                UnityEngine.Debug.Log($"SimpleBCIService: GetMentalCommandInfoAsync() bci.mentalCommandInfo error - code={result.Error.CortexCode} message={result.Error.Message}");
-                return CortexResponse<MentalCommandInfo>.Fail(result.Error);
-            }
-
-            var mentalCommandInfo = result.Data?.ToObject<MentalCommandInfo>();
-            _context.SetMentalCommandInfo(_connectedHeadsetId, mentalCommandInfo);
-            UnityEngine.Debug.Log($"SimpleBCIService: GetMentalCommandInfoAsync() bci.mentalCommandInfo success - result: {string.Join(", ", mentalCommandInfo.PossibleActions)}"); // TODO (someone): should remove before release, just for testing if deserialization works
-            return CortexResponse<MentalCommandInfo>.Success(mentalCommandInfo);
         }
 
         /// <summary>
@@ -314,8 +234,8 @@ namespace Emotiv.Cortex.Service
         /// <param name="detection">The detection type: "mentalCommand" or "facialExpression".</param>
         /// <param name="action">The name of the action to train (e.g., "push", "pull", "smile").</param>
         /// <param name="autoAccept">Optional. Whether to automatically accept the training result if training succeeds. Default is true.</param>
-        /// <returns>Success or fail with error.</returns>
-        public async Task<CortexResponse> StartTrainingAsync(string detection, string action, bool autoAccept = true)
+        /// <returns>Success with TrainingResult or fail with error.</returns>
+        public async Task<CortexResponse<TrainingResult>> StartTrainingAsync(string detection, string action, bool autoAccept = true)
         {
             var parameters = new JObject
             {
@@ -331,24 +251,28 @@ namespace Emotiv.Cortex.Service
             if (!result.IsSuccess)
             {
                 UnityEngine.Debug.Log($"SimpleBCIService: StartTrainingAsync() bci.startTraining error - code={result.Error.CortexCode} message={result.Error.Message}");
-                return CortexResponse.Fail(result.Error);
+                return CortexResponse<TrainingResult>.Fail(result.Error);
             }
 
-            UnityEngine.Debug.Log($"SimpleBCIService: StartTrainingAsync() bci.startTraining success for detection: {detection}, action: {action}");
-
-            // If autoAccept is true, automatically accept the training
-            if (autoAccept)
+            //get TrainingResult from result.Data and log the training score and whether training succeeded
+            var trainingResult = result.Data?.ToObject<TrainingResult>();
+            if (trainingResult != null && trainingResult.TrainingSucceeded )
             {
-                var acceptResult = await AcceptTrainingAsync(detection);
-                if (!acceptResult.IsSuccess)
+                // If autoAccept is true, automatically accept the training
+                if (autoAccept)
                 {
-                    UnityEngine.Debug.LogWarning($"SimpleBCIService: StartTrainingAsync() auto-accept failed for action: {action}");
-                    return acceptResult;
+                    var acceptResult = await AcceptTrainingAsync(detection);
+                    if (!acceptResult.IsSuccess)
+                    {
+                        UnityEngine.Debug.LogWarning($"SimpleBCIService: StartTrainingAsync() auto-accept failed for action: {action}");
+                        return CortexResponse<TrainingResult>.Fail(acceptResult.Error);
+                    }
+                    trainingResult.IsCompleted = true;
+                    UnityEngine.Debug.Log($"SimpleBCIService: StartTrainingAsync() auto-accept successful for action: {action}");
                 }
-                UnityEngine.Debug.Log($"SimpleBCIService: StartTrainingAsync() auto-accept successful for action: {action}");
+                
             }
-
-            return CortexResponse.Success();
+            return CortexResponse<TrainingResult>.Success(trainingResult);
         }
 
         public void Dispose()
@@ -356,6 +280,90 @@ namespace Emotiv.Cortex.Service
             // clear data
             _loadedProfileId = null;
             _connectedHeadsetId = null;
+        }
+
+        // ========== PRIVATE METHODS ==========
+
+        private async Task<CortexResponse> LoadTrainingProfileAsync(string headsetId, string profileId)
+        {
+            var parameters = new JObject
+            {
+                ["headsetId"] = headsetId,
+                ["profileId"] = profileId
+            };
+
+            var result = await _cortexApi.SendRequestResultAsync(
+                method: "bci.loadProfile",
+                parameters: parameters);
+
+            if (!result.IsSuccess)
+            {
+                UnityEngine.Debug.Log($"SimpleBCIService: LoadTrainingProfileAsync() bci.loadProfile error - code={result.Error.CortexCode} message={result.Error.Message}");
+                return CortexResponse.Fail(result.Error);
+            }
+
+            _loadedProfileId = profileId;
+            UnityEngine.Debug.Log($"SimpleBCIService: LoadTrainingProfileAsync() bci.loadProfile success - profileId: {profileId}");
+
+            var mentalCommandInfoResponse = await GetMentalCommandInfoAsync();
+            if (mentalCommandInfoResponse.IsSuccess)
+            {
+                _context.SetMentalCommandInfo(headsetId, mentalCommandInfoResponse.Data);
+                UnityEngine.Debug.Log($"SimpleBCIService: LoadTrainingProfileAsync() saved MentalCommandInfo for headsetId: {headsetId}");
+            }
+
+            return CortexResponse.Success();
+        }
+
+        /// <summary>
+        /// Converts a headset ID to a profile name.
+        /// The profile name is derived from the headset type and has the format "{HeadsetTypeStr}_Profile".
+        /// Returns null if the headset type is unrecognised.
+        /// </summary>
+        private static string HeadsetIdToProfileName(string headsetId)
+        {
+            var headsetType = HeadsetUtils.GetHeadsetTypeFromId(headsetId);
+
+            string headsetTypeStr;
+            if (HeadsetUtils.IsInsightType(headsetType))
+                headsetTypeStr = "Insight";
+            else if (HeadsetUtils.IsEpocType(headsetType))
+                headsetTypeStr = "Epoc";
+            else if (HeadsetUtils.IsTwoEEGChannelsType(headsetType))
+                headsetTypeStr = "TwoEEGChannels";
+            else
+                return null;
+
+            return $"{headsetTypeStr}_Profile";
+        }
+
+        private async Task<CortexResponse<MentalCommandInfo>> GetMentalCommandInfoAsync()
+        {
+            // throw exception if no profile is loaded
+            if (string.IsNullOrEmpty(_loadedProfileId))
+            {
+                throw new InvalidOperationException("No BCI profile is currently loaded. Please call LoadProfileAsync() successfully before calling GetMentalCommandInfoAsync().");
+            }
+            
+            var parameters = new JObject
+            {
+                ["profileId"] = _loadedProfileId
+            };
+
+            var result = await _cortexApi.SendRequestResultAsync(
+                method: "bci.mentalCommandInfo",
+                parameters: parameters);
+
+            if (!result.IsSuccess)
+            {
+                UnityEngine.Debug.Log($"SimpleBCIService: GetMentalCommandInfoAsync() bci.mentalCommandInfo error - code={result.Error.CortexCode} message={result.Error.Message}");
+                return CortexResponse<MentalCommandInfo>.Fail(result.Error);
+            }
+
+            var mentalCommandInfo = result.Data?.ToObject<MentalCommandInfo>();
+            _context.SetMentalCommandInfo(_connectedHeadsetId, mentalCommandInfo);
+            UnityEngine.Debug.Log($"SimpleBCIService: GetMentalCommandInfoAsync() bci.mentalCommandInfo success - result: {string.Join(", ", mentalCommandInfo.PossibleActions)}"); // TODO (someone): should remove before release, just for testing if deserialization works
+            return CortexResponse<MentalCommandInfo>.Success(mentalCommandInfo);
         }
     }
 }
