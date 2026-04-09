@@ -63,11 +63,11 @@ namespace EmotivUnityPlugin.Core
         // including the trailing void* user_data parameter.
         // =====================================================================
 
-        // void (*CortexStartedHandler)(void* user_data)
-        private delegate void StartedCallback(IntPtr userData);
+        // void (*CortexStartedHandler)(void)
+        private delegate void StartedCallback();
 
-        // void (*CortexClientResponseHandler)(const char* message_utf8, void* user_data)
-        private delegate void ResponseCallback(string message, IntPtr userData);
+        // void (*CortexClientResponseHandler)(const char* message_utf8)
+        private delegate void ResponseCallback(string message);
 
         // =====================================================================
         // Native function declarations
@@ -84,11 +84,11 @@ namespace EmotivUnityPlugin.Core
 
 #if UNITY_IOS || UNITY_ANDROID
         // --- CortexLibC (lifecycle) ---
-        [DllImport(LibName)] private static extern void cortexLib_start(StartedCallback handler, IntPtr userData);
+        [DllImport(LibName)] private static extern void cortexLib_start(StartedCallback handler);
         [DllImport(LibName)] private static extern void cortexLib_stop();
 
         // --- CortexClientC (client handle) ---
-        [DllImport(LibName)] private static extern IntPtr cortexClient_create(ResponseCallback handler, IntPtr userData);
+        [DllImport(LibName)] private static extern IntPtr cortexClient_create(ResponseCallback handler);
         [DllImport(LibName)] private static extern void cortexClient_sendRequest(IntPtr client, string requestUtf8);
         [DllImport(LibName)] private static extern void cortexClient_destroy(IntPtr client);
 #endif
@@ -114,9 +114,10 @@ namespace EmotivUnityPlugin.Core
         // =====================================================================
 
         [MonoPInvokeCallback(typeof(StartedCallback))]
-        private static void OnStartedStatic(IntPtr userData)
+        private static void OnStartedStatic()
         {
             if (s_instance == null || s_instance._isDisposed) return;
+            if (s_instance.IsStarted) return; // Guard: native lib may fire this callback more than once
 
             try
             {
@@ -124,7 +125,7 @@ namespace EmotivUnityPlugin.Core
 
                 // The lib is ready: create the WebSocket client.
 #if UNITY_IOS || UNITY_ANDROID
-                s_instance._clientHandle = cortexClient_create(s_instance._responseCallback!, IntPtr.Zero);
+                s_instance._clientHandle = cortexClient_create(s_instance._responseCallback!);
 
                 if (s_instance._clientHandle == IntPtr.Zero)
                 {
@@ -142,7 +143,7 @@ namespace EmotivUnityPlugin.Core
         }
 
         [MonoPInvokeCallback(typeof(ResponseCallback))]
-        private static void OnResponseStatic(string message, IntPtr userData)
+        private static void OnResponseStatic(string message)
         {
             if (s_instance == null || s_instance._isDisposed) return;
             if (string.IsNullOrEmpty(message)) return;
@@ -178,7 +179,7 @@ namespace EmotivUnityPlugin.Core
                 // start() is async: OnStartedStatic fires when the lib is ready,
                 // which then calls cortexClient_create() to create the WebSocket client.
 #if UNITY_IOS || UNITY_ANDROID
-                cortexLib_start(_startedCallback, IntPtr.Zero);
+                cortexLib_start(_startedCallback);
 #endif
                 return true;
             }
