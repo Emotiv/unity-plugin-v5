@@ -21,7 +21,7 @@ namespace EmotivUnityPlugin.Core
         /// - <see cref="CortexLogLevel.Info"/>: verbose debugging
         /// - <see cref="CortexLogLevel.Error"/>: errors only
         /// </summary>
-        public static CortexLogLevel DefaultLogLevel { get; set; } = CortexLogLevel.Warning;
+        public static CortexLogLevel DefaultLogLevel { get; set; } = CortexLogLevel.Info;
 
         /// <summary>
         /// Optional custom logger sink. If null, keeps the current <see cref="CortexLog.Logger"/>.
@@ -33,21 +33,7 @@ namespace EmotivUnityPlugin.Core
         public static ICortexClient Create(CortexLogLevel? logLevel, ICortexLogger? logger)
         {
             EnsureLoggingConfigured(logLevel, logger);
-#if UNITY_ANDROID
-            return new AndroidCortexConnection();
-#elif UNITY_IOS
-            throw new PlatformNotSupportedException(
-                "UNITY_IOS build symbol is defined, but IOSCortexConnection is not implemented in this build."
-            );
-#elif USE_EMBEDDED_LIB
-            throw new PlatformNotSupportedException(
-                "USE_EMBEDDED_LIB build symbol is defined, but EmbeddedCortexConnection is not implemented in this build."
-            );
-#else
-            throw new PlatformNotSupportedException(
-                "No Cortex client available for this platform/build symbols (UNITY_ANDROID / UNITY_IOS / USE_EMBEDDED_LIB)."
-            );
-#endif
+            return new CortexConnection();
         }
 
         private static void EnsureLoggingConfigured(CortexLogLevel? logLevel, ICortexLogger? logger)
