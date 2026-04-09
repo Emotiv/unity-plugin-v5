@@ -3,14 +3,20 @@ using System.Runtime.InteropServices;
 using AOT;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
-using UnityEngine;
 using EmotivUnityPlugin.Core.Logging;
 
 namespace EmotivUnityPlugin.Core
 {
     /// <summary>
-    /// Unified Cortex connection using CortexlibC + CortexClientC (via P/Invoke).
+    /// Unified Cortex connection using CortexLibC + CortexClientC (via P/Invoke).
     /// Works on both iOS and Android platforms.
+    ///
+    /// iOS     – statically linked via EmotivCortexLib.xcframework (__Internal).
+    /// Android – dynamically linked via EmotivCortexLib.aar (libEmotivCortexLib.so).
+    ///
+    /// Both platforms export identical C function names:
+    ///   CortexLibC  : start / stop
+    ///   CortexClientC: create / sendRequest / destroy
     /// </summary>
     public sealed class CortexConnection : ICortexClient
     {
@@ -40,19 +46,11 @@ namespace EmotivUnityPlugin.Core
         protected static JObject ParseJsonObjectOrThrow(string text, string payloadName = "payload")
         {
             if (string.IsNullOrEmpty(text))
-            {
                 throw new FormatException($"{payloadName} is empty.");
-            }
 
             JToken token;
-            try
-            {
-                token = JToken.Parse(text);
-            }
-            catch (Exception ex)
-            {
-                throw new FormatException($"{payloadName} is not valid JSON.", ex);
-            }
+            try { token = JToken.Parse(text); }
+            catch (Exception ex) { throw new FormatException($"{payloadName} is not valid JSON.", ex); }
 
             if (token is JObject obj) return obj;
             throw new FormatException($"{payloadName} must be a JSON object.");
@@ -60,57 +58,98 @@ namespace EmotivUnityPlugin.Core
 
         protected static string StringFromObject(JObject obj) => obj.ToString(Formatting.None);
 
-        // P/Invoke delegates for native callbacks
-        private delegate void StartedCallback();
-        private delegate void ResponseCallback(string message);
+        // =====================================================================
+        // P/Invoke delegate types – must match the native C ABI exactly,
+        // including the trailing void* user_data parameter.
+        // =====================================================================
 
-        // P/Invoke function declarations (calling into __Internal = native code)
-        [DllImport("__Internal")]
-        private static extern bool InitCortexLib();
+        // void (*CortexStartedHandler)(void* user_data)
+        private delegate void StartedCallback(IntPtr userData);
 
-        [DllImport("__Internal")]
-        private static extern void StopCortexLib();
+        // void (*CortexClientResponseHandler)(const char* message_utf8, void* user_data)
+        private delegate void ResponseCallback(string message, IntPtr userData);
 
-        [DllImport("__Internal")]
-        private static extern void SendRequest(string requestJson);
+        // =====================================================================
+        // Native function declarations
+        // iOS     → __Internal (static link into app binary)
+        // Android → EmotivCortexLib (libEmotivCortexLib.so inside AAR)
+        // Both platforms now export identical C function names.
+        // =====================================================================
 
-        [DllImport("__Internal")]
-        private static extern void RegisterUnityStartedCallback(StartedCallback callback);
+#if UNITY_IOS
+        private const string LibName = "__Internal";
+#elif UNITY_ANDROID
+        private const string LibName = "EmotivCortexLib";
+#endif
 
-        [DllImport("__Internal")]
-        private static extern void RegisterUnityResponseCallback(ResponseCallback callback);
+#if UNITY_IOS || UNITY_ANDROID
+        // --- CortexLibC (lifecycle) ---
+        [DllImport(LibName)] private static extern void start(StartedCallback handler, IntPtr userData);
+        [DllImport(LibName)] private static extern void stop();
 
-        // State tracking
+        // --- CortexClientC (client handle) ---
+        [DllImport(LibName)] private static extern IntPtr create(ResponseCallback handler, IntPtr userData);
+        [DllImport(LibName)] private static extern void sendRequest(IntPtr client, string requestUtf8);
+        [DllImport(LibName)] private static extern void destroy(IntPtr client);
+#else
+        // Editor stubs – keep project compilable outside of a device build.
+        private static void start(StartedCallback handler, IntPtr userData) { }
+        private static void stop() { }
+        private static IntPtr create(ResponseCallback handler, IntPtr userData) => IntPtr.Zero;
+        private static void sendRequest(IntPtr client, string requestUtf8) { }
+        private static void destroy(IntPtr client) { }
+#endif
+
+        // =====================================================================
+        // Instance state
+        // =====================================================================
+
         private volatile bool _isDisposed;
+        private IntPtr _clientHandle = IntPtr.Zero;
+
+        // Delegate references kept alive to prevent GC from collecting them
+        // before the native lib is done calling them.
         private StartedCallback? _startedCallback;
         private ResponseCallback? _responseCallback;
 
-        // Static instance for callbacks (IL2CPP requires static methods for P/Invoke callbacks)
+        // Static instance pointer used by the static callbacks (IL2CPP requirement:
+        // native callbacks must be static methods; instance state is reached via this field).
         private static CortexConnection? s_instance;
 
         // =====================================================================
-        // Static Callback handlers (called from native layer via P/Invoke)
-        // IL2CPP does NOT support marshaling instance methods to native code
+        // Static callbacks – called from native layer via P/Invoke.
+        // IL2CPP does NOT support marshaling instance methods to native code.
         // =====================================================================
 
         [MonoPInvokeCallback(typeof(StartedCallback))]
-        private static void OnStartedStatic()
+        private static void OnStartedStatic(IntPtr userData)
         {
             if (s_instance == null || s_instance._isDisposed) return;
 
             try
             {
-                CortexLog.Info(Tag, () => "OnStartedStatic");
+                CortexLog.Info(Tag, () => "OnStartedStatic – creating CortexClient");
+
+                // The lib is ready: create the WebSocket client.
+                s_instance._clientHandle = create(s_instance._responseCallback!, IntPtr.Zero);
+
+                if (s_instance._clientHandle == IntPtr.Zero)
+                {
+                    CortexLog.Error(Tag, () => "OnStartedStatic: NativeClientNew returned null");
+                    s_instance.SetStarted(false);
+                    return;
+                }
+
                 s_instance.SetStarted(true);
             }
             catch (Exception ex)
             {
-                CortexLog.Error(Tag, () => $"OnStartedStatic handler threw: {ex.Message}", ex);
+                CortexLog.Error(Tag, () => $"OnStartedStatic threw: {ex.Message}", ex);
             }
         }
 
         [MonoPInvokeCallback(typeof(ResponseCallback))]
-        private static void OnResponseStatic(string message)
+        private static void OnResponseStatic(string message, IntPtr userData)
         {
             if (s_instance == null || s_instance._isDisposed) return;
             if (string.IsNullOrEmpty(message)) return;
@@ -121,7 +160,7 @@ namespace EmotivUnityPlugin.Core
             }
             catch (Exception ex)
             {
-                CortexLog.Error(Tag, () => $"OnResponseStatic handler threw: {ex.Message}", ex);
+                CortexLog.Error(Tag, () => $"OnResponseStatic threw: {ex.Message}", ex);
             }
         }
 
@@ -134,26 +173,20 @@ namespace EmotivUnityPlugin.Core
             CortexLog.Info(Tag, () => $"{nameof(Init)} contextType={context?.GetType().FullName ?? "null"}");
             ResetStarted();
             _isDisposed = false;
+            _clientHandle = IntPtr.Zero;
             s_instance = this;
 
             try
             {
-                // Register static callback methods (IL2CPP requirement)
+                // Keep delegate references alive (GC protection).
                 _startedCallback = new StartedCallback(OnStartedStatic);
                 _responseCallback = new ResponseCallback(OnResponseStatic);
 
-                RegisterUnityStartedCallback(_startedCallback);
-                RegisterUnityResponseCallback(_responseCallback);
-
-                bool result = InitCortexLib();
-
-                if (!result)
-                {
-                    CortexLog.Error(Tag, () => $"{nameof(Init)} InitCortexLib returned false");
-                    SetStarted(false);
-                    return false;
-                }
-
+                // start() is async: OnStartedStatic fires when the lib is ready,
+                // which then calls NativeClientNew() to create the WebSocket client.
+#if UNITY_IOS || UNITY_ANDROID
+                start(_startedCallback, IntPtr.Zero);
+#endif
                 return true;
             }
             catch (Exception ex)
@@ -168,15 +201,15 @@ namespace EmotivUnityPlugin.Core
         {
             if (request == null) return;
 
-            if (!IsStarted)
+            if (_clientHandle == IntPtr.Zero)
             {
-                CortexLog.Warn(Tag, () => $"{nameof(Send)} Sending before started callback.");
+                CortexLog.Warn(Tag, () => $"{nameof(Send)} Client not ready yet (lib not started).");
+                return;
             }
 
             try
             {
-                var requestText = StringFromObject(request);
-                SendRequest(requestText);
+                sendRequest(_clientHandle, StringFromObject(request));
             }
             catch (Exception ex)
             {
@@ -193,15 +226,22 @@ namespace EmotivUnityPlugin.Core
 
             try
             {
-                StopCortexLib();
+                if (_clientHandle != IntPtr.Zero)
+                {
+                    destroy(_clientHandle);
+                    _clientHandle = IntPtr.Zero;
+                }
+
+#if UNITY_IOS || UNITY_ANDROID
+                stop();
+#endif
             }
             catch (Exception ex)
             {
-                CortexLog.Warn(Tag, () => $"{nameof(Close)} StopCortexLib threw: {ex.Message}");
+                CortexLog.Warn(Tag, () => $"{nameof(Close)} threw: {ex.Message}");
             }
 
             ResetStarted();
-
             _startedCallback = null;
             _responseCallback = null;
         }
