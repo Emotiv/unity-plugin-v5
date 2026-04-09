@@ -84,13 +84,13 @@ namespace EmotivUnityPlugin.Core
 
 #if UNITY_IOS || UNITY_ANDROID
         // --- CortexLibC (lifecycle) ---
-        [DllImport(LibName)] private static extern void start(StartedCallback handler, IntPtr userData);
-        [DllImport(LibName)] private static extern void stop();
+        [DllImport(LibName)] private static extern void cortexLib_start(StartedCallback handler, IntPtr userData);
+        [DllImport(LibName)] private static extern void cortexLib_stop();
 
         // --- CortexClientC (client handle) ---
-        [DllImport(LibName)] private static extern IntPtr create(ResponseCallback handler, IntPtr userData);
-        [DllImport(LibName)] private static extern void sendRequest(IntPtr client, string requestUtf8);
-        [DllImport(LibName)] private static extern void destroy(IntPtr client);
+        [DllImport(LibName)] private static extern IntPtr cortexClient_create(ResponseCallback handler, IntPtr userData);
+        [DllImport(LibName)] private static extern void cortexClient_sendRequest(IntPtr client, string requestUtf8);
+        [DllImport(LibName)] private static extern void cortexClient_destroy(IntPtr client);
 #endif
 
         // =====================================================================
@@ -120,11 +120,11 @@ namespace EmotivUnityPlugin.Core
 
             try
             {
-                CortexLog.Info(Tag, () => "OnStartedStatic – creating CortexClient");
+                CortexLog.Info(Tag, () => "OnStartedStatic  creating CortexClient");
 
                 // The lib is ready: create the WebSocket client.
 #if UNITY_IOS || UNITY_ANDROID
-                s_instance._clientHandle = create(s_instance._responseCallback!, IntPtr.Zero);
+                s_instance._clientHandle = cortexClient_create(s_instance._responseCallback!, IntPtr.Zero);
 
                 if (s_instance._clientHandle == IntPtr.Zero)
                 {
@@ -176,9 +176,9 @@ namespace EmotivUnityPlugin.Core
                 _responseCallback = new ResponseCallback(OnResponseStatic);
 
                 // start() is async: OnStartedStatic fires when the lib is ready,
-                // which then calls NativeClientNew() to create the WebSocket client.
+                // which then calls cortexClient_create() to create the WebSocket client.
 #if UNITY_IOS || UNITY_ANDROID
-                start(_startedCallback, IntPtr.Zero);
+                cortexLib_start(_startedCallback, IntPtr.Zero);
 #endif
                 return true;
             }
@@ -203,7 +203,7 @@ namespace EmotivUnityPlugin.Core
             try
             {
 #if UNITY_IOS || UNITY_ANDROID
-                sendRequest(_clientHandle, StringFromObject(request));
+                cortexClient_sendRequest(_clientHandle, StringFromObject(request));
 #endif
             }
             catch (Exception ex)
@@ -224,11 +224,11 @@ namespace EmotivUnityPlugin.Core
 #if UNITY_IOS || UNITY_ANDROID
                 if (_clientHandle != IntPtr.Zero)
                 {
-                    destroy(_clientHandle);
+                    cortexClient_destroy(_clientHandle);
                     _clientHandle = IntPtr.Zero;
                 }
 
-                stop();
+                cortexLib_stop();
 #endif
             }
             catch (Exception ex)
