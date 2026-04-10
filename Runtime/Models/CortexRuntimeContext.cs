@@ -138,5 +138,49 @@ namespace Emotiv.Cortex.Models
                 _connectedHeadsetIds.Clear();
             }
         }
+
+        // ------------------------
+        // Mental Command Info
+        // ------------------------
+        private readonly Dictionary<string, MentalCommandInfo> _mentalCommandInfoByHeadset = new();
+
+        public MentalCommandInfo GetMentalCommandInfo(string headsetId)
+        {
+            lock (_lock)
+            {
+                _mentalCommandInfoByHeadset.TryGetValue(headsetId, out var info);
+                return info;
+            }
+        }
+
+        public void SetMentalCommandInfo(string headsetId, MentalCommandInfo info)
+        {
+            if (string.IsNullOrWhiteSpace(headsetId) || info == null)
+                return;
+
+            lock (_lock)
+            {
+                _mentalCommandInfoByHeadset[headsetId] = info;
+            }
+        }
+
+        public void RemoveMentalCommandInfo(string headsetId)
+        {
+            if (string.IsNullOrWhiteSpace(headsetId))
+                return;
+
+            lock (_lock)
+            {
+                _mentalCommandInfoByHeadset.Remove(headsetId);
+            }
+        }
+
+        public void ClearMentalCommandInfo()
+        {
+            lock (_lock)
+            {
+                _mentalCommandInfoByHeadset.Clear();
+            }
+        }
     }
 }

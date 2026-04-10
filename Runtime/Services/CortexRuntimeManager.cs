@@ -12,6 +12,8 @@ namespace Emotiv.Cortex.Service
         private CortexRuntimeConfig _config;
         private IAuthService _auth;
         private IHeadsetService _headset;
+        private ISimpleBCIService _simpleBci;
+
         
         public CortexRuntimeManager(CortexRuntimeConfig config)
         {
@@ -38,11 +40,16 @@ namespace Emotiv.Cortex.Service
         public IHeadsetService Headset
             => _headset ??= new HeadsetService(_context, _cortexApi);
             
+        public ISimpleBCIService SimpleBCI
+            => _simpleBci ??= new SimpleBCIService(_context, _cortexApi);
+            
         public void Dispose()
         {
             _cortexApi.CortexStarted -= OnCortexConnectionStarted;
             _headset?.Dispose();
             _headset = null;
+            _simpleBci?.Dispose();
+            _simpleBci = null;
             _auth = null;
             _cortexApi.Dispose();
         }
