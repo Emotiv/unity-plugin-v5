@@ -1,193 +1,193 @@
-# Emotiv Unity SDK
+# Cortex Unity Plugin
 
-A Unity plugin for connecting to Emotiv headsets via Cortex, subscribe data, training.
+A Unity plugin for connecting to Emotiv headsets via Cortex, subscribing to data streams, and training.
 
 ---
 
-## Quick Start
+## Getting Started
+
+### Step 1: Preparation
+
+**Dependencies**
+
+Install `Newtonsoft Json Unity Package` via the Unity Package Manager.
+
+**Import the SDK**
+
+Import the `unity-plugin-v5` package into your Unity project via **Assets > Import Package**. The package includes all required native libraries for Android and iOS — no additional downloads needed.
+
+**Get your credentials**
+
+Register your application at the [Emotiv Developer Portal](https://www.emotiv.com/developer/) to obtain your **Client ID** and **Client Secret**.
+
+---
+
+### Step 2: Grant Bluetooth Permission
+
+**Android**
+
+Request the required permissions at runtime before calling any SDK APIs. The permissions differ by Android API level:
 
 ```csharp
-// Initialize
-var config = new CortexRuntimeConfig("YOUR_CLIENT_ID", "YOUR_CLIENT_SECRET");
-var runtime = new CortexRuntimeManager(config);
+// Android API >= 31 (Android 12+)
+string[] permissions = new[]
+{
+    "android.permission.ACCESS_FINE_LOCATION",
+    "android.permission.BLUETOOTH_SCAN",
+    "android.permission.BLUETOOTH_CONNECT"
+};
 
-// Authentication
-var apiInfo = await runtime.Auth.GetApiInfoAsync();
-if (apiInfo.Data?.User == null)
-    await runtime.Auth.LoginAsync();  // not logged in
-else
-    await runtime.Auth.InitAsync();   // already logged in
+// Android API < 31
+// string[] permissions = new[]
+// {
+//     "android.permission.ACCESS_FINE_LOCATION",
+//     "android.permission.BLUETOOTH"
+// };
 
-// Scan and connect
-await runtime.Headset.ScanHeadsetAsync();
-var headsetId = runtime.Headset.GetHeadsets()[0].Id;
-await runtime.Headset.ConnectHeadsetAsync(
-    headsetId,
-    streams: new List<DataSampleType> { DataSampleType.DeviceInfo}
-);
+foreach (var permission in permissions)
+{
+    if (!UnityEngine.Android.Permission.HasUserAuthorizedPermission(permission))
+        UnityEngine.Android.Permission.RequestUserPermission(permission);
+}
+```
 
-// Load training profile and configure mental command info
-await runtime.SimpleBCI.LoadProfileAsync(headsetId);
-await runtime.SimpleBCI.ConfigureMentalCommandAsync(
-    actionSensitivities: new Dictionary<string, int> { { "push", 7 } },
-    activeActions: new List<string> { "push" }
-);
+**iOS**
 
-// Start training (auto-accept on success)
-var result = await runtime.SimpleBCI.StartTrainingAsync("mentalCommand", "push", autoAccept: true);
+Add `NSBluetoothAlwaysUsageDescription` to your `Info.plist` with a description explaining why Bluetooth access is needed.
 
-// Or manual accept/reject
-var result2 = await runtime.SimpleBCI.StartTrainingAsync("mentalCommand", "pull", autoAccept: false);
-if (result2.IsSuccess && result2.Data?.TrainingSucceeded == true)
-    await runtime.SimpleBCI.AcceptTrainingAsync("mentalCommand");  // or CancelTrainingAsync()
+---
+
+### Step 3: Initialize
+
+`CortexRuntimeManager` is the entry point to the SDK. It lazily initializes the `Auth`, `Headset`, and `SimpleBCI` services and manages their lifecycle. It requires a `CortexRuntimeConfig` with your Client ID and Client Secret.
+
+> `CortexRuntimeConfig` will also be configurable via the Unity Editor inspector in a future update.
+
+Persist the manager across scenes using `DontDestroyOnLoad`:
+
+```csharp
+public static ICortexRuntimeManager CortexRuntime { get; private set; }
+
+private void Awake()
+{
+    if (CortexRuntime != null)
+    {
+        Destroy(gameObject);
+        return;
+    }
+    var config = new CortexRuntimeConfig("YOUR_CLIENT_ID", "YOUR_CLIENT_SECRET");
+    CortexRuntime = new CortexRuntimeManager(config);
+    DontDestroyOnLoad(gameObject);
+}
 ```
 
 ---
 
-## Installation
+### Step 4: Authentication & Authorization
 
-1. Add the unity-plugin-v5 as a submodule in your Unity project's `Assets/` directory:
-   ```bash
-   git submodule add git@github.com:Emotiv/unity-plugin-v5.git Assets/com.emotiv.sdk
-   ```
-2. Download the Embedded Emotiv Cortex library from Jenkins and place it in the appropriate folder:
-   - **Android**: Download `EmotivCortexLib.aar` and place it in `Assets/com.emotiv.sdk/Runtime/Core/Android/EmotivCortexLib/`
-   - **iOS**: Download the EmotivCortexLib.xcframework library and place them in `Assets/com.emotiv.sdk/Runtime/Core/Ios/`
-3. Ensure these dependencies are present:
-   - `Newtonsoft Json Unity Package` (via Unity Package Manager)
-4. Add your **Client ID** and **Client Secret** from the [Emotiv Developer Portal](https://www.emotiv.com/developer/).
+`AuthService` (`runtime.Auth`) handles authentication and authorization with the Emotiv Cortex API.
+
+Call `GetApiInfoAsync()` on startup to check the current login state, then branch based on the result:
+- No user logged in → call `LoginAsync()` to open the Emotiv login screen *(Android/iOS only)*
+- User logged in but not yet initialized → call `InitAsync()` to authorize the app
+
+```csharp
+private async void InitializeAsync()
+{
+    var result = await CortexRuntime.Auth.GetApiInfoAsync();
+    if (!result.IsSuccess) return;
+
+    if (result.Data.User == null || string.IsNullOrEmpty(result.Data.User.EmotivId))
+    {
+        // No user logged in — open login screen (mobile only)
+        await CortexRuntime.Auth.LoginAsync();
+    }
+    else if (!result.Data.InitDone)
+    {
+        // Already logged in — authorize the app
+        await CortexRuntime.Auth.InitAsync();
+    }
+}
+```
 
 ---
 
-## Workflow
+### Step 5: Scan & Connect Headset
 
-### Essential Step
+`HeadsetService` (`runtime.Headset`) manages Bluetooth scanning, headset connection, and data stream subscription.
 
-```
-┌─────────────────────────────────────────────────────────┐
-│ 1. Authenticate                                         │
-│    Auth.GetApiInfoAsync() → Auth.InitAsync()            │
-│                          → Auth.LoginAsync()            │
-└──────────────────────┬──────────────────────────────────┘
-                       │
-┌──────────────────────▼──────────────────────────────────┐
-│ 2. Connect Headset                                      │
-│    ScanHeadsetAsync() → GetHeadsets() →                 │
-│    ConnectHeadsetAsync(streams)                         │
-└──────────────────────┬──────────────────────────────────┘
-                       │
-            ┌──────────▼──────────┐
-            │ Ready for Features  │
-            └─────────────────────┘
-```
-
-### Features (After Connected)
-
-| Feature | Steps |
-|---------|-------|
-| **Train BCI** | LoadProfileAsync() → StartTrainingAsync() → Accept/Cancel |
-| **Read Mental Command Detection** | LoadProfileAsync() → TakeLatestSample(MentalCommand) in Update() |
-| **Read Battery and CQ** | TakeLatestSample(DeviceInfo) in Update() |
-
-**⚠️ Important:** 
-- LoadProfileAsync() must be called first for BCI training and meaningful mental command detection results.
-- Subscribe to data streams at ConnectHeadsetAsync() or via SubscribeDataAsync() before reading data with TakeLatestSample().
-
----
-
-## Usage Examples
-
-### Connect to a Headset
+- `ScanHeadsetAsync()` — starts a BLE scan; discovered devices are returned within ~20 seconds. Call again to re-scan.
+- `GetHeadsets()` — returns the current list of discovered headsets, updated ~every 1 second.
+- `ConnectHeadsetAsync()` — connects to a headset and subscribes to the specified data streams.
 
 ```csharp
 await runtime.Headset.ScanHeadsetAsync();
+
+// Wait or poll until headsets appear
 var headsets = runtime.Headset.GetHeadsets();
 if (headsets.Count == 0) return;
 
 var result = await runtime.Headset.ConnectHeadsetAsync(
     headsets[0].Id,
-    streams: new List<DataSampleType> { DataSampleType.DeviceInfo }
+    streams: new List<DataSampleType>
+    {
+        DataSampleType.DeviceInfo,
+        DataSampleType.MentalCommand
+    }
 );
 if (!result.IsSuccess)
     Debug.LogError($"Connect failed: {result.Error.Message}");
 ```
 
-### Read DeviceInfo (Battery + CQ)
+---
+
+## After Essential Steps
+
+Once connected, you can train BCI actions, read sensor data, record sessions, and more.
+
+### Train Mental Command
+
+`SimpleBCIService` (`runtime.SimpleBCI`) manages BCI training workflows after an active headset session is established.
+
+Load a profile first, then train actions. `LoadProfileAsync()` loads an existing profile for the headset or creates a new one if none exists.
 
 ```csharp
-// Call in Update() or on a timer
-if (runtime.Headset.TakeLatestSample(headsetId, DataSampleType.DeviceInfo, out var sample)
-    && sample is DeviceInformationSample devInfo)
-{
-    // Overall battery and CQ
-    Debug.Log($"Battery: {devInfo.Battery?.AveragePercent}%  CQ Overall: {devInfo.CQOverall}");
-    
-    // Get individual electrode CQ (T7, T8, etc.)
-    if (devInfo.CQValues.TryGetValue("T7", out var t7))
-    {
-        Debug.Log($"T7 CQ: {t7}");
-    }
-    if (devInfo.CQValues.TryGetValue("T8", out var t8))
-    {
-        Debug.Log($"T8 CQ: {t8}");
-    }
-}
-```
-
-### Load Profile and Train (Auto-Accept)
-
-```csharp
+// Load or create profile for this headset
 await runtime.SimpleBCI.LoadProfileAsync(headsetId);
 
-// Train neutral baseline (auto-accepted on success)
+// Train neutral baseline (required before training other actions)
 await runtime.SimpleBCI.StartTrainingAsync("mentalCommand", "neutral");
 
-// Train custom action (auto-accepted on success)
-var result = await runtime.SimpleBCI.StartTrainingAsync("mentalCommand", "pull");
-Debug.Log($"Score: {result.Data?.TrainingScore}  Succeeded: {result.Data?.TrainingSucceeded}");
-```
-
-### Train with Manual Accept / Reject
-
-```csharp
-var result = await runtime.SimpleBCI.StartTrainingAsync("mentalCommand", "pull", autoAccept: false);
-
+// Train a custom action and manually accept or reject the result
+var result = await runtime.SimpleBCI.StartTrainingAsync("mentalCommand", "push", autoAccept: false);
 if (result.IsSuccess && result.Data?.TrainingSucceeded == true)
 {
-    await runtime.SimpleBCI.AcceptTrainingAsync("mentalCommand"); // call runtime.SimpleBCI.CancelTrainingAsync("mentalCommand") to reject the training
+    await runtime.SimpleBCI.AcceptTrainingAsync("mentalCommand");
+    // or: await runtime.SimpleBCI.CancelTrainingAsync("mentalCommand");
 }
+Debug.Log($"Score: {result.Data?.TrainingScore}");
 ```
 
-### Read/Configure Mental Command Detection
+> Pass `autoAccept: true` to `StartTrainingAsync()` to automatically accept on success.
+
+### Configure Mental Command (Optional)
+
+After loading a profile, set which actions are active and adjust their sensitivity (1–10):
 
 ```csharp
-// Load profile first (required for configuring mental command settings)
-await runtime.SimpleBCI.LoadProfileAsync(headsetId);
-
-// Get current mental command info
-var mcInfo = runtime.SimpleBCI.GetMentalCommandInfo();
-
-// Configure mental command sensitivity and active actions
-var result = await runtime.SimpleBCI.ConfigureMentalCommandAsync(
-    actionSensitivities: new Dictionary<string, int> { { "pull", 7 }, { "push", 7 } },
-    activeActions: new List<string> { "pull", "push" }
+await runtime.SimpleBCI.ConfigureMentalCommandAsync(
+    actionSensitivities: new Dictionary<string, int> { { "push", 7 }, { "pull", 5 } },
+    activeActions: new List<string> { "push", "pull" }
 );
-
-if (result.IsSuccess)
-{
-    // Get updated mental command info after configuration
-    var updatedMcInfo = runtime.SimpleBCI.GetMentalCommandInfo();
-    Debug.Log($"Actions configured. Available actions: {string.Join(", ", updatedMcInfo.TrainedActions)}");
-}
 ```
 
-### Read Mental Command detection
+### Read Subscribed Data
+
+Call `TakeLatestSample()` in `Update()` or on a polling timer. The stream must be subscribed at `ConnectHeadsetAsync()` or via `SubscribeDataAsync()`.
+
+**Mental Command** — requires `LoadProfileAsync()` first for meaningful output:
 
 ```csharp
-// Load profile first (required for meaningful mental command detection)
-await runtime.SimpleBCI.LoadProfileAsync(headsetId);
-
-// Then read mental command samples in Update() or polling loop
 if (runtime.Headset.TakeLatestSample(headsetId, DataSampleType.MentalCommand, out var sample)
     && sample is MentalCommandDataSample mc)
 {
@@ -195,13 +195,16 @@ if (runtime.Headset.TakeLatestSample(headsetId, DataSampleType.MentalCommand, ou
 }
 ```
 
----
+**Device Info** (battery + contact quality):
 
-## To Do
-
-- Add DataSample for other data streams: EEG, Motion, Performance metrics etc..
-- Inform headset disconnected to the Unity UI
-- Add record and marker feature
-- Training Facial expression and read "fac" data stream
-- Support multiple headsets
-- Add some examples to demo how to use the Emotiv Unity SDK APIs
+```csharp
+if (runtime.Headset.TakeLatestSample(headsetId, DataSampleType.DeviceInfo, out var sample)
+    && sample is DeviceInformationSample devInfo)
+{
+    Debug.Log($"Battery: {devInfo.Battery?.AveragePercent}%  CQ Overall: {devInfo.CQOverall}");
+    if (devInfo.CQValues.TryGetValue("T7", out var t7))
+        Debug.Log($"T7 CQ: {t7}");
+    if (devInfo.CQValues.TryGetValue("T8", out var t8))
+        Debug.Log($"T8 CQ: {t8}");
+}
+```
