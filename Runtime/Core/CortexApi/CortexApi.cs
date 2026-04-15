@@ -98,6 +98,7 @@ namespace Emotiv.Cortex.Core
                 // Some platforms may not emit Started=false when Init fails; fail fast for callers.
                 CortexLog.Error(Tag, () => "Init() failed.");
                 _startedTcs.TrySetResult(false);
+                _cortexStartedTcs.TrySetResult(false);
             }
         }
 
@@ -157,6 +158,19 @@ namespace Emotiv.Cortex.Core
         {
             if (_disposed)
                 throw new ObjectDisposedException(nameof(CortexApi));
+
+            // Transport lifecycle guard:
+            // CortexConnection drops requests until its native client handle is created.
+            // If we send too early, the request is lost and the caller will await forever.
+            var startedOk = await WaitForStartedAsync();
+            if (!startedOk)
+            {
+                CortexLog.Warn(Tag, () => "Cortex transport failed to start (Started=false). Request will not be sent.");
+
+                // Do not return a synthetic CortexResponse here.
+                // If we proceed to Send() anyway, the request may be dropped and the caller may await forever.
+                throw new InvalidOperationException("Cortex transport failed to start (Started=false). label=transport.start_failed");
+            }
 
             CortexLog.Info(Tag, () => $"Start send: method={method} params={(parameters == null ? "<none>" : parameters.ToString(Formatting.None))}");
 

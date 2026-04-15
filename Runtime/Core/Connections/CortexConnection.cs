@@ -1,5 +1,6 @@
 using System;
 using System.Runtime.InteropServices;
+using System.Text;
 using AOT;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
@@ -18,9 +19,16 @@ namespace EmotivUnityPlugin.Core
     ///   CortexLibC  : start / stop
     ///   CortexClientC: create / sendRequest / destroy
     /// </summary>
-    public sealed class CortexConnection : ICortexClient
+    public sealed partial class CortexConnection : ICortexClient
     {
         private const string Tag = "[CortexConnection]";
+
+        private readonly CortexLogLevel? _nativeLogLevelOverride;
+
+        public CortexConnection(CortexLogLevel? nativeLogLevelOverride = null)
+        {
+            _nativeLogLevelOverride = nativeLogLevelOverride;
+        }
 
         public event EventHandler<JObject>? MessageReceived;
         public event EventHandler<JObject>? LogReceived;
@@ -39,6 +47,13 @@ namespace EmotivUnityPlugin.Core
         protected void EmitMessage(JObject message) => MessageReceived?.Invoke(this, message);
 
         protected void EmitLog(JObject log) => LogReceived?.Invoke(this, log);
+
+        private static JObject WrapRawText(string text, int? level = null, string fieldName = "raw")
+        {
+            var obj = new JObject { [fieldName] = text ?? string.Empty };
+            if (level != null) obj["level"] = level.Value;
+            return obj;
+        }
 
         /// <summary>
         /// Parses a JSON object payload. Throws when the payload is not valid JSON or not a JSON object.
@@ -66,32 +81,49 @@ namespace EmotivUnityPlugin.Core
         // void (*CortexStartedHandler)(void)
         private delegate void StartedCallback();
 
-        // void (*CortexClientResponseHandler)(const char* message_utf8)
-        private delegate void ResponseCallback(string message);
+        // void (*CortexClientResponseHandler)(const char* message_utf8, size_t size)
+        // NOTE: size may be ignored by older native builds; we validate it at runtime.
+        private delegate void ResponseCallback(IntPtr messageUtf8, UIntPtr size);
 
-        // =====================================================================
-        // Native function declarations
-        // iOS     → __Internal (static link into app binary)
-        // Android → EmotivCortexLib (libEmotivCortexLib.so inside AAR)
-        // Both platforms now export identical C function names.
-        // =====================================================================
+        // void (*CortexLogHandler)(int logLevel, const char* logMessage, size_t size)
+        // NOTE: size may be ignored by older native builds; we validate it at runtime.
+        private delegate void LogCallback(int logLevel, IntPtr logMessageUtf8, UIntPtr size);
 
-#if UNITY_IOS
-        private const string LibName = "__Internal";
-#elif UNITY_ANDROID
-        private const string LibName = "EmotivCortexLib";
-#endif
+        // Platform hooks implemented in partial files.
+        static partial void EnsurePlatformLoaded(object? context);
+        static partial void NativeStart(StartedCallback handler);
+        static partial void NativeStop();
+        static partial void NativeSetLogHandler(int logLevel, LogCallback handler);
+        static partial void NativeCreateClient(ResponseCallback handler, ref IntPtr client);
+        static partial void NativeSendRequest(IntPtr client, IntPtr requestMessage, UIntPtr size);
+        static partial void NativeDestroyClient(IntPtr client);
 
-#if UNITY_IOS || UNITY_ANDROID
-        // --- CortexLibC (lifecycle) ---
-        [DllImport(LibName)] private static extern void cortexLib_start(StartedCallback handler);
-        [DllImport(LibName)] private static extern void cortexLib_stop();
+        private static string Utf8FromPtr(IntPtr ptr, UIntPtr size)
+        {
+            if (ptr == IntPtr.Zero) return string.Empty;
 
-        // --- CortexClientC (client handle) ---
-        [DllImport(LibName)] private static extern IntPtr cortexClient_create(ResponseCallback handler);
-        [DllImport(LibName)] private static extern void cortexClient_sendRequest(IntPtr client, string requestUtf8);
-        [DllImport(LibName)] private static extern void cortexClient_destroy(IntPtr client);
-#endif
+            // If native provides a length, trust it only within a safe bound.
+            // This also makes the callback resilient if size is garbage (older native builds).
+            const int MaxBytes = 4 * 1024 * 1024;
+            var sizeU64 = size.ToUInt64();
+            if (sizeU64 > 0 && sizeU64 <= (ulong)MaxBytes)
+            {
+                var sizeInt = (int)sizeU64;
+                var bytes = new byte[sizeInt];
+                Marshal.Copy(ptr, bytes, 0, sizeInt);
+                return Encoding.UTF8.GetString(bytes);
+            }
+
+            // Legacy fallback: treat as null-terminated UTF8.
+            try
+            {
+                return Marshal.PtrToStringUTF8(ptr) ?? string.Empty;
+            }
+            catch
+            {
+                return string.Empty;
+            }
+        }
 
         // =====================================================================
         // Instance state
@@ -104,6 +136,7 @@ namespace EmotivUnityPlugin.Core
         // before the native lib is done calling them.
         private StartedCallback? _startedCallback;
         private ResponseCallback? _responseCallback;
+        private LogCallback? _logCallback;
 
         // Static instance pointer used by the static callbacks (IL2CPP requirement:
         // native callbacks must be static methods; instance state is reached via this field).
@@ -124,8 +157,9 @@ namespace EmotivUnityPlugin.Core
                 CortexLog.Info(Tag, () => "OnStartedStatic  creating CortexClient");
 
                 // The lib is ready: create the WebSocket client.
-#if UNITY_IOS || UNITY_ANDROID
-                s_instance._clientHandle = cortexClient_create(s_instance._responseCallback!);
+                var clientHandle = IntPtr.Zero;
+                NativeCreateClient(s_instance._responseCallback!, ref clientHandle);
+                s_instance._clientHandle = clientHandle;
 
                 if (s_instance._clientHandle == IntPtr.Zero)
                 {
@@ -133,7 +167,6 @@ namespace EmotivUnityPlugin.Core
                     s_instance.SetStarted(false);
                     return;
                 }
-#endif
                 s_instance.SetStarted(true);
             }
             catch (Exception ex)
@@ -143,18 +176,54 @@ namespace EmotivUnityPlugin.Core
         }
 
         [MonoPInvokeCallback(typeof(ResponseCallback))]
-        private static void OnResponseStatic(string message)
+        private static void OnResponseStatic(IntPtr messageUtf8, UIntPtr size)
         {
             if (s_instance == null || s_instance._isDisposed) return;
-            if (string.IsNullOrEmpty(message)) return;
+            if (messageUtf8 == IntPtr.Zero) return;
 
             try
             {
+                var message = Utf8FromPtr(messageUtf8, size);
+                if (string.IsNullOrEmpty(message)) return;
                 s_instance.EmitMessage(ParseJsonObjectOrThrow(message, "cortex response"));
             }
             catch (Exception ex)
             {
                 CortexLog.Error(Tag, () => $"OnResponseStatic threw: {ex.Message}", ex);
+            }
+        }
+
+        [MonoPInvokeCallback(typeof(LogCallback))]
+        private static void OnLogStatic(int logLevel, IntPtr logMessageUtf8, UIntPtr size)
+        {
+            if (s_instance == null || s_instance._isDisposed) return;
+            if (logMessageUtf8 == IntPtr.Zero) return;
+
+            try
+            {
+                var logMessage = Utf8FromPtr(logMessageUtf8, size);
+                if (string.IsNullOrEmpty(logMessage)) return;
+                s_instance.EmitLog(WrapRawText(logMessage, logLevel));
+            }
+            catch (Exception ex)
+            {
+                CortexLog.Error(Tag, () => $"OnLogStatic threw: {ex.Message}", ex);
+            }
+        }
+
+        private static int MapManagedLogLevelToNative(CortexLogLevel level)
+        {
+            // Native mapping (per your definition): 1=Info, 2=Warning, 3=Critical
+            // Managed mapping: Error=0, Warning=1, Info=2
+            switch (level)
+            {
+                case CortexLogLevel.Info:
+                    return 1;
+                case CortexLogLevel.Warning:
+                    return 2;
+                case CortexLogLevel.Error:
+                default:
+                    return 3;
             }
         }
 
@@ -175,12 +244,25 @@ namespace EmotivUnityPlugin.Core
                 // Keep delegate references alive (GC protection).
                 _startedCallback = new StartedCallback(OnStartedStatic);
                 _responseCallback = new ResponseCallback(OnResponseStatic);
+                _logCallback = new LogCallback(OnLogStatic);
+
+                EnsurePlatformLoaded(context);
+
+                // Optional: register native log callback before start().
+                // If the symbol is missing on a platform/build, we continue without native logs.
+                try
+                {
+                    var levelForNative = _nativeLogLevelOverride ?? CortexLog.Level;
+                    NativeSetLogHandler(MapManagedLogLevelToNative(levelForNative), _logCallback);
+                }
+                catch (Exception ex) when (ex is DllNotFoundException || ex is EntryPointNotFoundException)
+                {
+                    CortexLog.Warn(Tag, () => $"NativeSetLogHandler unavailable: {ex.GetType().Name}: {ex.Message}");
+                }
 
                 // start() is async: OnStartedStatic fires when the lib is ready,
                 // which then calls cortexClient_create() to create the WebSocket client.
-#if UNITY_IOS || UNITY_ANDROID
-                cortexLib_start(_startedCallback);
-#endif
+                NativeStart(_startedCallback);
                 return true;
             }
             catch (Exception ex)
@@ -203,9 +285,18 @@ namespace EmotivUnityPlugin.Core
 
             try
             {
-#if UNITY_IOS || UNITY_ANDROID
-                cortexClient_sendRequest(_clientHandle, StringFromObject(request));
-#endif
+                var requestJson = StringFromObject(request);
+                var bytes = Encoding.UTF8.GetBytes(requestJson);
+
+                var pinned = GCHandle.Alloc(bytes, GCHandleType.Pinned);
+                try
+                {
+                    NativeSendRequest(_clientHandle, pinned.AddrOfPinnedObject(), (UIntPtr)bytes.Length);
+                }
+                finally
+                {
+                    pinned.Free();
+                }
             }
             catch (Exception ex)
             {
@@ -222,15 +313,13 @@ namespace EmotivUnityPlugin.Core
 
             try
             {
-#if UNITY_IOS || UNITY_ANDROID
                 if (_clientHandle != IntPtr.Zero)
                 {
-                    cortexClient_destroy(_clientHandle);
+                    NativeDestroyClient(_clientHandle);
                     _clientHandle = IntPtr.Zero;
                 }
 
-                cortexLib_stop();
-#endif
+                NativeStop();
             }
             catch (Exception ex)
             {
@@ -240,6 +329,7 @@ namespace EmotivUnityPlugin.Core
             ResetStarted();
             _startedCallback = null;
             _responseCallback = null;
+            _logCallback = null;
         }
 
         public void Dispose() => Close();

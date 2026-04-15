@@ -33,7 +33,8 @@ namespace EmotivUnityPlugin.Core
         public static ICortexClient Create(CortexLogLevel? logLevel, ICortexLogger? logger)
         {
             EnsureLoggingConfigured(logLevel, logger);
-            return new CortexConnection();
+            // Also drives native cortexLib_setLogHandler level (registered during CortexConnection.Init).
+            return new CortexConnection(logLevel ?? DefaultLogLevel);
         }
 
         private static void EnsureLoggingConfigured(CortexLogLevel? logLevel, ICortexLogger? logger)
