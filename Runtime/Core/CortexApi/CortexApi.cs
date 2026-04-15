@@ -68,13 +68,18 @@ namespace Emotiv.Cortex.Core
         private bool _disposed;
 
         /// <summary>
-        /// Convenience constructor: CortexApi manages the full transport lifecycle.
-        /// It creates the platform <see cref="ICortexClient"/>, calls <c>Init()</c>, and waits for <c>Started=true</c>
-        /// automatically before sending the first request.
+        /// Creates a <see cref="CortexApi"/> and starts the transport lifecycle.
+        /// Logging is configured first (level and optional custom logger from <paramref name="config"/>),
+        /// then the platform client is created via <see cref="CortexClientFactory"/> and initialised.
+        /// When <see cref="CortexRuntimeConfig.EnableDebugLog"/> is <c>false</c>, only error-level logs are emitted.
+        /// Subscribe to <see cref="CortexStarted"/> to know when the transport is ready to send requests.
         /// </summary>
-        public CortexApi()
+        public CortexApi(CortexRuntimeConfig config)
         {
-            _client = CortexClientFactory.Create();
+            if (config == null) throw new ArgumentNullException(nameof(config));
+
+            var logLevel = config.EnableDebugLog ? config.DebugLogLevel : CortexLogLevel.Error;
+            _client = CortexClientFactory.Create(logLevel, null);
             InitializeAndStartClient();
         }
 

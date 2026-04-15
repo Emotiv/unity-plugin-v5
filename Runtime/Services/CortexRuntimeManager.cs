@@ -17,9 +17,10 @@ namespace Emotiv.Cortex.Service
         
         public CortexRuntimeManager(CortexRuntimeConfig config)
         {
-            _context = new CortexRuntimeContext();
-            _cortexApi = new CortexApi();
             _config = config ?? throw new ArgumentNullException(nameof(config));
+
+            _context = new CortexRuntimeContext();
+            _cortexApi = new CortexApi(_config);
             _cortexApi.CortexStarted += OnCortexConnectionStarted;
         }
         
