@@ -8,24 +8,13 @@ using EmotivUnityPlugin.Core.Logging;
 
 namespace EmotivUnityPlugin.Core
 {
-    /// <summary>
-    /// Unified Cortex connection using CortexLibC + CortexClientC (via P/Invoke).
-    /// Works on both iOS and Android platforms.
-    ///
-    /// iOS     – statically linked via EmotivCortexLib.xcframework (__Internal).
-    /// Android – dynamically linked via EmotivCortexLib.aar (libEmotivCortexLib.so).
-    ///
-    /// Both platforms export identical C function names:
-    ///   CortexLibC  : start / stop
-    ///   CortexClientC: create / sendRequest / destroy
-    /// </summary>
-    public sealed partial class CortexConnection : ICortexClient
+    public sealed partial class CortexConnectionBase : ICortexClient
     {
         private const string Tag = "[CortexConnection]";
 
         private readonly CortexLogLevel? _nativeLogLevelOverride;
 
-        public CortexConnection(CortexLogLevel? nativeLogLevelOverride = null)
+        public CortexConnectionBase(CortexLogLevel? nativeLogLevelOverride = null)
         {
             _nativeLogLevelOverride = nativeLogLevelOverride;
         }
@@ -55,9 +44,6 @@ namespace EmotivUnityPlugin.Core
             return obj;
         }
 
-        /// <summary>
-        /// Parses a JSON object payload. Throws when the payload is not valid JSON or not a JSON object.
-        /// </summary>
         protected static JObject ParseJsonObjectOrThrow(string text, string payloadName = "payload")
         {
             if (string.IsNullOrEmpty(text))
@@ -73,23 +59,10 @@ namespace EmotivUnityPlugin.Core
 
         protected static string StringFromObject(JObject obj) => obj.ToString(Formatting.None);
 
-        // =====================================================================
-        // P/Invoke delegate types – must match the native C ABI exactly,
-        // including the trailing void* user_data parameter.
-        // =====================================================================
-
-        // void (*CortexStartedHandler)(void)
         private delegate void StartedCallback();
-
-        // void (*CortexClientResponseHandler)(const char* message_utf8, size_t size)
-        // NOTE: size may be ignored by older native builds; we validate it at runtime.
         private delegate void ResponseCallback(IntPtr messageUtf8, UIntPtr size);
-
-        // void (*CortexLogHandler)(int logLevel, const char* logMessage, size_t size)
-        // NOTE: size may be ignored by older native builds; we validate it at runtime.
         private delegate void LogCallback(int logLevel, IntPtr logMessageUtf8, UIntPtr size);
 
-        // Platform hooks implemented in partial files.
         static partial void EnsurePlatformLoaded(object? context);
         static partial void NativeStart(StartedCallback handler);
         static partial void NativeStop();
@@ -102,8 +75,6 @@ namespace EmotivUnityPlugin.Core
         {
             if (ptr == IntPtr.Zero) return string.Empty;
 
-            // If native provides a length, trust it only within a safe bound.
-            // This also makes the callback resilient if size is garbage (older native builds).
             const int MaxBytes = 4 * 1024 * 1024;
             var sizeU64 = size.ToUInt64();
             if (sizeU64 > 0 && sizeU64 <= (ulong)MaxBytes)
@@ -114,7 +85,6 @@ namespace EmotivUnityPlugin.Core
                 return Encoding.UTF8.GetString(bytes);
             }
 
-            // Legacy fallback: treat as null-terminated UTF8.
             try
             {
                 return Marshal.PtrToStringUTF8(ptr) ?? string.Empty;
@@ -125,38 +95,25 @@ namespace EmotivUnityPlugin.Core
             }
         }
 
-        // =====================================================================
-        // Instance state
-        // =====================================================================
-
         private volatile bool _isDisposed;
         private IntPtr _clientHandle = IntPtr.Zero;
 
-        // Delegate references kept alive to prevent GC from collecting them
-        // before the native lib is done calling them.
         private StartedCallback? _startedCallback;
         private ResponseCallback? _responseCallback;
         private LogCallback? _logCallback;
 
-        // Static instance pointer used by the static callbacks (IL2CPP requirement:
-        // native callbacks must be static methods; instance state is reached via this field).
-        private static CortexConnection? s_instance;
-
-        // =====================================================================
-        // Static callbacks – called from native layer via P/Invoke.
-        // =====================================================================
+        private static CortexConnectionBase? s_instance;
 
         [MonoPInvokeCallback(typeof(StartedCallback))]
         private static void OnStartedStatic()
         {
             if (s_instance == null || s_instance._isDisposed) return;
-            if (s_instance.IsStarted) return; // Guard: native lib may fire this callback more than once
+            if (s_instance.IsStarted) return;
 
             try
             {
                 CortexLog.Info(Tag, () => "OnStartedStatic  creating CortexClient");
 
-                // The lib is ready: create the WebSocket client.
                 var clientHandle = IntPtr.Zero;
                 NativeCreateClient(s_instance._responseCallback!, ref clientHandle);
                 s_instance._clientHandle = clientHandle;
@@ -213,8 +170,6 @@ namespace EmotivUnityPlugin.Core
 
         private static int MapManagedLogLevelToNative(CortexLogLevel level)
         {
-            // Native mapping (per your definition): 1=Info, 2=Warning, 3=Critical
-            // Managed mapping: Error=0, Warning=1, Info=2
             switch (level)
             {
                 case CortexLogLevel.Info:
@@ -227,10 +182,6 @@ namespace EmotivUnityPlugin.Core
             }
         }
 
-        // =====================================================================
-        // ICortexClient implementation
-        // =====================================================================
-
         public bool Init(object? context = null)
         {
             CortexLog.Info(Tag, () => $"{nameof(Init)} contextType={context?.GetType().FullName ?? "null"}");
@@ -241,15 +192,12 @@ namespace EmotivUnityPlugin.Core
 
             try
             {
-                // Keep delegate references alive (GC protection).
                 _startedCallback = new StartedCallback(OnStartedStatic);
                 _responseCallback = new ResponseCallback(OnResponseStatic);
                 _logCallback = new LogCallback(OnLogStatic);
 
                 EnsurePlatformLoaded(context);
 
-                // Optional: register native log callback before start().
-                // If the symbol is missing on a platform/build, we continue without native logs.
                 try
                 {
                     var levelForNative = _nativeLogLevelOverride ?? CortexLog.Level;
@@ -260,8 +208,6 @@ namespace EmotivUnityPlugin.Core
                     CortexLog.Warn(Tag, () => $"NativeSetLogHandler unavailable: {ex.GetType().Name}: {ex.Message}");
                 }
 
-                // start() is async: OnStartedStatic fires when the lib is ready,
-                // which then calls cortexClient_create() to create the WebSocket client.
                 NativeStart(_startedCallback);
                 return true;
             }

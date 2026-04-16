@@ -1,10 +1,11 @@
 #if UNITY_IOS && !UNITY_EDITOR
 using System;
 using System.Runtime.InteropServices;
+using EmotivUnityPlugin.Core.Logging;
 
 namespace EmotivUnityPlugin.Core
 {
-    public sealed partial class CortexConnection
+    public sealed partial class CortexConnectionBase
     {
         private const string Lib = "__Internal";
 
@@ -30,6 +31,14 @@ namespace EmotivUnityPlugin.Core
 
         static partial void NativeDestroyClient(IntPtr client)
             => cortexClient_destroy(client);
+    }
+
+    public sealed class IOSCortexConnection : CortexConnectionBase
+    {
+        public IOSCortexConnection(CortexLogLevel? nativeLogLevelOverride = null)
+            : base(nativeLogLevelOverride)
+        {
+        }
     }
 }
 #endif

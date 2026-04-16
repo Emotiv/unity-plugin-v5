@@ -2,10 +2,11 @@
 using System;
 using System.Runtime.InteropServices;
 using UnityEngine;
+using EmotivUnityPlugin.Core.Logging;
 
 namespace EmotivUnityPlugin.Core
 {
-    public sealed partial class CortexConnection
+    public sealed partial class CortexConnectionBase
     {
         private static bool s_androidLoaderInvoked;
 
@@ -90,6 +91,14 @@ namespace EmotivUnityPlugin.Core
         {
             if (Is64BitProcess) cortexClient_destroy_arm64(client);
             else cortexClient_destroy_armv7(client);
+        }
+    }
+
+    public sealed class AndroidCortexConnection : CortexConnectionBase
+    {
+        public AndroidCortexConnection(CortexLogLevel? nativeLogLevelOverride = null)
+            : base(nativeLogLevelOverride)
+        {
         }
     }
 }
