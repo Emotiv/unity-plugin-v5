@@ -8,7 +8,7 @@ using EmotivUnityPlugin.Core.Logging;
 
 namespace EmotivUnityPlugin.Core
 {
-    public sealed partial class CortexConnectionBase : ICortexClient
+    public partial class CortexConnectionBase : ICortexClient
     {
         private const string Tag = "[CortexConnection]";
 

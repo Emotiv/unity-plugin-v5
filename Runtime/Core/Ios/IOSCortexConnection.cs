@@ -5,7 +5,7 @@ using EmotivUnityPlugin.Core.Logging;
 
 namespace EmotivUnityPlugin.Core
 {
-    public sealed partial class CortexConnectionBase
+    public partial class CortexConnectionBase
     {
         private const string Lib = "__Internal";
 

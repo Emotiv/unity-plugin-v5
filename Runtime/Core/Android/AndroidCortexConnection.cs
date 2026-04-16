@@ -1,4 +1,4 @@
-#if UNITY_ANDROID && !UNITY_EDITOR
+#if UNITY_ANDROID
 using System;
 using System.Runtime.InteropServices;
 using UnityEngine;
@@ -6,13 +6,13 @@ using EmotivUnityPlugin.Core.Logging;
 
 namespace EmotivUnityPlugin.Core
 {
-    public sealed partial class CortexConnectionBase
+    public partial class CortexConnectionBase
     {
-        private static bool s_androidLoaderInvoked;
+        private static bool isAndroidLoaderInvoked;
 
         static partial void EnsurePlatformLoaded(object? context)
         {
-            if (s_androidLoaderInvoked) return;
+            if (isAndroidLoaderInvoked) return;
 
             var activity = context as AndroidJavaObject;
             if (activity == null)
@@ -35,7 +35,7 @@ namespace EmotivUnityPlugin.Core
             using var cortexLibManager = new AndroidJavaClass("com.emotiv.unityplugin.CortexLibManager");
             cortexLibManager.CallStatic("load", application, activity);
 
-            s_androidLoaderInvoked = true;
+            isAndroidLoaderInvoked = true;
         }
 
         private const string LibArm64 = "EmotivCortexLib_arm64-v8a";
