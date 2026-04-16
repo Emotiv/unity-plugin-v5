@@ -69,7 +69,7 @@ namespace Emotiv.Cortex.Core
 
         /// <summary>
         /// Creates a <see cref="CortexApi"/> and starts the transport lifecycle.
-        /// Logging is configured first (level and optional custom logger from <paramref name="config"/>),
+        /// Logging is configured first using the level derived from <paramref name="config"/>),
         /// then the platform client is created via <see cref="CortexClientFactory"/> and initialised.
         /// When <see cref="CortexRuntimeConfig.EnableDebugLog"/> is <c>false</c>, only error-level logs are emitted.
         /// Subscribe to <see cref="CortexStarted"/> to know when the transport is ready to send requests.
