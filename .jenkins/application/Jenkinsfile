@@ -94,33 +94,6 @@ pipeline {
                 }
             }
         }
-        stage('Build unity plugin master version') {
-            when {
-                branch 'master'
-            }
-            agent {
-                node {
-                    label 'mac_m2'
-                    customWorkspace env.custom_workspace
-                }
-            }
-            steps {
-                echo 'Building code from branch ' + env.BRANCH_NAME
-                script {
-                    build_unity_plugin(app_unity)
-                }
-            }
-            post { 
-                success { 
-                    archiveArtifacts artifacts: '**/*.unitypackage', 
-                    followSymlinks: false,
-                    fingerprint: true
-                }
-                cleanup {
-                    clean_build_folder(app_unity)
-                }
-            }
-        }
         stage('Build unity plugin release version') {
             when {
                 branch 'release/**'
