@@ -60,8 +60,8 @@ namespace EmotivUnityPlugin.Core
         protected static string StringFromObject(JObject obj) => obj.ToString(Formatting.None);
 
         private delegate void StartedCallback();
-        private delegate void ResponseCallback(IntPtr messageUtf8, UIntPtr size);
-        private delegate void LogCallback(int logLevel, IntPtr logMessageUtf8, UIntPtr size);
+        private delegate void ResponseCallback(IntPtr message, UIntPtr size);
+        private delegate void LogCallback(int logLevel, IntPtr logMessage, UIntPtr size);
 
         static partial void EnsurePlatformLoaded(object? context);
         static partial void NativeStart(StartedCallback handler);
@@ -102,29 +102,29 @@ namespace EmotivUnityPlugin.Core
         private ResponseCallback? _responseCallback;
         private LogCallback? _logCallback;
 
-        private static CortexConnectionBase? s_instance;
+        private static CortexConnectionBase? mInstance;
 
         [MonoPInvokeCallback(typeof(StartedCallback))]
         private static void OnStartedStatic()
         {
-            if (s_instance == null || s_instance._isDisposed) return;
-            if (s_instance.IsStarted) return;
+            if (mInstance == null || mInstance._isDisposed) return;
+            if (mInstance.IsStarted) return;
 
             try
             {
                 CortexLog.Info(Tag, () => "OnStartedStatic  creating CortexClient");
 
                 var clientHandle = IntPtr.Zero;
-                NativeCreateClient(s_instance._responseCallback!, ref clientHandle);
-                s_instance._clientHandle = clientHandle;
+                NativeCreateClient(mInstance._responseCallback!, ref clientHandle);
+                mInstance._clientHandle = clientHandle;
 
-                if (s_instance._clientHandle == IntPtr.Zero)
+                if (mInstance._clientHandle == IntPtr.Zero)
                 {
                     CortexLog.Error(Tag, () => "OnStartedStatic: create() returned null");
-                    s_instance.SetStarted(false);
+                    mInstance.SetStarted(false);
                     return;
                 }
-                s_instance.SetStarted(true);
+                mInstance.SetStarted(true);
             }
             catch (Exception ex)
             {
@@ -133,16 +133,16 @@ namespace EmotivUnityPlugin.Core
         }
 
         [MonoPInvokeCallback(typeof(ResponseCallback))]
-        private static void OnResponseStatic(IntPtr messageUtf8, UIntPtr size)
+        private static void OnResponseStatic(IntPtr message, UIntPtr size)
         {
-            if (s_instance == null || s_instance._isDisposed) return;
-            if (messageUtf8 == IntPtr.Zero) return;
+            if (mInstance == null || mInstance._isDisposed) return;
+            if (message == IntPtr.Zero) return;
 
             try
             {
-                var message = Utf8FromPtr(messageUtf8, size);
-                if (string.IsNullOrEmpty(message)) return;
-                s_instance.EmitMessage(ParseJsonObjectOrThrow(message, "cortex response"));
+                var text = Utf8FromPtr(message, size);
+                if (string.IsNullOrEmpty(text)) return;
+                mInstance.EmitMessage(ParseJsonObjectOrThrow(text, "cortex response"));
             }
             catch (Exception ex)
             {
@@ -151,16 +151,16 @@ namespace EmotivUnityPlugin.Core
         }
 
         [MonoPInvokeCallback(typeof(LogCallback))]
-        private static void OnLogStatic(int logLevel, IntPtr logMessageUtf8, UIntPtr size)
+        private static void OnLogStatic(int logLevel, IntPtr logMessage, UIntPtr size)
         {
-            if (s_instance == null || s_instance._isDisposed) return;
-            if (logMessageUtf8 == IntPtr.Zero) return;
+            if (mInstance == null || mInstance._isDisposed) return;
+            if (logMessage == IntPtr.Zero) return;
 
             try
             {
-                var logMessage = Utf8FromPtr(logMessageUtf8, size);
-                if (string.IsNullOrEmpty(logMessage)) return;
-                s_instance.EmitLog(WrapRawText(logMessage, logLevel));
+                var text = Utf8FromPtr(logMessage, size);
+                if (string.IsNullOrEmpty(text)) return;
+                mInstance.EmitLog(WrapRawText(text, logLevel));
             }
             catch (Exception ex)
             {
@@ -188,7 +188,7 @@ namespace EmotivUnityPlugin.Core
             ResetStarted();
             _isDisposed = false;
             _clientHandle = IntPtr.Zero;
-            s_instance = this;
+            mInstance = this;
 
             try
             {
@@ -255,7 +255,7 @@ namespace EmotivUnityPlugin.Core
             CortexLog.Info(Tag, () => $"{nameof(Close)}");
 
             _isDisposed = true;
-            s_instance = null;
+            mInstance = null;
 
             try
             {

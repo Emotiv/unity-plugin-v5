@@ -17,13 +17,14 @@ namespace EmotivUnityPlugin.Core
         public static ICortexClient Create(CortexLogLevel? logLevel, ICortexLogger? logger)
         {
             EnsureLoggingConfigured(logLevel, logger);
-#if UNITY_ANDROID && !UNITY_EDITOR
+    #if UNITY_ANDROID
             return new AndroidCortexConnection(logLevel ?? DefaultLogLevel);
-#elif UNITY_IOS && !UNITY_EDITOR
+    #elif UNITY_IOS
             return new IOSCortexConnection(logLevel ?? DefaultLogLevel);
-#else
-            return new CortexConnectionBase(logLevel ?? DefaultLogLevel);
-#endif
+    #else
+            throw new PlatformNotSupportedException(
+            "No Cortex client available for this platform/build symbols. Supported: UNITY_ANDROID or UNITY_IOS.");
+    #endif
         }
 
         private static void EnsureLoggingConfigured(CortexLogLevel? logLevel, ICortexLogger? logger)
