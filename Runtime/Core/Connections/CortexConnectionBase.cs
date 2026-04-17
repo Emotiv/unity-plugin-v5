@@ -215,6 +215,10 @@ namespace EmotivUnityPlugin.Core
             {
                 CortexLog.Error(Tag, () => $"{nameof(Init)} threw: {ex.Message}", ex);
                 SetStarted(false);
+                if (ReferenceEquals(mInstance, this))
+                {
+                    mInstance = null;
+                }
                 return false;
             }
         }
