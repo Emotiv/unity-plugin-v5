@@ -8,7 +8,7 @@ namespace EmotivUnityPlugin.Core
         private static readonly object LoggingLock = new object();
         private static bool _loggingConfigured;
 
-        public static CortexLogLevel DefaultLogLevel { get; set; } = CortexLogLevel.Info;
+        public static CortexLogLevel DefaultLogLevel { get; set; } = CortexLogLevel.Warning;
 
         public static ICortexLogger? DefaultLogger { get; set; }
 
