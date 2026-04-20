@@ -9,8 +9,6 @@ import com.emotiv.CortexLib;
 import android.util.Log;
 
 public class CortexLibManager {
-    private CortexLibManager() {}
-
     // This method should be called before start(), stop()
     public static void load(Application application, android.app.Activity activity) {
        Log.i("CortexLibManager", "load start: ");
