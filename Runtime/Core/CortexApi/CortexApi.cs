@@ -89,19 +89,13 @@ namespace Emotiv.Cortex.Core
             _client.LogReceived += OnClientLogReceived;
 
             CortexLog.Info(Tag, () => "subscribed to Started/MessageReceived/LogReceived");
-
-            // Init transport (Android requires Activity context).
-            object? platformContext = null;
-#if UNITY_ANDROID
-            platformContext = AndroidUnityActivity.TryGetCurrentActivity();
-#endif
-
-            var initOk = _client.Init(platformContext);
+            var initOk = _client.Init();
             if (!initOk)
             {
-                // Some platforms may not emit Started=false when Init fails; fail fast for callers.
-                CortexLog.Error(Tag, () => "Init() failed.");
-                _startedTcs.TrySetResult(false);
+                if (_cortexStartedTcs.TrySetResult(false))
+                {
+                    CortexStarted?.Invoke(this, false);
+                }
             }
         }
 

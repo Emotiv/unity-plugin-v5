@@ -32,9 +32,8 @@ namespace EmotivUnityPlugin.Core
                 throw new InvalidOperationException("Android Activity context is required to load Emotiv libraries.");
 
             using var application = activity.Call<AndroidJavaObject>("getApplication");
-            using var cortexLibManager = new AndroidJavaClass("com.emotiv.unityplugin.CortexLibManager");
-            cortexLibManager.CallStatic("load", application, activity);
-
+            using var loader = new AndroidJavaObject("com.emotiv.EmotivLibraryLoader", application);
+            loader.Call("load", activity);
             isAndroidLoaderInvoked = true;
         }
 
