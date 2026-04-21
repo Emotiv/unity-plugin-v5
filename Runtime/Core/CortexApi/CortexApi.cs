@@ -89,13 +89,11 @@ namespace Emotiv.Cortex.Core
             _client.LogReceived += OnClientLogReceived;
 
             CortexLog.Info(Tag, () => "subscribed to Started/MessageReceived/LogReceived");
-            var initOk = _client.Init();
-            if (!initOk)
+            if (!_client.Init())
             {
-                if (_cortexStartedTcs.TrySetResult(false))
-                {
-                    CortexStarted?.Invoke(this, false);
-                }
+                // Some platforms may not emit Started=false when Init fails; fail fast for callers.
+                CortexLog.Error(Tag, () => "Init() failed.");
+                _startedTcs.TrySetResult(false);
             }
         }
 
