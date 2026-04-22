@@ -10,22 +10,19 @@ namespace EmotivUnityPlugin.Core
     {
         private static bool isAndroidLoaderInvoked;
 
-        static partial void EnsurePlatformLoaded(object? context)
+        static partial void EnsurePlatformLoaded()
         {
             if (isAndroidLoaderInvoked) return;
 
-            var activity = context as AndroidJavaObject;
-            if (activity == null)
+            AndroidJavaObject? activity = null;
+            try
             {
-                try
-                {
-                    using var unityPlayer = new AndroidJavaClass("com.unity3d.player.UnityPlayer");
-                    activity = unityPlayer.GetStatic<AndroidJavaObject>("currentActivity");
-                }
-                catch
-                {
-                    activity = null;
-                }
+                using var unityPlayer = new AndroidJavaClass("com.unity3d.player.UnityPlayer");
+                activity = unityPlayer.GetStatic<AndroidJavaObject>("currentActivity");
+            }
+            catch
+            {
+                activity = null;
             }
 
             if (activity == null)

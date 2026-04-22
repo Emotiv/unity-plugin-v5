@@ -38,12 +38,9 @@ namespace EmotivUnityPlugin.Core
 
         /// <summary>
         /// Initialize the platform client.
-        /// - Android: expects an <see cref="UnityEngine.AndroidJavaObject"/> Activity in <paramref name="context"/>.
-        /// - iOS: context ignored.
-        /// - EmbeddedDesktop: context ignored.
         /// Returns false when the client is not available or context is invalid.
         /// </summary>
-        bool Init(object? context = null);
+        bool Init();
 
         void Send(JObject request);
         void Close();

@@ -63,7 +63,7 @@ namespace EmotivUnityPlugin.Core
         private delegate void ResponseCallback(IntPtr message, UIntPtr size);
         private delegate void LogCallback(int logLevel, IntPtr logMessage, UIntPtr size);
 
-        static partial void EnsurePlatformLoaded(object? context);
+        static partial void EnsurePlatformLoaded();
         static partial void NativeStart(StartedCallback handler);
         static partial void NativeStop();
         static partial void NativeSetLogHandler(int logLevel, LogCallback handler);
@@ -182,9 +182,8 @@ namespace EmotivUnityPlugin.Core
             }
         }
 
-        public bool Init(object? context = null)
+        public bool Init()
         {
-            CortexLog.Info(Tag, () => $"{nameof(Init)} contextType={context?.GetType().FullName ?? "null"}");
             ResetStarted();
             _isDisposed = false;
             _clientHandle = IntPtr.Zero;
@@ -196,7 +195,7 @@ namespace EmotivUnityPlugin.Core
                 _responseCallback = new ResponseCallback(OnResponseStatic);
                 _logCallback = new LogCallback(OnLogStatic);
 
-                EnsurePlatformLoaded(context);
+                EnsurePlatformLoaded();
 
                 try
                 {
