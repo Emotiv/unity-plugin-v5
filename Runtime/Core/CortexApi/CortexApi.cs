@@ -65,6 +65,9 @@ namespace Emotiv.Cortex.Core
         // Generic event hook for any Cortex `{ event: ... }` packet.
         public event EventHandler<ApiEvent>? ApiEventReceived;
 
+        // Forwarded transport/native logs from the underlying ICortexClient.
+        public event EventHandler<JObject>? LogReceived;
+
         private bool _disposed;
 
         /// <summary>
@@ -83,17 +86,10 @@ namespace Emotiv.Cortex.Core
             // Subscribe before Init so we don't miss Started / early packets.
             _client.Started += OnClientStarted;
             _client.MessageReceived += OnMessageReceived;
+            _client.LogReceived += OnClientLogReceived;
 
-            CortexLog.Info(Tag, () => "subscribed to Started/MessageReceived");
-
-            // Init transport (Android requires Activity context).
-            object? platformContext = null;
-#if UNITY_ANDROID && !UNITY_EDITOR
-            platformContext = AndroidUnityActivity.TryGetCurrentActivity();
-#endif
-
-            var initOk = _client.Init(platformContext);
-            if (!initOk)
+            CortexLog.Info(Tag, () => "subscribed to Started/MessageReceived/LogReceived");
+            if (!_client.Init())
             {
                 // Some platforms may not emit Started=false when Init fails; fail fast for callers.
                 CortexLog.Error(Tag, () => "Init() failed.");
@@ -124,6 +120,7 @@ namespace Emotiv.Cortex.Core
             _disposed = true;
 
             _client.MessageReceived -= OnMessageReceived;
+            _client.LogReceived -= OnClientLogReceived;
 
             try { _client.Started -= OnClientStarted; } catch { /* ignore */ }
 
@@ -223,6 +220,14 @@ namespace Emotiv.Cortex.Core
             // If Cortex returns a non-object JSON token, this throws (fail-fast).
             var data = message["result"]!.ToObject<JObject>();
             return CortexResponse<JObject>.Success(data);
+        }
+
+        private void OnClientLogReceived(object? sender, JObject log)
+        {
+            if (_disposed || log == null)
+                return;
+
+            LogReceived?.Invoke(this, log);
         }
 
         private void OnMessageReceived(object? sender, JObject message)

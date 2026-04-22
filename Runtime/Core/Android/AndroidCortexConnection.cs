@@ -1,221 +1,100 @@
 #if UNITY_ANDROID
 using System;
-using Newtonsoft.Json.Linq;
+using System.Runtime.InteropServices;
 using UnityEngine;
 using EmotivUnityPlugin.Core.Logging;
 
 namespace EmotivUnityPlugin.Core
 {
-    /// <summary>
-    /// Android connection that wraps the Java plugin (CortexLibActivity/CortexLibManager).
-    /// </summary>
+    public partial class CortexConnectionBase
+    {
+        private static bool isAndroidLoaderInvoked;
+
+        static partial void EnsurePlatformLoaded()
+        {
+            if (isAndroidLoaderInvoked) return;
+
+            AndroidJavaObject? activity = null;
+            try
+            {
+                using var unityPlayer = new AndroidJavaClass("com.unity3d.player.UnityPlayer");
+                activity = unityPlayer.GetStatic<AndroidJavaObject>("currentActivity");
+            }
+            catch
+            {
+                activity = null;
+            }
+
+            if (activity == null)
+                throw new InvalidOperationException("Android Activity context is required to load Emotiv libraries.");
+
+            using var application = activity.Call<AndroidJavaObject>("getApplication");
+            using var loader = new AndroidJavaObject("com.emotiv.EmotivLibraryLoader", application);
+            loader.Call("load", activity);
+            isAndroidLoaderInvoked = true;
+        }
+
+        private const string LibArm64 = "EmotivCortexLib_arm64-v8a";
+        private const string LibArmv7 = "EmotivCortexLib_armeabi-v7a";
+
+        [DllImport(LibArm64, EntryPoint = "cortexLib_start", CallingConvention = CallingConvention.Cdecl)] private static extern void cortexLib_start_arm64(StartedCallback handler);
+        [DllImport(LibArm64, EntryPoint = "cortexLib_stop", CallingConvention = CallingConvention.Cdecl)] private static extern void cortexLib_stop_arm64();
+        [DllImport(LibArm64, EntryPoint = "cortexLib_setLogHandler", CallingConvention = CallingConvention.Cdecl)] private static extern void cortexLib_setLogHandler_arm64(int logLevel, LogCallback handler);
+        [DllImport(LibArmv7, EntryPoint = "cortexLib_start", CallingConvention = CallingConvention.Cdecl)] private static extern void cortexLib_start_armv7(StartedCallback handler);
+        [DllImport(LibArmv7, EntryPoint = "cortexLib_stop", CallingConvention = CallingConvention.Cdecl)] private static extern void cortexLib_stop_armv7();
+        [DllImport(LibArmv7, EntryPoint = "cortexLib_setLogHandler", CallingConvention = CallingConvention.Cdecl)] private static extern void cortexLib_setLogHandler_armv7(int logLevel, LogCallback handler);
+
+        [DllImport(LibArm64, EntryPoint = "cortexClient_create", CallingConvention = CallingConvention.Cdecl)] private static extern IntPtr cortexClient_create_arm64(ResponseCallback handler);
+        [DllImport(LibArm64, EntryPoint = "cortexClient_sendRequest", CallingConvention = CallingConvention.Cdecl)] private static extern void cortexClient_sendRequest_arm64(IntPtr client, IntPtr requestMessage, UIntPtr size);
+        [DllImport(LibArm64, EntryPoint = "cortexClient_destroy", CallingConvention = CallingConvention.Cdecl)] private static extern void cortexClient_destroy_arm64(IntPtr client);
+
+        [DllImport(LibArmv7, EntryPoint = "cortexClient_create", CallingConvention = CallingConvention.Cdecl)] private static extern IntPtr cortexClient_create_armv7(ResponseCallback handler);
+        [DllImport(LibArmv7, EntryPoint = "cortexClient_sendRequest", CallingConvention = CallingConvention.Cdecl)] private static extern void cortexClient_sendRequest_armv7(IntPtr client, IntPtr requestMessage, UIntPtr size);
+        [DllImport(LibArmv7, EntryPoint = "cortexClient_destroy", CallingConvention = CallingConvention.Cdecl)] private static extern void cortexClient_destroy_armv7(IntPtr client);
+
+        private static bool Is64BitProcess => IntPtr.Size == 8;
+
+        static partial void NativeStart(StartedCallback handler)
+        {
+            if (Is64BitProcess) cortexLib_start_arm64(handler);
+            else cortexLib_start_armv7(handler);
+        }
+
+        static partial void NativeStop()
+        {
+            if (Is64BitProcess) cortexLib_stop_arm64();
+            else cortexLib_stop_armv7();
+        }
+
+        static partial void NativeSetLogHandler(int logLevel, LogCallback handler)
+        {
+            if (Is64BitProcess) cortexLib_setLogHandler_arm64(logLevel, handler);
+            else cortexLib_setLogHandler_armv7(logLevel, handler);
+        }
+
+        static partial void NativeCreateClient(ResponseCallback handler, ref IntPtr client)
+        {
+            client = Is64BitProcess ? cortexClient_create_arm64(handler) : cortexClient_create_armv7(handler);
+        }
+
+        static partial void NativeSendRequest(IntPtr client, IntPtr requestMessage, UIntPtr size)
+        {
+            if (Is64BitProcess) cortexClient_sendRequest_arm64(client, requestMessage, size);
+            else cortexClient_sendRequest_armv7(client, requestMessage, size);
+        }
+
+        static partial void NativeDestroyClient(IntPtr client)
+        {
+            if (Is64BitProcess) cortexClient_destroy_arm64(client);
+            else cortexClient_destroy_armv7(client);
+        }
+    }
+
     public sealed class AndroidCortexConnection : CortexConnectionBase
     {
-        private const string Tag = "[AndroidCortexConnection]";
-
-        private static string Step(string function) => $"Step {nameof(AndroidCortexConnection)}.{function} ";
-
-        private static string PreviewOneLine(string? text, int maxLen = 200)
+        public AndroidCortexConnection(CortexLogLevel? nativeLogLevelOverride = null)
+            : base(nativeLogLevelOverride)
         {
-            if (string.IsNullOrEmpty(text)) return string.Empty;
-
-            var preview = text.Length > maxLen ? text.Substring(0, maxLen) + "..." : text;
-            return preview
-                .Replace("\r", "\\r")
-                .Replace("\n", "\\n")
-                .Replace("\t", "\\t");
-        }
-
-        private AndroidJavaObject? _cortexLibManager;
-        // Android start is asynchronous: Java will invoke onCortexStarted() sometime after start().
-        // We use IsStarted (from CortexConnectionBase) to warn when Send() happens too early.
-
-        private AndroidJavaProxy? _responseProxy;
-        private AndroidJavaProxy? _logProxy;
-
-        // Callbacks may arrive after Close(); guard to avoid spurious logs/exceptions.
-        private volatile bool _isDisposed;
-
-        private void HandleResponse(string message)
-        {
-            if (_isDisposed) return;
-            if (string.IsNullOrEmpty(message)) return;
-
-            try
-            {
-                CortexLog.Info(Tag, () => $"{Step("OnCortexResponse")} response={PreviewOneLine(message)}");
-                EmitMessage(ParseJsonObjectOrThrow(message, "cortex response"));
-            }
-            catch (Exception ex)
-            {
-                CortexLog.Error(Tag, () => $"{Step("OnCortexResponse")} handler threw: {ex.Message}", ex);
-            }
-        }
-
-        private void HandleStarted()
-        {
-            if (_isDisposed) return;
-
-            try
-            {
-                CortexLog.Info(Tag, () => $"{Step("OnCortexStarted")}");
-                SetStarted(true);
-            }
-            catch (Exception ex)
-            {
-                CortexLog.Error(Tag, () => $"{Step("OnCortexStarted")} handler threw: {ex.Message}", ex);
-            }
-        }
-
-        private void HandleLog(string message)
-        {
-            if (_isDisposed) return;
-            if (string.IsNullOrEmpty(message)) return;
-
-            try
-            {
-                CortexLog.Info(Tag, () => $"{Step("OnCortexLog")} log={PreviewOneLine(message)}");
-                // Android log callback is a plain string (not JSON)
-                EmitLog(WrapRawText(message));
-            }
-            catch (Exception ex)
-            {
-                CortexLog.Error(Tag, () => $"{Step("OnCortexLog")} handler threw: {ex.Message}", ex);
-            }
-        }
-
-        private sealed class ResponseProxy : AndroidJavaProxy
-        {
-            private readonly AndroidCortexConnection _outer;
-
-            public ResponseProxy(AndroidCortexConnection outer)
-                : base("com.emotiv.unityplugin.CortexConnectionInterface")
-            {
-                _outer = outer;
-            }
-
-            public void onReceivedMessage(string msg) => _outer.HandleResponse(msg);
-
-            public void onCortexStarted() => _outer.HandleStarted();
-        }
-
-        private sealed class LogProxy : AndroidJavaProxy
-        {
-            private readonly AndroidCortexConnection _outer;
-
-            public LogProxy(AndroidCortexConnection outer)
-                : base("com.emotiv.unityplugin.JavaLogInterface")
-            {
-                _outer = outer;
-            }
-
-            public void onReceivedLog(string msg) => _outer.HandleLog(msg);
-        }
-
-        public override bool Init(object? context = null)
-        {
-            CortexLog.Info(Tag, () => $"{Step(nameof(Init))} contextType={context?.GetType().FullName ?? "null"}");
-            ResetStarted();
-            _isDisposed = false;
-
-            var activity = context as AndroidJavaObject;
-            if (activity == null)
-            {
-                CortexLog.Error(Tag, () => $"{Step(nameof(Init))} Expected AndroidJavaObject activity in context.");
-                SetStarted(false);
-                return false;
-            }
-
-            AndroidJavaObject? cortexLibManager = null;
-            var initialized = false;
-
-            try
-            {
-                CortexLog.Info(Tag, () => $"{Step(nameof(Init))} Creating Android proxies");
-                var responseProxy = new ResponseProxy(this);
-                var logProxy = new LogProxy(this);
-
-                CortexLog.Info(Tag, () => $"{Step(nameof(Init))} Creating CortexLibManager...");
-                var application = activity.Call<AndroidJavaObject>("getApplication");
-
-                using (var cortexLibActivityClass = new AndroidJavaClass("com.emotiv.unityplugin.CortexLibActivity"))
-                {
-                    cortexLibManager = cortexLibActivityClass.CallStatic<AndroidJavaObject>("getInstance");
-                }
-                if (cortexLibManager == null)
-                {
-                    CortexLog.Error(Tag, () => $"{Step(nameof(Init))} CortexLibManager is null.");
-                    SetStarted(false);
-                    return false;
-                }
-
-                CortexLog.Info(Tag, () => $"{Step(nameof(Init))} load + setJavaLogInterface + start(responseProxy)");
-                cortexLibManager.Call("load", application, activity);
-                cortexLibManager.Call("setJavaLogInterface", logProxy);
-                cortexLibManager.Call("start", responseProxy);
-
-                _responseProxy = responseProxy;
-                _logProxy = logProxy;
-
-                _cortexLibManager = cortexLibManager;
-                cortexLibManager = null;
-
-                initialized = true;
-                return true;
-            }
-            finally
-            {
-                if (!initialized)
-                {
-                    try { cortexLibManager?.Call("stop"); } catch { /* ignore */ }
-
-                    _cortexLibManager = null;
-                    _responseProxy = null;
-                    _logProxy = null;
-                    ResetStarted();
-                }
-            }
-        }
-
-        public override void Send(JObject request)
-        {
-            if (request == null) return;
-            if (_cortexLibManager == null)
-            {
-                CortexLog.Warn(Tag, () => $"{Step(nameof(Send))} Ignored (manager not initialized).");
-                return;
-            }
-
-            if (!IsStarted)
-            {
-                CortexLog.Warn(Tag, () => $"{Step(nameof(Send))} Sending before started callback.");
-            }
-
-            var requestText = StringFromObject(request);
-            CortexLog.Info(Tag, () => $"{Step(nameof(Send))} request={PreviewOneLine(requestText)}");
-            _cortexLibManager.Call("sendRequest", requestText);
-        }
-
-        public override void Close()
-        {
-            CortexLog.Info(Tag, () => $"{Step(nameof(Close))}");
-
-            _isDisposed = true;
-
-            try
-            {
-                _cortexLibManager?.Call("stop");
-            }
-            catch (Exception ex)
-            {
-                CortexLog.Warn(Tag, () => $"{Step(nameof(Close))} stop() threw: {ex}");
-            }
-
-            _cortexLibManager = null;
-            ResetStarted();
-
-            _responseProxy = null;
-            _logProxy = null;
         }
     }
 }
