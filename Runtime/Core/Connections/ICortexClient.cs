@@ -38,7 +38,7 @@ namespace EmotivUnityPlugin.Core
 
         /// <summary>
         /// Initialize the platform client.
-        /// Returns false when the client is not available or context is invalid.
+        /// Returns false when the client is not available.
         /// </summary>
         bool Init();
 
