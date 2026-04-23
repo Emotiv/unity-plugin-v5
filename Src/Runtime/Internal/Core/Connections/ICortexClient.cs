@@ -25,7 +25,7 @@ namespace Emotiv.Cortex.Internal
         ///   the actual Cortex messages instead.
         /// - SDK normalizes payloads to JSON objects. If parsing fails, payload is wrapped as { "raw": "..." }.
         /// </summary>
-        event EventHandler<JObject>? LogReceived;
+        event EventHandler<string>? LogReceived;
 
         /// <summary>
         /// Raised when the underlying native bridge has started (or failed to start).

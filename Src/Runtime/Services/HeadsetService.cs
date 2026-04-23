@@ -11,6 +11,7 @@ namespace Emotiv.Cortex.Services
 {
     internal class HeadsetService : IHeadsetService
     {
+        private const string Tag = "[HeadsetService]";
         private bool _disposed;
 
         private static readonly Dictionary<DataSampleType, string> _streamMap = new Dictionary<DataSampleType, string>
@@ -53,7 +54,7 @@ namespace Emotiv.Cortex.Services
 
                 if (!_schemas.ContainsKey(headsetId))
                 {
-                    UnityEngine.Debug.LogWarning($"HeadsetService: No schemas found for headset {headsetId}");
+                    CortexLog.Warn(Tag, () => $"No schemas found for headset {headsetId}");
                     return;
                 }
 
@@ -84,17 +85,17 @@ namespace Emotiv.Cortex.Services
 
         private void OnApiEventReceived(object sender, ApiEvent apiEvent)
         {
-            UnityEngine.Debug.Log($"HeadsetService: OnApiEventReceived - code={apiEvent.Code}");
+            CortexLog.Info(Tag, () => $"OnApiEventReceived - code={apiEvent.Code}");
             switch (apiEvent.Code)
             {
                 case ApiEventCode.HeadsetDisconnected:
-                    UnityEngine.Debug.Log($"HeadsetService: HeadsetDisconnected - Data: {apiEvent.Data?.ToString(Newtonsoft.Json.Formatting.Indented)}");
+                    CortexLog.Info(Tag, () => $"HeadsetDisconnected - Data: {apiEvent.Data?.ToString(Newtonsoft.Json.Formatting.Indented)}");
                     var disconnectedHeadsetId = apiEvent.Data?["headsetId"]?.ToString();
                     if (!string.IsNullOrEmpty(disconnectedHeadsetId))
                     {
                         _context.RemoveConnectedHeadset(disconnectedHeadsetId);
                         ClearHeadsetData(disconnectedHeadsetId);
-                        UnityEngine.Debug.Log($"HeadsetService: Removed headset {disconnectedHeadsetId} from connected headsets");
+                        CortexLog.Info(Tag, () => $"Removed headset {disconnectedHeadsetId} from connected headsets");
                     }
                     break;
 
@@ -104,11 +105,11 @@ namespace Emotiv.Cortex.Services
                     {
                         var headsets = headsetsArray.ToObject<List<Headset>>();
                         _context.SetHeadsets(headsets);
-                        UnityEngine.Debug.Log($"HeadsetService: HeadsetListUpdated - Updated {headsets.Count} headsets");
+                        CortexLog.Info(Tag, () => $"HeadsetListUpdated - Updated {headsets.Count} headsets");
                     }
                     break;
                 case ApiEventCode.DataStreamReceived:
-                    UnityEngine.Debug.Log($"HeadsetService: DataStreamReceived - Data: {apiEvent.Data?.ToString(Newtonsoft.Json.Formatting.Indented)}");
+                    CortexLog.Info(Tag, () => $"DataStreamReceived - Data: {apiEvent.Data?.ToString(Newtonsoft.Json.Formatting.Indented)}");
                     OnDataStreamReceived(this, apiEvent.Data);
                     break;
 
@@ -120,13 +121,13 @@ namespace Emotiv.Cortex.Services
 
         public async Task<CortexResponse> ScanHeadsetAsync()
         {
-            UnityEngine.Debug.Log("HeadsetService: ScanHeadsetAsync() - Scanning for headsets...");
+            CortexLog.Info(Tag, () => "ScanHeadsetAsync() - Scanning for headsets...");
             var result = await _cortexApi.SendRequestResultAsync(
                 method: "headset.scan",
                 parameters: null,
                 onProgress: progress =>
                 {
-                    UnityEngine.Debug.Log($"HeadsetService: ScanHeadsetAsync() progress - {progress.Message}");
+                    CortexLog.Info(Tag, () => $"ScanHeadsetAsync() progress - {progress.Message}");
                 });
 
             if (!result.IsSuccess)
@@ -147,7 +148,7 @@ namespace Emotiv.Cortex.Services
             Dictionary<string, string> mappings = null,
             IReadOnlyList<DataSampleType> streams = null)
         {
-            UnityEngine.Debug.Log($"HeadsetService: StartWorkingAsync() - headsetId={headsetId}");
+            CortexLog.Info(Tag, () => $"StartWorkingAsync() - headsetId={headsetId}");
 
             var parameters = new JObject
             {
@@ -173,19 +174,19 @@ namespace Emotiv.Cortex.Services
                 parameters: parameters,
                 onProgress: progress =>
                 {
-                    UnityEngine.Debug.Log($"HeadsetService: StartWorkingAsync() progress - {progress.Message}");
+                    CortexLog.Info(Tag, () => $"StartWorkingAsync() progress - {progress.Message}");
                 });
 
             if (!result.IsSuccess)
             {
-                UnityEngine.Debug.Log($"HeadsetService: StartWorkingAsync() error - code={result.Error.CortexCode} message={result.Error.Message}");
+                CortexLog.Info(Tag, () => $"StartWorkingAsync() error - code={result.Error.CortexCode} message={result.Error.Message}");
                 return CortexResponse.Fail(result.Error);
             }
 
             // Parse and store stream schemas
             if (!TryParseStreamSchemas(result.Data, out var schema))
             {
-                UnityEngine.Debug.LogWarning($"HeadsetService: Failed to parse stream schemas for {headsetId}");
+                CortexLog.Warn(Tag, () => $"Failed to parse stream schemas for {headsetId}");
                 return CortexResponse.Fail(new ApiError("Failed to parse stream schemas"));
             }
 
@@ -203,7 +204,7 @@ namespace Emotiv.Cortex.Services
 
         public async Task<CortexResponse> DisconnectHeadsetAsync(string headsetId)
         {
-            UnityEngine.Debug.Log($"HeadsetService: StopWorkingAsync() - headsetId={headsetId}");
+            CortexLog.Info(Tag, () => $"StopWorkingAsync() - headsetId={headsetId}");
 
             var parameters = new JObject
             {
@@ -217,11 +218,11 @@ namespace Emotiv.Cortex.Services
 
             if (!result.IsSuccess)
             {
-                UnityEngine.Debug.Log($"HeadsetService: StopWorkingAsync() error - code={result.Error.CortexCode} message={result.Error.Message}");
+                CortexLog.Info(Tag, () => $"StopWorkingAsync() error - code={result.Error.CortexCode} message={result.Error.Message}");
                 return CortexResponse.Fail(result.Error);
             }
 
-            UnityEngine.Debug.Log($"HeadsetService: StopWorkingAsync() result - {result.Data?.ToString(Newtonsoft.Json.Formatting.None)}");
+            CortexLog.Info(Tag, () => $"StopWorkingAsync() result - {result.Data?.ToString(Newtonsoft.Json.Formatting.None)}");
             return CortexResponse.Success();
         }
 
@@ -298,7 +299,7 @@ namespace Emotiv.Cortex.Services
             var streamsArray = responseData["streams"] as JArray;
             if (streamsArray == null)
             {
-                UnityEngine.Debug.LogWarning($"HeadsetService: No streams array found in response");
+                CortexLog.Warn(Tag, () => "No streams array found in response");
                 return false;
             }
 
@@ -309,7 +310,7 @@ namespace Emotiv.Cortex.Services
                 var sampleType = GetStreamType(streamName);
                 if (!sampleType.HasValue)
                 {
-                    UnityEngine.Debug.LogWarning($"HeadsetService: Unknown stream name '{streamName}' in schema, skipping");
+                    CortexLog.Warn(Tag, () => $"Unknown stream name '{streamName}' in schema, skipping");
                     continue; // Skip unknown stream types
 
                 }
@@ -318,13 +319,14 @@ namespace Emotiv.Cortex.Services
                 schema[sampleType.Value] = streamSchema;
             }
 
-            if (schema.Count == 0)
+            var schemaCount = schema.Count;
+            if (schemaCount == 0)
             {
-                UnityEngine.Debug.LogWarning($"HeadsetService: No stream schemas parsed");
+                CortexLog.Warn(Tag, () => "No stream schemas parsed");
                 return false;
             }
 
-            UnityEngine.Debug.Log($"HeadsetService: Successfully parsed {schema.Count} stream schemas");
+            CortexLog.Info(Tag, () => $"Successfully parsed {schemaCount} stream schemas");
             return true;
         }
 
@@ -349,13 +351,13 @@ namespace Emotiv.Cortex.Services
                         return null;
 
                     default:
-                        UnityEngine.Debug.LogWarning($"HeadsetService: Unknown data sample type {type}");
+                        CortexLog.Warn(Tag, () => $"Unknown data sample type {type}");
                         return null;
                 }
             }
             catch (Exception ex)
             {
-                UnityEngine.Debug.LogError($"HeadsetService: Error parsing {type} sample: {ex.Message}");
+                CortexLog.Error(Tag, () => $"Error parsing {type} sample: {ex.Message}");
                 return null;
             }
         }

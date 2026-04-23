@@ -63,9 +63,6 @@ namespace Emotiv.Cortex.Internal
         // Generic event hook for any Cortex `{ event: ... }` packet.
         public event EventHandler<ApiEvent>? ApiEventReceived;
 
-        // Forwarded transport/native logs from the underlying ICortexClient.
-        public event EventHandler<JObject>? LogReceived;
-
         private bool _disposed;
 
         /// <summary>
@@ -73,9 +70,12 @@ namespace Emotiv.Cortex.Internal
         /// It creates the platform <see cref="ICortexClient"/>, calls <c>Init()</c>, and waits for <c>Started=true</c>
         /// automatically before sending the first request.
         /// </summary>
-        public CortexApi()
-        {
-            _client = CortexClientFactory.Create();
+        public CortexApi(CortexRuntimeConfig config)
+        {   
+            // Configure logging with debug settings
+            CortexLog.Configure(config.DebugLogLevel, config.EnableDebugLog);
+            
+            _client = CortexClientFactory.Create(CortexLog.Level);
             InitializeAndStartClient();
         }
 
@@ -220,12 +220,11 @@ namespace Emotiv.Cortex.Internal
             return CortexResponse<JObject>.Success(data);
         }
 
-        private void OnClientLogReceived(object? sender, JObject log)
+        private void OnClientLogReceived(object? sender, string logMessage)
         {
-            if (_disposed || log == null)
+            if (_disposed || logMessage == null)
                 return;
-
-            LogReceived?.Invoke(this, log);
+            CortexLog.PrintNativeLog(logMessage);
         }
 
         private void OnMessageReceived(object? sender, JObject message)

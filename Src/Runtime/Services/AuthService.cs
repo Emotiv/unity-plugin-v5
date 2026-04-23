@@ -13,6 +13,7 @@ namespace Emotiv.Cortex.Services
 {
     internal class AuthService : IAuthService
     {
+        private const string Tag = "[AuthService]";
         private const string CloudServerAddress = "cerebrum-dev.emotivcloud.com";
 
         public bool IsCortexReady => _context.IsCortexReady;
@@ -47,7 +48,7 @@ namespace Emotiv.Cortex.Services
             
             var appAccessInfo = result.Data!.ToObject<AppAccessInfo>();
 
-            UnityEngine.Debug.Log($"AuthService: GetApiInfoAsync() - API info retrieved successfully. Application: {appAccessInfo.Application?.ApplicationId}, User: {appAccessInfo.User?.EmotivId}, License: {appAccessInfo.License?.LicenseId}, InitDone: {appAccessInfo.InitDone}");
+            CortexLog.Info(Tag, () => $"GetApiInfoAsync() - API info retrieved successfully. Application: {appAccessInfo.Application?.ApplicationId}, User: {appAccessInfo.User?.EmotivId}, License: {appAccessInfo.License?.LicenseId}, InitDone: {appAccessInfo.InitDone}");
             _context.SetAppAccessInfo(appAccessInfo);
             return CortexResponse<AppAccessInfo>.Success(appAccessInfo);
         }
@@ -70,7 +71,7 @@ namespace Emotiv.Cortex.Services
                 return CortexResponse<AppAccessInfo>.Fail(result.Error);
             }
             var appAccessInfo = result.Data!.ToObject<AppAccessInfo>();
-            UnityEngine.Debug.Log($"AuthService: InitAsync() - API initialized successfully. Application: {appAccessInfo.Application?.ApplicationId}, User: {appAccessInfo.User?.EmotivId}, License: {appAccessInfo.License?.LicenseId}, InitDone: {appAccessInfo.InitDone}");
+            CortexLog.Info(Tag, () => $"InitAsync() - API initialized successfully. Application: {appAccessInfo.Application?.ApplicationId}, User: {appAccessInfo.User?.EmotivId}, License: {appAccessInfo.License?.LicenseId}, InitDone: {appAccessInfo.InitDone}");
 
             _context.SetAppAccessInfo(appAccessInfo);
             return CortexResponse<AppAccessInfo>.Success(appAccessInfo);
@@ -84,7 +85,7 @@ namespace Emotiv.Cortex.Services
                 onSuccess: async (authCode) => {
                     try
                     {
-                        Debug.Log("UniWebView Authorization succeeded! Starting login with auth code");
+                        CortexLog.Info(Tag, () => "UniWebView Authorization succeeded! Starting login with auth code");
                         var result = await LoginWithAuthenticationCodeAsync(authCode);
                         tcs.TrySetResult(result);
                     }
@@ -94,7 +95,7 @@ namespace Emotiv.Cortex.Services
                     }
                 },
                 onError: (errorCode, errorMessage) => {
-                    Debug.LogError($"Authorization failed! Error {errorCode}: {errorMessage}");
+                    CortexLog.Error(Tag, () => $"Authorization failed! Error {errorCode}: {errorMessage}");
                     tcs.TrySetResult(CortexResponse<AppAccessInfo>.Fail(
                         new ApiError(errorMessage, (int?)errorCode)));
                 }
@@ -152,7 +153,7 @@ namespace Emotiv.Cortex.Services
             if (string.IsNullOrEmpty(hash))
             {
                 // log error and return early if hash generation fails
-                UnityEngine.Debug.LogError("AuthService: InitUniWebview(): Failed to generate hash from clientId. Check if clientId is valid.");
+                CortexLog.Error(Tag, () => "InitUniWebview(): Failed to generate hash from clientId. Check if clientId is valid.");
                 return;
             }
             

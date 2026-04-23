@@ -5,37 +5,20 @@ namespace Emotiv.Cortex.Internal
 {
     public static class CortexClientFactory
     {
-        private static readonly object LoggingLock = new object();
-        private static bool _loggingConfigured;
-
-        public static CortexLogLevel DefaultLogLevel { get; set; } = CortexLogLevel.Warning;
-
-        public static ICortexLogger? DefaultLogger { get; set; }
-
-        public static ICortexClient Create() => Create(null, null);
-
-        public static ICortexClient Create(CortexLogLevel? logLevel, ICortexLogger? logger)
+        /// <summary>
+        /// Creates a Cortex client with the specified log level.
+        /// The log level should be obtained from CortexLog.Level after configuration.
+        /// </summary>
+        public static ICortexClient Create(CortexLogLevel logLevel)
         {
-            EnsureLoggingConfigured(logLevel, logger);
-    #if UNITY_ANDROID
-            return new AndroidCortexConnection(logLevel ?? DefaultLogLevel);
-    #elif UNITY_IOS
-            return new IOSCortexConnection(logLevel ?? DefaultLogLevel);
-    #else
+#if UNITY_ANDROID
+            return new AndroidCortexConnection(logLevel);
+#elif UNITY_IOS
+            return new IOSCortexConnection(logLevel);
+#else
             throw new PlatformNotSupportedException(
-            "No Cortex client available for this platform/build symbols. Supported: UNITY_ANDROID or UNITY_IOS.");
-    #endif
-        }
-
-        private static void EnsureLoggingConfigured(CortexLogLevel? logLevel, ICortexLogger? logger)
-        {
-            lock (LoggingLock)
-            {
-                if (_loggingConfigured && logLevel == null && logger == null) return;
-
-                CortexLog.Configure(logLevel ?? DefaultLogLevel, logger ?? DefaultLogger);
-                _loggingConfigured = true;
-            }
+                "No Cortex client available for this platform/build symbols. Supported: UNITY_ANDROID or UNITY_IOS.");
+#endif
         }
     }
 }

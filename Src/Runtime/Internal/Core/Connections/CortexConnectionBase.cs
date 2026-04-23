@@ -12,15 +12,15 @@ namespace Emotiv.Cortex.Internal
     {
         private const string Tag = "[CortexConnection]";
 
-        private readonly CortexLogLevel? _nativeLogLevelOverride;
+        private readonly CortexLogLevel _logLevel;
 
-        public CortexConnectionBase(CortexLogLevel? nativeLogLevelOverride = null)
+        public CortexConnectionBase(CortexLogLevel logLevel)
         {
-            _nativeLogLevelOverride = nativeLogLevelOverride;
+            _logLevel = logLevel;
         }
 
         public event EventHandler<JObject>? MessageReceived;
-        public event EventHandler<JObject>? LogReceived;
+        public event EventHandler<string>? LogReceived;
         public event EventHandler<bool>? Started;
 
         protected bool IsStarted { get; private set; }
@@ -35,26 +35,19 @@ namespace Emotiv.Cortex.Internal
 
         protected void EmitMessage(JObject message) => MessageReceived?.Invoke(this, message);
 
-        protected void EmitLog(JObject log) => LogReceived?.Invoke(this, log);
+        protected void EmitLog(string logMessage) => LogReceived?.Invoke(this, logMessage);
 
-        private static JObject WrapRawText(string text, int? level = null, string fieldName = "raw")
-        {
-            var obj = new JObject { [fieldName] = text ?? string.Empty };
-            if (level != null) obj["level"] = level.Value;
-            return obj;
-        }
-
-        protected static JObject ParseJsonObjectOrThrow(string text, string payloadName = "payload")
+        protected static JObject ParseJsonObjectOrThrow(string text)
         {
             if (string.IsNullOrEmpty(text))
-                throw new FormatException($"{payloadName} is empty.");
+                throw new FormatException("Payload is empty.");
 
             JToken token;
             try { token = JToken.Parse(text); }
-            catch (Exception ex) { throw new FormatException($"{payloadName} is not valid JSON.", ex); }
+            catch (Exception ex) { throw new FormatException("Payload is not valid JSON.", ex); }
 
             if (token is JObject obj) return obj;
-            throw new FormatException($"{payloadName} must be a JSON object.");
+            throw new FormatException("Payload must be a JSON object.");
         }
 
         protected static string StringFromObject(JObject obj) => obj.ToString(Formatting.None);
@@ -128,7 +121,7 @@ namespace Emotiv.Cortex.Internal
             }
             catch (Exception ex)
             {
-                CortexLog.Error(Tag, () => $"OnStartedStatic threw: {ex.Message}", ex);
+                CortexLog.Error(Tag, () => $"OnStartedStatic threw: {ex.Message}");
             }
         }
 
@@ -142,11 +135,11 @@ namespace Emotiv.Cortex.Internal
             {
                 var text = Utf8FromPtr(message, size);
                 if (string.IsNullOrEmpty(text)) return;
-                mInstance.EmitMessage(ParseJsonObjectOrThrow(text, "cortex response"));
+                mInstance.EmitMessage(ParseJsonObjectOrThrow(text));
             }
             catch (Exception ex)
             {
-                CortexLog.Error(Tag, () => $"OnResponseStatic threw: {ex.Message}", ex);
+                CortexLog.Error(Tag, () => $"OnResponseStatic threw: {ex.Message}");
             }
         }
 
@@ -160,25 +153,12 @@ namespace Emotiv.Cortex.Internal
             {
                 var text = Utf8FromPtr(logMessage, size);
                 if (string.IsNullOrEmpty(text)) return;
-                mInstance.EmitLog(WrapRawText(text, logLevel));
+
+                mInstance.EmitLog(text);
             }
             catch (Exception ex)
             {
-                CortexLog.Error(Tag, () => $"OnLogStatic threw: {ex.Message}", ex);
-            }
-        }
-
-        private static int MapManagedLogLevelToNative(CortexLogLevel level)
-        {
-            switch (level)
-            {
-                case CortexLogLevel.Info:
-                    return 1;
-                case CortexLogLevel.Warning:
-                    return 2;
-                case CortexLogLevel.Error:
-                default:
-                    return 3;
+                CortexLog.Error(Tag, () => $"OnLogStatic threw: {ex.Message}");
             }
         }
 
@@ -199,8 +179,8 @@ namespace Emotiv.Cortex.Internal
 
                 try
                 {
-                    var levelForNative = _nativeLogLevelOverride ?? CortexLog.Level;
-                    NativeSetLogHandler(MapManagedLogLevelToNative(levelForNative), _logCallback);
+                    int levelForNative = (int)_logLevel;
+                    NativeSetLogHandler(levelForNative, _logCallback);
                 }
                 catch (Exception ex) when (ex is DllNotFoundException || ex is EntryPointNotFoundException)
                 {
@@ -212,7 +192,7 @@ namespace Emotiv.Cortex.Internal
             }
             catch (Exception ex)
             {
-                CortexLog.Error(Tag, () => $"{nameof(Init)} threw: {ex.Message}", ex);
+                CortexLog.Error(Tag, () => $"{nameof(Init)} threw: {ex.Message}");
                 SetStarted(false);
                 if (ReferenceEquals(mInstance, this))
                 {
@@ -249,7 +229,7 @@ namespace Emotiv.Cortex.Internal
             }
             catch (Exception ex)
             {
-                CortexLog.Error(Tag, () => $"{nameof(Send)} threw: {ex.Message}", ex);
+                CortexLog.Error(Tag, () => $"{nameof(Send)} threw: {ex.Message}");
             }
         }
 
