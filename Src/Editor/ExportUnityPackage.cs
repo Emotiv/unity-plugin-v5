@@ -1,4 +1,3 @@
-// filepath: Assets/Editor/ExportUnityPackage.cs
 using UnityEditor;
 
 public class ExportUnityPackage

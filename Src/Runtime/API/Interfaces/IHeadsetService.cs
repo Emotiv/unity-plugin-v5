@@ -1,7 +1,6 @@
 using System;
 using System.Threading.Tasks;
 using Emotiv.Cortex.API.Models;
-using Emotiv.Cortex.Internal;
 using System.Collections.Generic;
 
 namespace Emotiv.Cortex.API

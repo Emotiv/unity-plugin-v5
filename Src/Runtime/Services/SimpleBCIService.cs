@@ -1,10 +1,10 @@
-using Emotiv.Cortex.Internal;
 using Emotiv.Cortex.API;
 using Emotiv.Cortex.API.Models;
 using Newtonsoft.Json.Linq;
 using System;
 using System.Threading.Tasks;
 using System.Collections.Generic;
+using Emotiv.Cortex.Internal;
 
 namespace Emotiv.Cortex.Services
 {

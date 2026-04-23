@@ -4,8 +4,8 @@ using System.Linq;
 using System.Threading.Tasks;
 using Emotiv.Cortex.API;
 using Emotiv.Cortex.API.Models;
-using Emotiv.Cortex.Internal;
 using Newtonsoft.Json.Linq;
+using Emotiv.Cortex.Internal;
 
 namespace Emotiv.Cortex.Services
 {

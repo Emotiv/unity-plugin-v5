@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using Newtonsoft.Json.Linq;
 using Emotiv.Cortex.API.Models;
 
-namespace Emotiv.Cortex.Internal
+namespace Emotiv.Cortex.API.Models
 {
     public abstract class DataSample
     {

@@ -2,7 +2,7 @@ using Newtonsoft.Json.Linq;
 using System;
 using System.Collections.Generic;
 
-namespace Emotiv.Cortex.Internal
+namespace Emotiv.Cortex.API.Models
 {
     public readonly struct ColumnIndex
     {
