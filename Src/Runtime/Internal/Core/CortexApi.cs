@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using Emotiv.Cortex.API.Models;
+using Emotiv.Cortex.Settings;
 
 namespace Emotiv.Cortex.Internal
 {
@@ -77,6 +78,20 @@ namespace Emotiv.Cortex.Internal
         {
             _client = CortexClientFactory.Create();
             InitializeAndStartClient();
+            LogSettingsSnapshot();
+        }
+
+        private static void LogSettingsSnapshot()
+        {
+            var settings = EmotivCortexSettings.Load();
+            if (settings == null)
+            {
+                CortexLog.Warn(Tag, () => "EmotivCortexSettings.Load() returned null (settings asset not loaded/preloaded?).");
+                return;
+            }
+
+            CortexLog.Info(Tag, () =>
+                $"EmotivCortexSettings loaded. clientId='{settings.ClientId}' clientSecretLen={(settings.ClientSecret == null ? 0 : settings.ClientSecret.Length)} enableDebugLog={settings.EnableDebugLog} debugLogLevel={settings.DebugLogLevel}");
         }
 
         private void InitializeAndStartClient()
