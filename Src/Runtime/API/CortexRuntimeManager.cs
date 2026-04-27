@@ -1,6 +1,7 @@
 using System;
 using Emotiv.Cortex.API.Models;
 using Emotiv.Cortex.Internal;
+using Emotiv.Cortex.Settings;
 using Emotiv.Cortex.Services;
 using UnityEngine;
 
@@ -8,6 +9,8 @@ namespace Emotiv.Cortex.API
 {
     public class CortexRuntimeManager : ICortexRuntimeManager
     {
+        private const string Tag = "[CortexRuntimeManager]";
+
         private readonly CortexRuntimeContext _context;
         private CortexApi _cortexApi;
         private CortexRuntimeConfig _config;
@@ -19,9 +22,31 @@ namespace Emotiv.Cortex.API
         public CortexRuntimeManager(CortexRuntimeConfig config)
         {
             _context = new CortexRuntimeContext();
-            _cortexApi = new CortexApi();
             _config = config ?? throw new ArgumentNullException(nameof(config));
+
+            LogSettingsSnapshot();
+
+            // Apply log settings from runtime config before initializing transport.
+            // EnableDebugLog=false should be quiet (errors only).
+            var effectiveLevel = _config.EnableDebugLog ? _config.DebugLogLevel : CortexLogLevel.Error;
+            CortexClientFactory.DefaultLogLevel = effectiveLevel;
+            CortexLog.Configure(effectiveLevel);
+
+            _cortexApi = new CortexApi();
             _cortexApi.CortexStarted += OnCortexConnectionStarted;
+        }
+
+        private static void LogSettingsSnapshot()
+        {
+            var settings = CortexSettings.Load();
+            if (settings == null)
+            {
+                CortexLog.Warn(Tag, () => "CortexSettings.Load() returned null (settings asset not loaded/preloaded?).");
+                return;
+            }
+
+            CortexLog.Warn(Tag, () =>
+                $"CortexSettings loaded. clientId='{settings.ClientId}' clientSecretLen={(settings.ClientSecret == null ? 0 : settings.ClientSecret.Length)} enableDebugLog={settings.EnableDebugLog} debugLogLevel={settings.DebugLogLevel}");
         }
         
         private void OnCortexConnectionStarted(object sender, bool isConnected)

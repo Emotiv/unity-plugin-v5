@@ -161,7 +161,7 @@ namespace Emotiv.Cortex.Editor
         private void LoadConfiguration()
         {
             // Prefer the single runtime asset (so the same values are used in builds)
-            var settings = AssetDatabase.LoadAssetAtPath<EmotivCortexSettings>(GetSettingsAssetPath());
+            var settings = AssetDatabase.LoadAssetAtPath<CortexSettings>(GetSettingsAssetPath());
             if (settings != null)
             {
                 clientId = settings.ClientId;
@@ -188,10 +188,10 @@ namespace Emotiv.Cortex.Editor
 
             // Save to the single runtime ScriptableObject asset
             var settingsAssetPath = GetSettingsAssetPath();
-            var settings = AssetDatabase.LoadAssetAtPath<EmotivCortexSettings>(settingsAssetPath);
+            var settings = AssetDatabase.LoadAssetAtPath<CortexSettings>(settingsAssetPath);
             if (settings == null)
             {
-                settings = CreateInstance<EmotivCortexSettings>();
+                settings = CreateInstance<CortexSettings>();
                 AssetDatabase.CreateAsset(settings, settingsAssetPath);
             }
 
@@ -230,7 +230,7 @@ namespace Emotiv.Cortex.Editor
             SaveConfiguration();
         }
 
-        private static void EnsurePreloaded(EmotivCortexSettings settings)
+        private static void EnsurePreloaded(CortexSettings settings)
         {
             var preloaded = PlayerSettings.GetPreloadedAssets();
             if (preloaded != null)
