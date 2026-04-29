@@ -1,0 +1,20 @@
+{
+  "name": "com.emotiv.cortex",
+  "version": "1.0.0",
+  "displayName": "Emotiv Cortex SDK",
+  "description": "Unity SDK for Emotiv Cortex API v5 integration.",
+  "unity": "2021.3",
+  "dependencies": {
+    "com.unity.nuget.newtonsoft-json": "3.2.1"
+  },
+  "keywords": [
+    "eeg",
+    "brain-computer interface",
+    "emotiv",
+    "cortex"
+  ],
+  "author": {
+    "name": "Emotiv",
+    "url": "https://emotiv.com"
+  }
+}
