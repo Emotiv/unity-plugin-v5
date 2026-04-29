@@ -144,7 +144,7 @@ namespace Emotiv.Cortex.Internal
         }
 
         [MonoPInvokeCallback(typeof(LogCallback))]
-        private static void OnLogStatic(int logLevel, IntPtr logMessage, UIntPtr size)
+        private static void OnLogStatic(int _logLevel, IntPtr logMessage, UIntPtr size)
         {
             if (mInstance == null || mInstance._isDisposed) return;
             if (logMessage == IntPtr.Zero) return;

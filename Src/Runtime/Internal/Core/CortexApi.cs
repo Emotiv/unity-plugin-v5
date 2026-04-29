@@ -72,6 +72,8 @@ namespace Emotiv.Cortex.Internal
         /// </summary>
         public CortexApi(CortexRuntimeConfig config)
         {   
+            if (config == null) throw new ArgumentNullException(nameof(config));
+
             // Configure logging with debug settings
             CortexLog.Configure(config.DebugLogLevel, config.EnableDebugLog);
             
