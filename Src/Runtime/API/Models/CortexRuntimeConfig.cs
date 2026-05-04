@@ -18,5 +18,6 @@ namespace Emotiv.Cortex.API.Models
 
             ClientId = clientId;
             ClientSecret = clientSecret;
+		}
     }
 }
