@@ -20,8 +20,12 @@ namespace Emotiv.Cortex.API
         public CortexRuntimeManager(CortexRuntimeConfig config)
         {
             _config = config ?? throw new ArgumentNullException(nameof(config));
+
+            // Runtime manager owns app-level logging configuration.
+            CortexLog.Configure(_config.DebugLogLevel, _config.EnableDebugLog);
+
             _context = new CortexRuntimeContext();
-            _cortexApi = new CortexApi(_config);
+            _cortexApi = new CortexApi();
 
             _cortexApi.CortexStarted += OnCortexConnectionStarted;
         }

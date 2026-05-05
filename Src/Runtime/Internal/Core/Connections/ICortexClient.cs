@@ -11,19 +11,18 @@ namespace Emotiv.Cortex.Internal
         /// 
         /// Expected usage:
         /// - Forward this payload to the higher-level Cortex client/dispatcher that parses and routes messages.
-        /// - SDK normalizes payloads to JSON objects. If parsing fails or the payload is not a JSON object,
-        ///   it will be wrapped as an object with a "raw" field.
+        /// - SDK normalizes payloads to JSON objects. If parsing fails or the payload is not a JSON object.
         /// </summary>
         event EventHandler<JObject>? MessageReceived;
 
         /// <summary>
-        /// Raised when the native layer emits diagnostic logs.
+        /// Raised when the native bridge publishes diagnostic log text.
         /// 
         /// Expected usage:
-        /// - Treat as optional debug/telemetry.
-        /// - Do not use this as the authoritative signal for app state; use <see cref="Started" /> and
-        ///   the actual Cortex messages instead.
-        /// - SDK normalizes payloads to JSON objects. If parsing fails, payload is wrapped as { "raw": "..." }.
+        /// - Use for debugging, analytics, or support traces.
+        /// - Log content is informational and can be noisy or platform-specific.
+        /// - Do not drive app workflow from this event; rely on <see cref="Started" /> and
+        ///   <see cref="MessageReceived" /> for runtime state and protocol handling.
         /// </summary>
         event EventHandler<string>? LogReceived;
 

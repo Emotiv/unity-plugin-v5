@@ -70,13 +70,8 @@ namespace Emotiv.Cortex.Internal
         /// It creates the platform <see cref="ICortexClient"/>, calls <c>Init()</c>, and waits for <c>Started=true</c>
         /// automatically before sending the first request.
         /// </summary>
-        public CortexApi(CortexRuntimeConfig config)
-        {   
-            if (config == null) throw new ArgumentNullException(nameof(config));
-
-            // Configure logging with debug settings
-            CortexLog.Configure(config.DebugLogLevel, config.EnableDebugLog);
-            
+        public CortexApi()
+        {
             _client = CortexClientFactory.Create(CortexLog.Level);
             InitializeAndStartClient();
         }
@@ -226,7 +221,7 @@ namespace Emotiv.Cortex.Internal
         {
             if (_disposed || logMessage == null)
                 return;
-            CortexLog.PrintNativeLog(logMessage);
+            CortexLog.HandleCortexLibLog(logMessage);
         }
 
         private void OnMessageReceived(object? sender, JObject message)

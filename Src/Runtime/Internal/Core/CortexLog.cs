@@ -104,12 +104,12 @@ namespace Emotiv.Cortex.Internal
         }
 
         /// <summary>
-        /// Prints a native Cortex library log message at the appropriate level.
-        /// Attempts to detect the log level from the message format and calls the corresponding logging function.
+        /// Handles a native Cortex library log message at the appropriate level.
+        /// Attempts to detect the log level from the message format and routes to the corresponding logging function.
         /// If level detection fails (unexpected format), logs a warning and falls back to Error level without throwing.
         /// </summary>
         /// <param name="logMessage">The raw native log message from Cortex</param>
-        public static void PrintNativeLog(string logMessage)
+        public static void HandleCortexLibLog(string logMessage)
         {
             if (string.IsNullOrEmpty(logMessage))
                 return;
