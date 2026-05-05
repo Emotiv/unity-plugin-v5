@@ -148,4 +148,80 @@ namespace Emotiv.Cortex.API.Models
         public string Action { get; }
         public float Power { get; }
     }
+
+    /// <summary>
+    /// Represents the Cortex "eeg" raw EEG data sample.
+    /// The exact columns depend on the headset and Cortex configuration; this sample stores
+    /// all numeric columns keyed by the stream schema.
+    /// </summary>
+    public sealed class EEGDataSample : DataSample
+    {
+        public EEGDataSample(JArray streamData, StreamSchema schema, double timestamp)
+            : base(DataSampleType.EEG, timestamp)
+        {
+            Values = ParseNumericValues(streamData, schema);
+        }
+
+        public IReadOnlyDictionary<string, float> Values { get; }
+
+        private static IReadOnlyDictionary<string, float> ParseNumericValues(JArray streamData, StreamSchema schema)
+        {
+            var values = new Dictionary<string, float>(StringComparer.OrdinalIgnoreCase);
+            foreach (var key in schema.Keys)
+            {
+                values[key] = schema.GetFloat(streamData, key);
+            }
+            return values;
+        }
+    }
+
+    /// <summary>
+    /// Represents the Cortex "met" (performance metrics) data sample.
+    /// Stores all numeric columns keyed by the stream schema.
+    /// </summary>
+    public sealed class PerformanceMetricsDataSample : DataSample
+    {
+        public PerformanceMetricsDataSample(JArray streamData, StreamSchema schema, double timestamp)
+            : base(DataSampleType.PerformanceMetrics, timestamp)
+        {
+            Values = ParseNumericValues(streamData, schema);
+        }
+
+        public IReadOnlyDictionary<string, float> Values { get; }
+
+        private static IReadOnlyDictionary<string, float> ParseNumericValues(JArray streamData, StreamSchema schema)
+        {
+            var values = new Dictionary<string, float>(StringComparer.OrdinalIgnoreCase);
+            foreach (var key in schema.Keys)
+            {
+                values[key] = schema.GetFloat(streamData, key);
+            }
+            return values;
+        }
+    }
+
+    /// <summary>
+    /// Represents the Cortex "mot" motion data sample.
+    /// Stores all numeric columns keyed by the stream schema.
+    /// </summary>
+    public sealed class MotionDataSample : DataSample
+    {
+        public MotionDataSample(JArray streamData, StreamSchema schema, double timestamp)
+            : base(DataSampleType.Motion, timestamp)
+        {
+            Values = ParseNumericValues(streamData, schema);
+        }
+
+        public IReadOnlyDictionary<string, float> Values { get; }
+
+        private static IReadOnlyDictionary<string, float> ParseNumericValues(JArray streamData, StreamSchema schema)
+        {
+            var values = new Dictionary<string, float>(StringComparer.OrdinalIgnoreCase);
+            foreach (var key in schema.Keys)
+            {
+                values[key] = schema.GetFloat(streamData, key);
+            }
+            return values;
+        }
+    }
 }
