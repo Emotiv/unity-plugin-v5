@@ -11,6 +11,8 @@ namespace Emotiv.Cortex.Services
 {
     internal class HeadsetService : IHeadsetService
     {
+        private const string Tag = "[HeadsetService]";
+
         private bool _disposed;
 
         private static readonly Dictionary<DataSampleType, string> _streamMap = new Dictionary<DataSampleType, string>
@@ -18,7 +20,8 @@ namespace Emotiv.Cortex.Services
             { DataSampleType.DeviceInfo, "dev" },
             { DataSampleType.MentalCommand, "com" },
             { DataSampleType.EEG, "eeg" },
-            { DataSampleType.PerformanceMetrics, "met" }
+            { DataSampleType.PerformanceMetrics, "met" },
+            { DataSampleType.Motion, "mot" }
         };
 
         private readonly object _lock = new object();
@@ -108,7 +111,8 @@ namespace Emotiv.Cortex.Services
                     }
                     break;
                 case ApiEventCode.DataStreamReceived:
-                    UnityEngine.Debug.Log($"HeadsetService: DataStreamReceived - Data: {apiEvent.Data?.ToString(Newtonsoft.Json.Formatting.Indented)}");
+                    // DataStream payloads can be very large (especially EEG). Only log at Info level.
+                    CortexLog.Info(Tag, () => $"DataStreamReceived headsetId={apiEvent.Data?["headsetId"]}");
                     OnDataStreamReceived(this, apiEvent.Data);
                     break;
 
@@ -341,12 +345,13 @@ namespace Emotiv.Cortex.Services
                         return ParseMentalCommandDataSample(streamData, schema, timestamp);
 
                     case DataSampleType.EEG:
-                        // TODO: Implement EEG parsing if needed
-                        return null;
+                        return new EEGDataSample(streamData, schema, timestamp);
 
                     case DataSampleType.PerformanceMetrics:
-                        // TODO: Implement PerformanceMetrics parsing if needed
-                        return null;
+                        return new PerformanceMetricsDataSample(streamData, schema, timestamp);
+
+                    case DataSampleType.Motion:
+                        return new MotionDataSample(streamData, schema, timestamp);
 
                     default:
                         UnityEngine.Debug.LogWarning($"HeadsetService: Unknown data sample type {type}");
@@ -384,5 +389,6 @@ namespace Emotiv.Cortex.Services
 
             return new MentalCommandDataSample(timestamp, action, power);
         }
+
     }
 }
