@@ -144,9 +144,7 @@ namespace Emotiv.Cortex.Editor
             EditorGUILayout.Space(10);
             if (GUILayout.Button("Cortex API Documentation", GUILayout.Height(30)))
             {
-                // TODO: We need 2 manuals: one for Unity plugin v5 and one for Cortex API v5.
-                // This link currently targets the v4 docs; update it when v5 documentation links are available.
-                Application.OpenURL("https://emotiv.gitbook.io/cortex-api/");
+                Application.OpenURL("https://emotiv.gitbook.io/cortex-api-v5");
             }
         }
 
