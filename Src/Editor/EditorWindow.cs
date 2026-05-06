@@ -9,6 +9,7 @@ namespace Emotiv.Cortex.Editor
     public class EmotivCortexSDKWindow : EditorWindow
     {
         private const string SettingsAssetFileName = "EmotivCortexSettings.asset";
+        private const string DefaultSettingsFolderName = "Settings";
 
         private const string PrefClientId = "EmotivCortex_ClientId";
         private const string PrefClientSecret = "EmotivCortex_ClientSecret";
@@ -143,6 +144,8 @@ namespace Emotiv.Cortex.Editor
             EditorGUILayout.Space(10);
             if (GUILayout.Button("Cortex API Documentation", GUILayout.Height(30)))
             {
+                // TODO: We need 2 manuals: one for Unity plugin v5 and one for Cortex API v5.
+                // This link currently targets the v4 docs; update it when v5 documentation links are available.
                 Application.OpenURL("https://emotiv.gitbook.io/cortex-api/");
             }
         }
@@ -160,7 +163,7 @@ namespace Emotiv.Cortex.Editor
 
         private void LoadConfiguration()
         {
-            // Prefer the single runtime asset (so the same values are used in builds)
+            // Load from the single settings asset path (derived from SDK Src location).
             var settings = AssetDatabase.LoadAssetAtPath<CortexSettings>(GetSettingsAssetPath());
             if (settings != null)
             {
@@ -186,8 +189,10 @@ namespace Emotiv.Cortex.Editor
             EditorPrefs.SetBool(PrefEnableDebugLog, enableDebugLog);
             EditorPrefs.SetInt(PrefDebugLogLevel, (int)debugLogLevel);
 
-            // Save to the single runtime ScriptableObject asset
+            // Save to the single settings asset path (derived from SDK Src location).
             var settingsAssetPath = GetSettingsAssetPath();
+            EnsureAssetFolderExists(Path.GetDirectoryName(settingsAssetPath)?.Replace('\\', '/'));
+
             var settings = AssetDatabase.LoadAssetAtPath<CortexSettings>(settingsAssetPath);
             if (settings == null)
             {
@@ -209,15 +214,51 @@ namespace Emotiv.Cortex.Editor
 
         private string GetSettingsAssetPath()
         {
-            // Settings asset should live in a runtime folder so it's included in builds,
-            // regardless of where the submodule is mounted.
+            var assetsRoot = Path.GetFileName(Application.dataPath);
+            var fallback = assetsRoot + "/" + DefaultSettingsFolderName + "/" + SettingsAssetFileName;
+
             var script = MonoScript.FromScriptableObject(this);
-            var scriptPath = AssetDatabase.GetAssetPath(script);
-            var editorDir = Path.GetDirectoryName(scriptPath)?.Replace('\\', '/');
-            var srcDir = Path.GetDirectoryName(editorDir)?.Replace('\\', '/');
+            var scriptPath = AssetDatabase.GetAssetPath(script)?.Replace('\\', '/');
+            if (string.IsNullOrEmpty(scriptPath) || scriptPath.StartsWith("Packages/", System.StringComparison.Ordinal))
+            {
+                return fallback;
+            }
 
+            const string srcMarker = "/Src/";
+            var srcIndex = scriptPath.IndexOf(srcMarker, System.StringComparison.Ordinal);
+            if (srcIndex < 0)
+            {
+                return fallback;
+            }
 
-            return $"{srcDir}/Runtime/Settings/{SettingsAssetFileName}";
+            var sdkDir = scriptPath.Substring(0, srcIndex);
+            var sdkParentDir = Path.GetDirectoryName(sdkDir)?.Replace('\\', '/');
+            if (string.IsNullOrEmpty(sdkParentDir))
+            {
+                return fallback;
+            }
+
+            return sdkParentDir + "/" + DefaultSettingsFolderName + "/" + SettingsAssetFileName;
+        }
+
+        private static void EnsureAssetFolderExists(string folderPath)
+        {
+            if (string.IsNullOrEmpty(folderPath) || AssetDatabase.IsValidFolder(folderPath))
+            {
+                return;
+            }
+
+            var parts = folderPath.Split('/');
+            var current = parts[0];
+            for (int i = 1; i < parts.Length; i++)
+            {
+                var next = current + "/" + parts[i];
+                if (!AssetDatabase.IsValidFolder(next))
+                {
+                    AssetDatabase.CreateFolder(current, parts[i]);
+                }
+                current = next;
+            }
         }
 
         private void ResetConfiguration()
