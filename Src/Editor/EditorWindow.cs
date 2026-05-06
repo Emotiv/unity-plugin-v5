@@ -25,6 +25,8 @@ namespace Emotiv.Cortex.Editor
         private bool enableDebugLog;
         private CortexLogLevel debugLogLevel = CortexLogLevel.Error;
 
+        private static string AssetsRoot => Path.GetFileName(Application.dataPath);
+
         [MenuItem("Tools/Emotiv Cortex SDK")]
         public static void ShowWindow()
         {
@@ -189,7 +191,8 @@ namespace Emotiv.Cortex.Editor
 
             // Save to the single settings asset path (derived from SDK Src location).
             var settingsAssetPath = GetSettingsAssetPath();
-            EnsureAssetFolderExists(Path.GetDirectoryName(settingsAssetPath)?.Replace('\\', '/'));
+            if (!AssetDatabase.IsValidFolder(AssetsRoot + "/" + DefaultSettingsFolderName))
+                AssetDatabase.CreateFolder(AssetsRoot, DefaultSettingsFolderName);
 
             var settings = AssetDatabase.LoadAssetAtPath<CortexSettings>(settingsAssetPath);
             if (settings == null)
@@ -210,53 +213,9 @@ namespace Emotiv.Cortex.Editor
             EnsurePreloaded(settings);
         }
 
-        private string GetSettingsAssetPath()
+        private static string GetSettingsAssetPath()
         {
-            var assetsRoot = Path.GetFileName(Application.dataPath);
-            var fallback = assetsRoot + "/" + DefaultSettingsFolderName + "/" + SettingsAssetFileName;
-
-            var script = MonoScript.FromScriptableObject(this);
-            var scriptPath = AssetDatabase.GetAssetPath(script)?.Replace('\\', '/');
-            if (string.IsNullOrEmpty(scriptPath) || scriptPath.StartsWith("Packages/", System.StringComparison.Ordinal))
-            {
-                return fallback;
-            }
-
-            const string srcMarker = "/Src/";
-            var srcIndex = scriptPath.IndexOf(srcMarker, System.StringComparison.Ordinal);
-            if (srcIndex < 0)
-            {
-                return fallback;
-            }
-
-            var sdkDir = scriptPath.Substring(0, srcIndex);
-            var sdkParentDir = Path.GetDirectoryName(sdkDir)?.Replace('\\', '/');
-            if (string.IsNullOrEmpty(sdkParentDir))
-            {
-                return fallback;
-            }
-
-            return sdkParentDir + "/" + DefaultSettingsFolderName + "/" + SettingsAssetFileName;
-        }
-
-        private static void EnsureAssetFolderExists(string folderPath)
-        {
-            if (string.IsNullOrEmpty(folderPath) || AssetDatabase.IsValidFolder(folderPath))
-            {
-                return;
-            }
-
-            var parts = folderPath.Split('/');
-            var current = parts[0];
-            for (int i = 1; i < parts.Length; i++)
-            {
-                var next = current + "/" + parts[i];
-                if (!AssetDatabase.IsValidFolder(next))
-                {
-                    AssetDatabase.CreateFolder(current, parts[i]);
-                }
-                current = next;
-            }
+            return AssetsRoot + "/" + DefaultSettingsFolderName + "/" + SettingsAssetFileName;
         }
 
         private void ResetConfiguration()
