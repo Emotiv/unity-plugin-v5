@@ -21,6 +21,13 @@ Import the `unity-plugin-v5` package into your Unity project via **Assets > Impo
 Register your application at the [Emotiv Developer Portal](https://www.emotiv.com/developer/) to obtain your **Client ID** and **Client Secret**.
 
 ---
+After importing the package, configure your credentials directly in the Unity Editor:
+
+Open the Emotiv Cortex SDK configuration window via Tools → Emotiv Cortex SDK.
+In the Config tab, enter your Client ID and Client Secret.
+(Optional) Enable Debug Log and select the desired log level to see detailed SDK logs in the Console.
+Click Save Configuration.
+The settings are saved to Assets/Settings/EmotivCortexSettings.asset and automatically added to the Preloaded Assets list in Player Settings, so the configuration is available at runtime without any additional code.
 
 ### Step 2: Grant Bluetooth Permission
 
