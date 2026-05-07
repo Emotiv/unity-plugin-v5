@@ -35,8 +35,8 @@ namespace Emotiv.Cortex.Internal
 
     public sealed class IOSCortexConnection : CortexConnectionBase
     {
-        public IOSCortexConnection(CortexLogLevel? nativeLogLevelOverride = null)
-            : base(nativeLogLevelOverride)
+        public IOSCortexConnection(CortexLogLevel logLevel)
+            : base(logLevel)
         {
         }
     }

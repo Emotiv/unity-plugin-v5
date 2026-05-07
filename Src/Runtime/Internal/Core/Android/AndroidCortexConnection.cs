@@ -92,8 +92,8 @@ namespace Emotiv.Cortex.Internal
 
     public sealed class AndroidCortexConnection : CortexConnectionBase
     {
-        public AndroidCortexConnection(CortexLogLevel? nativeLogLevelOverride = null)
-            : base(nativeLogLevelOverride)
+        public AndroidCortexConnection(CortexLogLevel logLevel)
+            : base(logLevel)
         {
         }
     }

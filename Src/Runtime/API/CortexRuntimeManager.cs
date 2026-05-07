@@ -8,6 +8,7 @@ namespace Emotiv.Cortex.API
 {
     public class CortexRuntimeManager : ICortexRuntimeManager
     {
+        private const string Tag = "[CortexRuntimeManager]";
         private readonly CortexRuntimeContext _context;
         private CortexApi _cortexApi;
         private CortexRuntimeConfig _config;
@@ -34,9 +35,14 @@ namespace Emotiv.Cortex.API
         /// </remarks>
         public CortexRuntimeManager(CortexRuntimeConfig config)
         {
+            _config = config ?? throw new ArgumentNullException(nameof(config));
+
+            // Runtime manager owns app-level logging configuration.
+            CortexLog.Configure(_config.DebugLogLevel, _config.EnableDebugLog);
+
             _context = new CortexRuntimeContext();
             _cortexApi = new CortexApi();
-            _config = config ?? throw new ArgumentNullException(nameof(config));
+
             _cortexApi.CortexStarted += OnCortexConnectionStarted;
         }
         
@@ -46,10 +52,10 @@ namespace Emotiv.Cortex.API
             _context.SetCortexReady(isConnected);
             if (!isConnected)
             {
-                UnityEngine.Debug.LogError("CortexRuntimeManager: Failed to connect to Cortex.");
+                CortexLog.Error(Tag, () => "Failed to connect to Cortex.");
                 return;
             }
-            UnityEngine.Debug.Log("CortexRuntimeManager: Cortex connection established.");
+            CortexLog.Info(Tag, () => "Cortex connection established.");
         }
         public IAuthService Auth
             => _auth ??= new AuthService(_context, _cortexApi, _config);
