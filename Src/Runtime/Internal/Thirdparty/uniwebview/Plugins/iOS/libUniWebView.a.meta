@@ -36,5 +36,5 @@ AssetOrigin:
   productId: 229334
   packageName: UniWebView 5
   packageVersion: 5.15.0
-  assetPath: Assets/Plugins/iOS/libUniWebView.a
+  assetPath: Runtime/Internal/Thirdparty/uniwebview/Plugins/iOS/libUniWebView.a
   uploadId: 744760

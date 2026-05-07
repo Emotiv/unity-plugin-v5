@@ -35,5 +35,5 @@ AssetOrigin:
   productId: 229334
   packageName: UniWebView 5
   packageVersion: 5.15.0
-  assetPath: Assets/Plugins/Android/UniWebView.aar
+  assetPath: Runtime/Internal/Thirdparty/uniwebview/Plugins/Android/UniWebView.aar
   uploadId: 744760

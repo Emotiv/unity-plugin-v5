@@ -1,9 +1,12 @@
-# Bỏ qua các file tài liệu nội bộ hoặc script build
+# Ignore internal documentation files or build scripts
 .gitignore
 Jenkinsfile
 build.sh
 *.sh
+*.tgz
+*.tgz.meta
 
-# Bỏ qua các file ẩn của hệ thống
+
+# Ignore system hidden files
 .DS_Store
 Thumbs.db
