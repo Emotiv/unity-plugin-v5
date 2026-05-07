@@ -16,6 +16,22 @@ namespace Emotiv.Cortex.API
         private ISimpleBCIService _simpleBci;
 
         
+        /// <summary>
+        /// Creates a new Cortex runtime manager.
+        /// </summary>
+        /// <remarks>
+        /// Initialization flow (recommended):
+        /// - Load the runtime settings asset first via <c>CortexSettings.Load()</c>
+        /// - Convert to runtime config via <c>settings.ToRuntimeConfig()</c>
+        /// - Pass the config into this constructor
+        ///
+        /// Example:
+        /// <code>
+        /// var settings = CortexSettings.Load();
+        /// var config = settings.ToRuntimeConfig();
+        /// var cortexRuntime = new CortexRuntimeManager(config);
+        /// </code>
+        /// </remarks>
         public CortexRuntimeManager(CortexRuntimeConfig config)
         {
             _context = new CortexRuntimeContext();
