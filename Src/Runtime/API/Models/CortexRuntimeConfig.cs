@@ -7,7 +7,7 @@ namespace Emotiv.Cortex.API.Models
         public string ClientId { get; private set; }
         public string ClientSecret { get; private set; }
         public bool EnableDebugLog { get; set; } = false;
-        public CortexLogLevel DebugLogLevel { get; set; } = CortexLogLevel.Info;
+        public CortexLogLevel DebugLogLevel { get; set; } = CortexLogLevel.Error;
 
         public CortexRuntimeConfig(string clientId, string clientSecret)
         {
@@ -18,6 +18,6 @@ namespace Emotiv.Cortex.API.Models
 
             ClientId = clientId;
             ClientSecret = clientSecret;
-		}
+        }
     }
 }
