@@ -1,3 +1,9 @@
 {
-	"name": "Emotiv.Cortex.Editor"
+	"name": "Emotiv.Cortex.Editor",
+	"references": [
+		"Emotiv.Cortex.Runtime"
+	],
+	"includePlatforms": [
+		"Editor"
+	]
 }
