@@ -23,7 +23,7 @@ Register your application at the [Emotiv Developer Portal](https://www.emotiv.co
 ---
 After importing the package, configure your credentials directly in the Unity Editor:
 
-Open the Emotiv Cortex SDK configuration window via Tools → Emotiv Cortex SDK.
+Open the Emotiv Cortex SDK configuration window via **Tools > Emotiv Cortex SDK**.
 In the Config tab, enter your Client ID and Client Secret.
 (Optional) Enable Debug Log and select the desired log level to see detailed SDK logs in the Console.
 Click Save Configuration.
