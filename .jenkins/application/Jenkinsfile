@@ -60,7 +60,7 @@ pipeline {
     stages {
         stage('Build unity plugin develop version') {
             when {
-                branch 'DOPS-191'
+                branch 'main'
             }
             environment {
                 build_type = "Debug"
