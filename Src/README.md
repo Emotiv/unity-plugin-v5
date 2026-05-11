@@ -21,6 +21,15 @@ Import the `unity-plugin-v5` package into your Unity project via **Assets > Impo
 Register your application at the [Emotiv Developer Portal](https://www.emotiv.com/developer/) to obtain your **Client ID** and **Client Secret**.
 
 ---
+After importing the package, configure your credentials directly in the Unity Editor:
+
+Open the Emotiv Cortex SDK configuration window via **Tools > Emotiv Cortex SDK**.
+In the Config tab, enter your Client ID and Client Secret.
+(Optional) Enable Debug Log and select the desired log level to see detailed SDK logs in the Console.
+Click Save Configuration.
+![screenshot](Editor/img-tool-config.png)
+
+The settings are saved to Assets/Settings/EmotivCortexSettings.asset and automatically added to the Preloaded Assets list in Player Settings, so they can be loaded and used by your runtime initialization code.
 
 ### Step 2: Grant Bluetooth Permission
 
@@ -61,25 +70,85 @@ Add `NSBluetoothAlwaysUsageDescription` to your `Info.plist` with a description 
 
 `CortexRuntimeManager` is the entry point to the SDK. It lazily initializes the `Auth`, `Headset`, and `SimpleBCI` services and manages their lifecycle. It requires a `CortexRuntimeConfig` with your Client ID and Client Secret.
 
-> `CortexRuntimeConfig` will also be configurable via the Unity Editor inspector in a future update.
+There are two ways to supply your configuration:
 
-Persist the manager across scenes using `DontDestroyOnLoad`:
+---
+
+#### Option A: Editor Configuration (recommended)
+
+After saving your credentials in the Config tab (see Step 1), load the saved `CortexSettings` asset at runtime and convert it to a `CortexRuntimeConfig`:
 
 ```csharp
-public static ICortexRuntimeManager CortexRuntime { get; private set; }
+using Emotiv.Cortex.API;
+using Emotiv.Cortex.API.Models;
+using Emotiv.Cortex.Settings;
+using UnityEngine;
 
-private void Awake()
+public class IntroSplash : MonoBehaviour
 {
-    if (CortexRuntime != null)
+    public static ICortexRuntimeManager CortexRuntime { get; private set; }
+
+    private void Awake()
     {
-        Destroy(gameObject);
-        return;
+        if (CortexRuntime != null)
+        {
+            Destroy(gameObject);
+            return;
+        }
+
+        // Load credentials that were saved via Tools > Emotiv Cortex SDK
+        var settings = CortexSettings.Load();
+        if (settings == null)
+        {
+            Debug.LogError("EmotivCortexSettings asset not found. Configure it via Tools > Emotiv Cortex SDK.");
+            return;
+        }
+
+        var config = settings.ToRuntimeConfig();
+        CortexRuntime = new CortexRuntimeManager(config);
+        DontDestroyOnLoad(gameObject);
     }
-    var config = new CortexRuntimeConfig("YOUR_CLIENT_ID", "YOUR_CLIENT_SECRET");
-    CortexRuntime = new CortexRuntimeManager(config);
-    DontDestroyOnLoad(gameObject);
 }
 ```
+
+---
+
+#### Option B: Code Configuration
+
+Supply your credentials directly in code by constructing a `CortexRuntimeConfig` manually. Optionally enable debug logging:
+
+```csharp
+using Emotiv.Cortex.API;
+using Emotiv.Cortex.API.Models;
+using UnityEngine;
+
+public class IntroSplash : MonoBehaviour
+{
+    public static ICortexRuntimeManager CortexRuntime { get; private set; }
+
+    private void Awake()
+    {
+        if (CortexRuntime != null)
+        {
+            Destroy(gameObject);
+            return;
+        }
+
+        var config = new CortexRuntimeConfig("YOUR_CLIENT_ID", "YOUR_CLIENT_SECRET")
+        {
+            EnableDebugLog = true,
+            DebugLogLevel = CortexLogLevel.Info
+        };
+
+        CortexRuntime = new CortexRuntimeManager(config);
+        DontDestroyOnLoad(gameObject);
+    }
+}
+```
+
+> **Note:** Avoid hardcoding credentials in source files that are committed to version control.
+
+---
 
 ---
 
