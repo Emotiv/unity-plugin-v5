@@ -27,7 +27,7 @@ Open the Emotiv Cortex SDK configuration window via **Tools > Emotiv Cortex SDK*
 In the Config tab, enter your Client ID and Client Secret.
 (Optional) Enable Debug Log and select the desired log level to see detailed SDK logs in the Console.
 Click Save Configuration.
-<img width="501" height="609" alt="image" src="https://github.com/user-attachments/assets/85a38d51-6f35-4c4f-b50a-b8b33b3cc50a" />
+![screenshot](Editor/img-tool-config.png)
 
 The settings are saved to Assets/Settings/EmotivCortexSettings.asset and automatically added to the Preloaded Assets list in Player Settings, so they can be loaded and used by your runtime initialization code.
 
