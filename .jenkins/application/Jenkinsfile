@@ -102,7 +102,7 @@ pipeline {
                 echo 'Building code from branch ' + env.BRANCH_NAME
                 script {
                     def app_version = get_app_version()
-                    build_unity_plugin(app_unity, app_version, true)
+                    build_unity_plugin(app_unity, "${app_version}-release", true)
                 }
             }
             post { 
