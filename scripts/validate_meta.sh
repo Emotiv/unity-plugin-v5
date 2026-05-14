@@ -36,6 +36,8 @@ done < <(
         ! -name ".DS_Store" \
         ! -path "*/.*" \
         ! -path "*/EmotivCortexLib.xcframework/*" \
+        ! -path "*/Documentation~/*" \
+        ! -path "*/Documentation~" \
         ! -path "*/uniwebview/*" \
         -print0
 )

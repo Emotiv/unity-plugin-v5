@@ -1,35 +1,107 @@
-# Cortex Unity Plugin
+# Emotiv Cortex SDK
 
-A Unity plugin for connecting to Emotiv headsets via Cortex, subscribing to data streams, and training.
+A Unity package for building a unity applications work with Emotiv headsets. This SDK provides easy APIs for authentication, headset connection, real-time data streaming, and BCI training workflows, supporting both Android and iOS platforms.
 
 ---
 
 ## Getting Started
 
-### Step 1: Preparation
+### Step 1: Setup
 
-**Dependencies**
+Before building your Unity application with Emotiv Cortex SDK, complete the setup below.
 
-Install `Newtonsoft Json Unity Package` via the Unity Package Manager.
+#### 1. Get the tarball
 
-**Import the SDK**
+Contact Emotiv to request the Cortex SDK package tarball. You will receive a `.tgz` file in a format similar to `com.emotiv.cortex-5.0.0-release.1.tgz`.
 
-Import the `unity-plugin-v5` package into your Unity project via **Assets > Import Package**. The package includes all required native libraries for Android and iOS — no additional downloads needed.
+The package includes all required native libraries for Android and iOS. No additional SDK download is required.
 
-**Get your credentials**
+#### 2. Install package from tarball via Package Manager
 
-Register your application at the [Emotiv Developer Portal](https://www.emotiv.com/developer/) to obtain your **Client ID** and **Client Secret**.
+Install the SDK package from local tarball in Unity Package Manager.
 
----
-After importing the package, configure your credentials directly in the Unity Editor:
+For the official step-by-step UI flow, see [Unity Package Manager documentation](https://docs.unity3d.com/6000.0/Documentation/Manual/upm-ui-tarball.html).
 
-Open the Emotiv Cortex SDK configuration window via **Tools > Emotiv Cortex SDK**.
-In the Config tab, enter your Client ID and Client Secret.
-(Optional) Enable Debug Log and select the desired log level to see detailed SDK logs in the Console.
-Click Save Configuration.
-![screenshot](Editor/img-tool-config.png)
+#### 3. Get your application credentials
 
-The settings are saved to Assets/Settings/EmotivCortexSettings.asset and automatically added to the Preloaded Assets list in Player Settings, so they can be loaded and used by your runtime initialization code.
+Register your application at the [Emotiv Developer Portal](https://www.emotiv.com/developer/) and obtain:
+
+- **Client ID**
+- **Client Secret**
+
+These credentials are required for authentication and authorization with Cortex API.
+
+#### 4. Configure application credentials and log level
+
+After package installation, configure SDK settings in the Unity Editor:
+
+1. Open **Tools > Emotiv Cortex SDK**.
+2. In the **Config** tab, enter your **Client ID** and **Client Secret**.
+3. (Optional) Enable **Debug Log** and choose a log level.
+4. Click **Save Configuration**.
+
+![Emotiv Cortex SDK settings](Documentation~/images/cortex-settings.png)
+
+Notes about logging behavior:
+
+- Log level applies to **Cortex SDK internal logs only**.
+- If log level is **Info**, all SDK logs are shown.
+- If log level is **Warning**, only warning and error logs are shown.
+- If log level is **Error**, only error logs are shown.
+- If **Debug Log** is disabled, default behavior is **Error** level.
+
+Settings are saved to `Assets/Settings/EmotivCortexSettings.asset` and automatically added to Preloaded Assets in Player Settings, so your runtime initialization can load them.
+
+#### 5. Enable deep linking for Android
+
+The SDK uses UniWebView for login. On Android, deep linking is required so authentication can return to your app.
+
+Follow [Unity manual: Deep linking on Android](https://docs.unity3d.com/6000.4/Documentation/Manual/deep-linking-android.html), and make sure your project customizes both:
+
+- `AndroidManifest.xml` (intent filter for the redirect URI)
+- `mainTemplate.gradle` (manifest placeholders for scheme values)
+
+> **Note:** In **Player Settings > Resolution and Presentation**, set **Application Entry Point** to **UnityPlayerActivity**.
+
+Demo snippet for `AndroidManifest.xml`:
+
+```xml
+<application>
+    <!--Used when Application Entry is set to Activity, otherwise remove this activity block-->
+    <activity android:name="com.unity3d.player.UnityPlayerActivity"
+              android:theme="@style/UnityThemeSelector"
+              android:exported="true">
+        <intent-filter>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent-filter>
+        <meta-data android:name="unityplayer.UnityActivity" android:value="true" />
+    </activity>
+    <activity
+        android:name="com.onevcat.uniwebview.UniWebViewAuthenticationActivity"
+        android:exported="true"
+        android:launchMode="singleTask">
+        <intent-filter>
+            <action android:name="android.intent.action.VIEW" />
+            <category android:name="android.intent.category.DEFAULT" />
+            <category android:name="android.intent.category.BROWSABLE" />
+            <data android:scheme="${customScheme}" android:host="authorize" />
+        </intent-filter>
+    </activity>
+</application>
+```
+
+Demo snippet for `mainTemplate.gradle`:
+
+```groovy
+// Set client_id for development environment
+String client_id = "your_application_client_id"
+String value = client_id.md5()
+manifestPlaceholders = [
+        'customScheme': 'emotiv-' + value,
+        "appAuthRedirectScheme": ""
+]
+```
 
 ### Step 2: Grant Bluetooth Permission
 
@@ -62,41 +134,60 @@ foreach (var permission in permissions)
 
 **iOS**
 
-Add `NSBluetoothAlwaysUsageDescription` to your `Info.plist` with a description explaining why Bluetooth access is needed.
+`NSBluetoothAlwaysUsageDescription` is added to `Info.plist` automatically by the iOS post-build step ([CortexPostBuildProcessor.cs](Editor/PostProcessBuild/CortexPostBuildProcessor.cs)). No manual update is required.
 
 ---
 
-### Step 3: Initialize
+### Step 3: Bootstrap Runtime Manager
 
-`CortexRuntimeManager` is the entry point to the SDK. It lazily initializes the `Auth`, `Headset`, and `SimpleBCI` services and manages their lifecycle. It requires a `CortexRuntimeConfig` with your Client ID and Client Secret.
+[`CortexRuntimeManager`](Runtime/API/CortexRuntimeManager.cs) is the SDK entry point and lifecycle owner. It configures SDK logging, creates the Cortex API connection, and lazily exposes service instances.
 
-There are two ways to supply your configuration:
+Service roles:
 
----
+- [`CortexRuntimeManager`](Runtime/API/ICortexRuntimeManager.cs): root runtime container for all Cortex services.
+- [`AuthService`](Runtime/API/Interfaces/IAuthService.cs): login state, app authorization (`GetApiInfoAsync`, `LoginAsync`, `InitAsync`).
+- [`HeadsetService`](Runtime/API/Interfaces/IHeadsetService.cs): BLE scan, headset connect/disconnect, stream subscribe, sample retrieval.
+- [`SimpleBCIService`](Runtime/API/Interfaces/ISimpleBCIService.cs): profile load and BCI training workflows.
 
-#### Option A: Editor Configuration (recommended)
+Create a startup script (for example, `CortexRuntimeBootstrapper.cs`) and initialize the runtime from saved `CortexSettings`.
 
-After saving your credentials in the Config tab (see Step 1), load the saved `CortexSettings` asset at runtime and convert it to a `CortexRuntimeConfig`:
+> **Note:** Handle Bluetooth permission requests in **Step 2: Grant Bluetooth Permission**.
 
 ```csharp
 using Emotiv.Cortex.API;
-using Emotiv.Cortex.API.Models;
 using Emotiv.Cortex.Settings;
 using UnityEngine;
 
-public class IntroSplash : MonoBehaviour
+public sealed class CortexRuntimeBootstrapper : MonoBehaviour
 {
-    public static ICortexRuntimeManager CortexRuntime { get; private set; }
+    public static ICortexRuntimeManager Runtime { get; private set; }
+    private static CortexRuntimeBootstrapper _instance;
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+    private static void CreateOnAppLoad()
+    {
+        if (_instance != null) return;
+
+        var bootstrapObject = new GameObject("CortexRuntimeBootstrapper");
+        _instance = bootstrapObject.AddComponent<CortexRuntimeBootstrapper>();
+        DontDestroyOnLoad(bootstrapObject);
+    }
 
     private void Awake()
     {
-        if (CortexRuntime != null)
+        if (_instance != null && _instance != this)
         {
             Destroy(gameObject);
             return;
         }
 
-        // Load credentials that were saved via Tools > Emotiv Cortex SDK
+        _instance = this;
+        DontDestroyOnLoad(gameObject);
+
+        if (Runtime != null) return;
+
+        // On Android, make sure Bluetooth permissions are requested in Step 2 before runtime usage.
+
         var settings = CortexSettings.Load();
         if (settings == null)
         {
@@ -104,77 +195,48 @@ public class IntroSplash : MonoBehaviour
             return;
         }
 
-        var config = settings.ToRuntimeConfig();
-        CortexRuntime = new CortexRuntimeManager(config);
-        DontDestroyOnLoad(gameObject);
+        Runtime = new CortexRuntimeManager(settings.ToRuntimeConfig());
     }
 }
 ```
 
----
-
-#### Option B: Code Configuration
-
-Supply your credentials directly in code by constructing a `CortexRuntimeConfig` manually. Optionally enable debug logging:
-
-```csharp
-using Emotiv.Cortex.API;
-using Emotiv.Cortex.API.Models;
-using UnityEngine;
-
-public class IntroSplash : MonoBehaviour
-{
-    public static ICortexRuntimeManager CortexRuntime { get; private set; }
-
-    private void Awake()
-    {
-        if (CortexRuntime != null)
-        {
-            Destroy(gameObject);
-            return;
-        }
-
-        var config = new CortexRuntimeConfig("YOUR_CLIENT_ID", "YOUR_CLIENT_SECRET")
-        {
-            EnableDebugLog = true,
-            DebugLogLevel = CortexLogLevel.Info
-        };
-
-        CortexRuntime = new CortexRuntimeManager(config);
-        DontDestroyOnLoad(gameObject);
-    }
-}
-```
-
-> **Note:** Avoid hardcoding credentials in source files that are committed to version control.
-
----
+In the next steps, use `CortexRuntimeBootstrapper.Runtime` as your shared runtime instance.
 
 ---
 
 ### Step 4: Authentication & Authorization
 
-`AuthService` (`runtime.Auth`) handles authentication and authorization with the Emotiv Cortex API.
+[`AuthService`](Runtime/API/Interfaces/IAuthService.cs) will manage authentication and authorization. The flow is as follows:
+1. Check the user's login state using `GetApiInfoAsync()`.
+2. If the user is logged in but the app is not authorized, call `InitAsync()`.
+3. If the user is not logged in, call `LoginAsync()` to open an embedded webview for login and redirect back to the application.
 
-Call `GetApiInfoAsync()` on startup to check the current login state, then branch based on the result:
-- No user logged in → call `LoginAsync()` to open the Emotiv login screen *(Android/iOS only)*
-- User logged in but not yet initialized → call `InitAsync()` to authorize the app
+Below is the key logic:
 
 ```csharp
-private async void InitializeAsync()
+public sealed class CortexRuntimeBootstrapper : MonoBehaviour
 {
-    var result = await CortexRuntime.Auth.GetApiInfoAsync();
-    if (!result.IsSuccess) return;
+    private async void Start()
+    {
+        if (Runtime == null) return;
 
-    if (result.Data.User == null || string.IsNullOrEmpty(result.Data.User.EmotivId))
-    {
-        // No user logged in — open login screen (mobile only)
-        await CortexRuntime.Auth.LoginAsync();
-    }
-    else if (!result.Data.InitDone)
-    {
-        // Already logged in — authorize the app
-        await CortexRuntime.Auth.InitAsync();
+        var result = await Runtime.Auth.GetApiInfoAsync();
+        if (!result.IsSuccess)
+        {
+            Debug.LogError("Failed to retrieve API info: " + result.Error?.Message);
+            return;
+        }
+
+        if (result.Data.User == null || string.IsNullOrEmpty(result.Data.User.EmotivId))
+        {
+            // User not logged in — open login screen
+            await Runtime.Auth.LoginAsync();
+        }
+        else if (!result.Data.InitDone)
+        {
+            // User logged in — authorize the app
+            await Runtime.Auth.InitAsync();
+        }
     }
 }
 ```
@@ -183,56 +245,88 @@ private async void InitializeAsync()
 
 ### Step 5: Scan & Connect Headset
 
-`HeadsetService` (`runtime.Headset`) manages Bluetooth scanning, headset connection, and data stream subscription.
+To use an Emotiv headset, follow these steps to scan for available devices, connect to one, and start receiving data streams.
 
-- `ScanHeadsetAsync()` — starts a BLE scan; discovered devices are returned within ~20 seconds. Call again to re-scan.
-- `GetHeadsets()` — returns the current list of discovered headsets, updated ~every 1 second.
-- `ConnectHeadsetAsync()` — connects to a headset and subscribes to the specified data streams.
+1. **Start a Bluetooth Scan**:
+   > Starts scanning for headsets. The scan runs for about 20 seconds and will return result when finished. You can call this API again to restart scanning.
+   ```csharp
+   await Runtime.Headset.ScanHeadsetAsync();
+   ```
 
-```csharp
-await runtime.Headset.ScanHeadsetAsync();
+2. **Find Available Headsets**:
+   > Call this API at any time to get the current list of available headsets. You don't need to wait for the scan to finish—the list updates automatically as headsets are found or lost.
+   ```csharp
+   var headsets = Runtime.Headset.GetHeadsets();
+   if (headsets.Count == 0)
+   {
+       Debug.Log("No headsets found. Ensure the device is powered on and in range.");
+       return;
+   }
+   ```
 
-// Wait or poll until headsets appear
-var headsets = runtime.Headset.GetHeadsets();
-if (headsets.Count == 0) return;
+3. **Connect to a Headset and Subscribe Data**:
+   > Connects to a headset, creates a working session, and subscribes to the selected input data streams using the API.
+   ```csharp
+   var result = await Runtime.Headset.ConnectHeadsetAsync(
+       headsets[0].Id,
+       streams: new List<DataSampleType> { DataSampleType.DeviceInfo, DataSampleType.MentalCommand }
+   );
 
-var result = await runtime.Headset.ConnectHeadsetAsync(
-    headsets[0].Id,
-    streams: new List<DataSampleType>
-    {
-        DataSampleType.DeviceInfo,
-        DataSampleType.MentalCommand
-    }
-);
-if (!result.IsSuccess)
-    Debug.LogError($"Connect failed: {result.Error.Message}");
-```
+   if (!result.IsSuccess)
+   {
+       Debug.LogError($"Failed to connect: {result.Error.Message}");
+   }
+   else
+   {
+       Debug.Log("Headset connected successfully.");
+   }
+   ```
 
 ---
 
-## After Essential Steps
+## What You Can Do Next
 
-Once connected, you can train BCI actions, read sensor data, record sessions, and more.
+With authorization and headset connection complete, you can now use the SDK's main features: BCI training, real-time live data streaming, session recording (planned), and markers (planned). The sections below walk through each workflow.
 
 ### Train Mental Command
 
-`SimpleBCIService` (`runtime.SimpleBCI`) manages BCI training workflows after an active headset session is established.
+[`SimpleBCIService`](Runtime/API/Interfaces/ISimpleBCIService.cs) (`Runtime.SimpleBCI`) manages BCI training workflows after an active headset session is established.
 
-Load a profile first, then train actions. `LoadProfileAsync()` loads an existing profile for the headset or creates a new one if none exists.
+Load a profile first, then train actions. `LoadProfileAsync(headsetId)` loads an existing profile for the headset or creates a new one if none exists. Make sure you pass the correct `headsetId` (from the connected headset) and await the response:
 
 ```csharp
 // Load or create profile for this headset
-await runtime.SimpleBCI.LoadProfileAsync(headsetId);
+var profileResult = await Runtime.SimpleBCI.LoadProfileAsync(headsetId);
+if (!profileResult.IsSuccess)
+{
+    Debug.LogError($"Failed to load profile: {profileResult.Error?.Message}");
+    return;
+}
+```
 
-// Train neutral baseline (required before training other actions)
-await runtime.SimpleBCI.StartTrainingAsync("mentalCommand", "neutral");
+Train the neutral baseline (required before training other actions):
 
-// Train a custom action and manually accept or reject the result
-var result = await runtime.SimpleBCI.StartTrainingAsync("mentalCommand", "push", autoAccept: false);
+```csharp
+var neutralResult = await Runtime.SimpleBCI.StartTrainingAsync("mentalCommand", "neutral");
+if (!neutralResult.IsSuccess)
+{
+    Debug.LogError($"Neutral training failed: {neutralResult.Error?.Message}");
+    return;
+}
+```
+
+Train a custom action and manually accept or reject the result. Check the response for success and training status:
+
+```csharp
+var result = await Runtime.SimpleBCI.StartTrainingAsync("mentalCommand", "push", autoAccept: false);
 if (result.IsSuccess && result.Data?.TrainingSucceeded == true)
 {
-    await runtime.SimpleBCI.AcceptTrainingAsync("mentalCommand");
-    // or: await runtime.SimpleBCI.CancelTrainingAsync("mentalCommand");
+    await Runtime.SimpleBCI.AcceptTrainingAsync("mentalCommand");
+    // or: await Runtime.SimpleBCI.CancelTrainingAsync("mentalCommand");
+}
+else
+{
+    Debug.LogError($"Training failed: {result.Error?.Message}");
 }
 Debug.Log($"Score: {result.Data?.TrainingScore}");
 ```
@@ -241,23 +335,29 @@ Debug.Log($"Score: {result.Data?.TrainingScore}");
 
 ### Configure Mental Command (Optional)
 
-After loading a profile, set which actions are active and adjust their sensitivity (1–10):
+After loading a profile, set which actions are active and adjust their sensitivity (1–10). Ensure you provide valid action names and sensitivity values:
 
 ```csharp
-await runtime.SimpleBCI.ConfigureMentalCommandAsync(
+var configResult = await Runtime.SimpleBCI.ConfigureMentalCommandAsync(
     actionSensitivities: new Dictionary<string, int> { { "push", 7 }, { "pull", 5 } },
     activeActions: new List<string> { "push", "pull" }
 );
+if (!configResult.IsSuccess)
+{
+    Debug.LogError($"Configure failed: {configResult.Error?.Message}");
+}
 ```
 
 ### Read Subscribed Data
 
 Call `TakeLatestSample()` in `Update()` or on a polling timer. The stream must be subscribed at `ConnectHeadsetAsync()` or via `SubscribeDataAsync()`.
 
+[`HeadsetService`](Runtime/API/Interfaces/IHeadsetService.cs) (`Runtime.Headset`) provides the API for reading data samples.
+
 **Mental Command** — requires `LoadProfileAsync()` first for meaningful output:
 
 ```csharp
-if (runtime.Headset.TakeLatestSample(headsetId, DataSampleType.MentalCommand, out var sample)
+if (Runtime.Headset.TakeLatestSample(headsetId, DataSampleType.MentalCommand, out var sample)
     && sample is MentalCommandDataSample mc)
 {
     Debug.Log($"Action: {mc.Action}  Power: {mc.Power}");
@@ -267,7 +367,7 @@ if (runtime.Headset.TakeLatestSample(headsetId, DataSampleType.MentalCommand, ou
 **Device Info** (battery + contact quality):
 
 ```csharp
-if (runtime.Headset.TakeLatestSample(headsetId, DataSampleType.DeviceInfo, out var sample)
+if (Runtime.Headset.TakeLatestSample(headsetId, DataSampleType.DeviceInfo, out var sample)
     && sample is DeviceInformationSample devInfo)
 {
     Debug.Log($"Battery: {devInfo.Battery?.AveragePercent}%  CQ Overall: {devInfo.CQOverall}");
