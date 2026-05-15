@@ -1,6 +1,6 @@
 # Emotiv Cortex SDK
 
-A Unity package for building a unity applications work with Emotiv headsets. This SDK provides easy APIs for authentication, headset connection, real-time data streaming, and BCI training workflows, supporting both Android and iOS platforms.
+A Unity package for building Unity applications that work with Emotiv headsets. This SDK provides easy APIs for authentication, headset connection, real-time data streaming, and BCI training workflows, supporting both Android and iOS platforms.
 
 ---
 
@@ -22,14 +22,19 @@ Install the SDK package from local tarball in Unity Package Manager.
 
 For the official step-by-step UI flow, see [Unity Package Manager documentation](https://docs.unity3d.com/6000.0/Documentation/Manual/upm-ui-tarball.html).
 
-#### 3. Get your application credentials
+#### 3. Create a Cortex App
 
-Register your application at the [Emotiv Developer Portal](https://www.emotiv.com/developer/) and obtain:
+Register your Cortex App ID to begin development.
 
-- **Client ID**
-- **Client Secret**
+**Client ID and Client Secret**
 
-These credentials are required for authentication and authorization with Cortex API.
+After registering your Cortex App ID, EMOTIV automatically generates the following credentials for your software application:
+
+- **Client ID** (also called **App ID**): a public identifier for your developer application.
+
+- **Client Secret**: a private key used to prove your app is allowed to request access (used during authentication/authorization). Keep it confidential. Do not embed it in public repositories or client-side apps.
+
+To learn how to register your Cortex App ID and begin development, refer to this [guide](https://www.emotiv.com/knowledge-base/register-cortex-app-id-sdk).
 
 #### 4. Configure application credentials and log level
 
@@ -40,7 +45,7 @@ After package installation, configure SDK settings in the Unity Editor:
 3. (Optional) Enable **Debug Log** and choose a log level.
 4. Click **Save Configuration**.
 
-![Emotiv Cortex SDK settings](Documentation~/images/cortex-settings.png)
+![Emotiv Cortex SDK settings](./images/cortex-settings.png)
 
 Notes about logging behavior:
 
@@ -48,15 +53,18 @@ Notes about logging behavior:
 - If log level is **Info**, all SDK logs are shown.
 - If log level is **Warning**, only warning and error logs are shown.
 - If log level is **Error**, only error logs are shown.
-- If **Debug Log** is disabled, default behavior is **Error** level.
+- Note that the error logs is always printed, even when **Debug Log** is disabled.
 
 Settings are saved to `Assets/Settings/EmotivCortexSettings.asset` and automatically added to Preloaded Assets in Player Settings, so your runtime initialization can load them.
 
-#### 5. Enable deep linking for Android
+#### 5. Configure authentication redirect (Android manual, iOS automatic)
 
-The SDK uses UniWebView for login. On Android, deep linking is required so authentication can return to your app.
+The SDK uses UniWebView for login and redirect handling.
 
-Follow [Unity manual: Deep linking on Android](https://docs.unity3d.com/6000.4/Documentation/Manual/deep-linking-android.html), and make sure your project customizes both:
+- **iOS**: UniWebView captures the redirect URL inside the app's private environment. No additional deep-link setup is required in this section.
+- **Android**: Deep linking must be configured so authentication can return to your app.
+
+For Android, follow [Unity manual: Deep linking on Android](https://docs.unity3d.com/6000.4/Documentation/Manual/deep-linking-android.html), and make sure your project customizes both:
 
 - `AndroidManifest.xml` (intent filter for the redirect URI)
 - `mainTemplate.gradle` (manifest placeholders for scheme values)
@@ -231,11 +239,21 @@ public sealed class CortexRuntimeBootstrapper : MonoBehaviour
         {
             // User not logged in — open login screen
             await Runtime.Auth.LoginAsync();
+            if (result.IsSuccess && result.Data.InitDone)
+            {
+                // Authorization successful
+                Debug.Log("Authorization successful");
+            }
         }
         else if (!result.Data.InitDone)
         {
             // User logged in — authorize the app
             await Runtime.Auth.InitAsync();
+            if (result.IsSuccess)
+            {
+                // Authorization successful
+                Debug.Log("Authorization successful");
+            }
         }
     }
 }
