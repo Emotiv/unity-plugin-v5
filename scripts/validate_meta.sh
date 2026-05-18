@@ -37,6 +37,8 @@ done < <(
         ! -path "*/.*" \
         ! -path "*/EmotivCortexLib.xcframework/*" \
         ! -path "*/uniwebview/*" \
+		! -path "*/Images~" \
+		! -path "*/Images~/*" \
         -print0
 )
 
@@ -58,6 +60,8 @@ done < <(
         -name "*.meta" \
         ! -path "*/EmotivCortexLib.xcframework/*" \
         ! -path "*/uniwebview/*" \
+		! -path "*/Images~" \
+		! -path "*/Images~/*" \
         -print0
 )
 
