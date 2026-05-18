@@ -159,19 +159,34 @@ namespace Emotiv.Cortex.API.Models
         public EEGDataSample(JArray streamData, StreamSchema schema, double timestamp)
             : base(DataSampleType.EEG, timestamp)
         {
-            Values = ParseNumericValues(streamData, schema);
+            
         }
 
-        public IReadOnlyDictionary<string, float> Values { get; }
+        public IReadOnlyDictionary<string, float> SensorValues { get; }
+        public int Counter {get;}
+        public int InterpolatedValue {get;}
+        public int RawCq {get;}
+        public int HardwareMarker {get;}
+        public JArray Markers { get; }
+    
+    }
 
-        private static IReadOnlyDictionary<string, float> ParseNumericValues(JArray streamData, StreamSchema schema)
+    /// <summary>
+    /// Holds Scaled/Raw/Min/Max values for a metric.
+    /// </summary>
+    public readonly struct MetricSet
+    {
+        public float Scaled { get; }
+        public float Raw { get; }
+        public float Min { get; }
+        public float Max { get; }
+
+        public MetricSet(float scaled, float raw, float min, float max)
         {
-            var values = new Dictionary<string, float>(StringComparer.OrdinalIgnoreCase);
-            foreach (var key in schema.Keys)
-            {
-                values[key] = schema.GetFloat(streamData, key);
-            }
-            return values;
+            Scaled = scaled;
+            Raw = raw;
+            Min = min;
+            Max = max;
         }
     }
 
@@ -185,9 +200,22 @@ namespace Emotiv.Cortex.API.Models
             : base(DataSampleType.PerformanceMetrics, timestamp)
         {
             Values = ParseNumericValues(streamData, schema);
+
+            // Typed metric members (parsing not implemented here) — leave null until parsed
+            Attention = null;
+            Engagement = null;
+            Stress = null;
+            Relaxation = null;
+            Interest = null;
+            Focus = null;
         }
 
-        public IReadOnlyDictionary<string, float> Values { get; }
+        public MetricSet? Attention { get; }
+        public MetricSet? Engagement { get; }
+        public MetricSet? Stress { get; }
+        public MetricSet? Relaxation { get; }
+        public MetricSet? Interest { get; }
+        public MetricSet? Focus { get; }
 
         private static IReadOnlyDictionary<string, float> ParseNumericValues(JArray streamData, StreamSchema schema)
         {
@@ -200,6 +228,44 @@ namespace Emotiv.Cortex.API.Models
         }
     }
 
+    
+    /// <summary>
+    /// Simple 3D vector for motion sensor components (accelerometer, gyroscope, magnetometer).
+    /// </summary>
+    public readonly struct MotionVector
+    {
+        public float X { get; }
+        public float Y { get; }
+        public float Z { get; }
+        public MotionVector(float x, float y, float z)
+        {
+            X = x;
+            Y = y;
+            Z = z;
+        }
+
+        public static MotionVector Zero => new MotionVector(0f, 0f, 0f);
+    }
+
+    /// <summary>
+    /// Quaternion type for orientation samples.
+    /// </summary>
+    public readonly struct MotionQuaternion
+    {
+        public float Q0 { get; }
+        public float Q1 { get; }
+        public float Q2 { get; }
+        public float Q3 { get; }
+
+        public MotionQuaternion(float q0, float q1, float q2, float q3)
+        {
+            Q0 = q0;
+            Q1 = q1;
+            Q2 = q2;
+            Q3 = q3;
+        }
+    }
+
     /// <summary>
     /// Represents the Cortex "mot" motion data sample.
     /// Stores all numeric columns keyed by the stream schema.
@@ -209,19 +275,23 @@ namespace Emotiv.Cortex.API.Models
         public MotionDataSample(JArray streamData, StreamSchema schema, double timestamp)
             : base(DataSampleType.Motion, timestamp)
         {
-            Values = ParseNumericValues(streamData, schema);
-        }
+            Accelerometer = MotionVector.Zero;
+            Gyroscope = null; // older headsets may populate this (nullable)
+            Magnetometer = MotionVector.Zero;
+            Quaternion = null; // newer headsets may populate this (nullable)
 
-        public IReadOnlyDictionary<string, float> Values { get; }
-
-        private static IReadOnlyDictionary<string, float> ParseNumericValues(JArray streamData, StreamSchema schema)
-        {
-            var values = new Dictionary<string, float>(StringComparer.OrdinalIgnoreCase);
-            foreach (var key in schema.Keys)
-            {
-                values[key] = schema.GetFloat(streamData, key);
-            }
-            return values;
+            // Metadata placeholders (may be populated by parsing logic later)
+            Counter = 0;
+            InterpolatedValue = 0;
+            RawCq = 0;
+            HardwareMarker = 0;
+            Markers = new JArray();
         }
+        public MotionVector Accelerometer { get; } // X, Y, Z axis of the accelerometer.
+        public MotionVector Magnetometer { get; } // X, Y, Z axis of the magnetometer.
+        public MotionQuaternion? Quaternion { get; } // Quaternions of the gyroscope (newer EMOTIV headsets)
+        public MotionVector? Gyroscope { get; } // X, Y, Z axis of the gyroscope (older EMOTIV headsets)
+        public int Counter { get; }
+        public int InterpolatedValue { get; }
     }
 }
