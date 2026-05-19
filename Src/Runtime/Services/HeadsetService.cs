@@ -16,7 +16,7 @@ namespace Emotiv.Cortex.Services
 
         private static readonly Dictionary<DataSampleType, string> _streamMap = new Dictionary<DataSampleType, string>
         {
-            { DataSampleType.DeviceInfo, "dev" },
+            { DataSampleType.ContactQuality, "dev" },
             { DataSampleType.MentalCommand, "com" },
             { DataSampleType.EEG, "eeg" },
             { DataSampleType.PerformanceMetrics, "met" }
@@ -336,8 +336,8 @@ namespace Emotiv.Cortex.Services
             {
                 switch (type)
                 {
-                    case DataSampleType.DeviceInfo:
-                        return ParseDeviceInformationSample(streamData, schema, timestamp);
+                    case DataSampleType.ContactQuality:
+                        return ParseContactQualitySample(streamData, schema, timestamp);
 
                     case DataSampleType.MentalCommand:
                         return ParseMentalCommandDataSample(streamData, schema, timestamp);
@@ -362,10 +362,10 @@ namespace Emotiv.Cortex.Services
             }
         }
 
-        private DataSample ParseDeviceInformationSample(JArray streamData, StreamSchema schema, double timestamp)
+        private DataSample ParseContactQualitySample(JArray streamData, StreamSchema schema, double timestamp)
         {
             // Pass streamData and schema directly to the constructor for parsing
-            return new DeviceInformationSample(timestamp, streamData, schema);
+            return new ContactQualityDataSample(timestamp, streamData, schema);
         }
 
         private DataSample ParseMentalCommandDataSample(JArray streamData, StreamSchema schema, double timestamp)
