@@ -18,13 +18,11 @@ namespace Emotiv.Cortex.API.Models
     }
 
     /// <summary>
-    /// Represents the Cortex "dev" (device information) data sample.
-    /// Includes battery metrics (e.g. "Battery", "BatteryPercent"), signal status, and
+    /// Represents the Cortex Contact Quality data sample.
+    /// Includes battery metrics, signal status, and
     /// contact quality values for EEG sensors plus an "OVERALL" CQ value.
-    /// See https://emotiv.gitbook.io/cortex-api/data-subscription/data-sample-object#device-information
-    /// for the stream labels and examples.
     /// </summary>
-    public class DeviceInformationSample : DataSample
+    public class ContactQualityDataSample : DataSample
     {
         // contain dev metrics keys but not contact quality of each EEG sensor
         private static readonly HashSet<string> MetricKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
@@ -44,26 +42,26 @@ namespace Emotiv.Cortex.API.Models
         private const string SignalKey = "Signal";
 
         /// <summary>
-        /// Constructor that parses device information directly from a JArray and StreamSchema.
+        /// Constructor that parses contact quality data directly from a JArray and StreamSchema.
         /// This is the preferred constructor as it avoids creating an intermediate dictionary.
         /// </summary>
-        public DeviceInformationSample(double timestamp, JArray streamData, StreamSchema schema)
-            : base(DataSampleType.DeviceInfo, timestamp)
+        public ContactQualityDataSample(double timestamp, JArray streamData, StreamSchema schema)
+            : base(DataSampleType.ContactQuality, timestamp)
         {
             Battery = ParseBattery(streamData, schema);
-            CQValues = ParseCQValues(streamData, schema, out float cqOverall);
-            CQOverall = cqOverall;
+            Sensors = ParseCQValues(streamData, schema, out float cqOverall);
+            Overall = cqOverall;
         }
 
         /// <summary>
         /// Gets a read-only dictionary containing contact quality values for EEG sensors (e.g. "F3", "F4", "T7", "T8", "Pz", etc.).
         /// </summary>
-        public IReadOnlyDictionary<string, float> CQValues { get; }
+        public IReadOnlyDictionary<string, float> Sensors { get; }
 
         /// <summary>
         /// Gets the overall contact quality value.
         /// </summary>
-        public float CQOverall { get; }
+        public float Overall { get; }
 
         /// <summary>
         /// Gets battery information parsed from device metrics.
@@ -106,7 +104,7 @@ namespace Emotiv.Cortex.API.Models
     }
 
     /// <summary>
-    /// Holds battery information parsed from device information data.
+    /// Holds battery information parsed from contact quality data.
     /// For single-battery headsets, use OverallPercent.
     /// For dual-battery headsets (e.g. MW20), use LeftPercent and RightPercent.
     /// </summary>

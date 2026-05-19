@@ -45,7 +45,7 @@ After package installation, configure SDK settings in the Unity Editor:
 3. (Optional) Enable **Debug Log** and choose a log level.
 4. Click **Save Configuration**.
 
-![Emotiv Cortex SDK settings](./images/cortex-settings.png)
+![Emotiv Cortex SDK settings](./Images~/cortex-settings.png)
 
 Notes about logging behavior:
 
@@ -238,8 +238,8 @@ public sealed class CortexRuntimeBootstrapper : MonoBehaviour
         if (result.Data.User == null || string.IsNullOrEmpty(result.Data.User.EmotivId))
         {
             // User not logged in — open login screen
-            await Runtime.Auth.LoginAsync();
-            if (result.IsSuccess && result.Data.InitDone)
+            var loginResult = await Runtime.Auth.LoginAsync();
+            if (loginResult.IsSuccess && loginResult.Data.InitDone)
             {
                 // Authorization successful
                 Debug.Log("Authorization successful");
@@ -248,8 +248,8 @@ public sealed class CortexRuntimeBootstrapper : MonoBehaviour
         else if (!result.Data.InitDone)
         {
             // User logged in — authorize the app
-            await Runtime.Auth.InitAsync();
-            if (result.IsSuccess)
+            var initResult = await Runtime.Auth.InitAsync();
+            if (initResult.IsSuccess)
             {
                 // Authorization successful
                 Debug.Log("Authorization successful");
@@ -287,7 +287,7 @@ To use an Emotiv headset, follow these steps to scan for available devices, conn
    ```csharp
    var result = await Runtime.Headset.ConnectHeadsetAsync(
        headsets[0].Id,
-       streams: new List<DataSampleType> { DataSampleType.DeviceInfo, DataSampleType.MentalCommand }
+       streams: new List<DataSampleType> { DataSampleType.ContactQuality, DataSampleType.MentalCommand }
    );
 
    if (!result.IsSuccess)
@@ -382,16 +382,16 @@ if (Runtime.Headset.TakeLatestSample(headsetId, DataSampleType.MentalCommand, ou
 }
 ```
 
-**Device Info** (battery + contact quality):
+**Contact Quality** (battery + contact quality):
 
 ```csharp
-if (Runtime.Headset.TakeLatestSample(headsetId, DataSampleType.DeviceInfo, out var sample)
-    && sample is DeviceInformationSample devInfo)
+if (Runtime.Headset.TakeLatestSample(headsetId, DataSampleType.ContactQuality, out var sample)
+    && sample is ContactQualityDataSample cqInfo)
 {
-    Debug.Log($"Battery: {devInfo.Battery?.AveragePercent}%  CQ Overall: {devInfo.CQOverall}");
-    if (devInfo.CQValues.TryGetValue("T7", out var t7))
+    Debug.Log($"Battery: {cqInfo.Battery?.AveragePercent}%  CQ Overall: {cqInfo.Overall}");
+    if (cqInfo.Sensors.TryGetValue("T7", out var t7))
         Debug.Log($"T7 CQ: {t7}");
-    if (devInfo.CQValues.TryGetValue("T8", out var t8))
+    if (cqInfo.Sensors.TryGetValue("T8", out var t8))
         Debug.Log($"T8 CQ: {t8}");
 }
 ```
