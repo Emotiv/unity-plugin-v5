@@ -21,7 +21,6 @@ namespace Emotiv.Cortex.API.Models
     /// Represents the Cortex Contact Quality data sample.
     /// Includes battery metrics, signal status, and
     /// contact quality values for EEG sensors plus an "OVERALL" CQ value.
-    /// for the stream labels and examples.
     /// </summary>
     public class ContactQualityDataSample : DataSample
     {
