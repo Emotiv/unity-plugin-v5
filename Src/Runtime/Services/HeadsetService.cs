@@ -251,6 +251,12 @@ namespace Emotiv.Cortex.Services
             var motionSensors = (responseData["motionSensors"] as JArray)
                 ?.ToObject<List<string>>() ?? new List<string>();
 
+            if (eegSensors.Count == 0 || motionSensors.Count == 0)
+            {
+                CortexLog.Warn(Tag, () => $"Parsed stream schema is missing sensors - EEG count: {eegSensors.Count}, Motion count: {motionSensors.Count}");
+                return false;
+            }
+
             schema = new StreamSchema(eegSensors, motionSensors);
             CortexLog.Info(Tag, () =>
                 $"Parsed schema: {eegSensors.Count} EEG sensors, {motionSensors.Count} motion sensors");
@@ -268,25 +274,44 @@ namespace Emotiv.Cortex.Services
             var timestamp = apiEvent.TimeStamp ?? 0;
             var data = apiEvent.Data;
 
+            if (data == null)
+            {
+                CortexLog.Warn(Tag, () => $"No data payload for event {apiEvent.Code} on headset {headsetId}");
+                return;
+            }
+
+            StreamSchema schema;
             lock (_lock)
             {
-                if (!_schemas.TryGetValue(headsetId, out var schema))
+                if (!_schemas.TryGetValue(headsetId, out schema))
                 {
                     CortexLog.Warn(Tag, () => $"No schema for headset {headsetId}");
                     return;
                 }
+
                 if (!_latestSamples.ContainsKey(headsetId))
                     _latestSamples[headsetId] = new Dictionary<DataSampleType, DataSample>();
-                try
-                {
-                    var sample = parser(data, schema, timestamp);
-                    if (sample != null)
-                        _latestSamples[headsetId][type] = sample;
-                }
-                catch (Exception ex)
-                {
-                    CortexLog.Error(Tag, () => $"Error parsing {type}: {ex.Message}");
-                }
+            }
+
+            DataSample sample;
+            try
+            {
+                sample = parser(data, schema, timestamp);
+            }
+            catch (Exception ex)
+            {
+                CortexLog.Error(Tag, () => $"Error parsing {type}: {ex.Message}");
+                return;
+            }
+
+            if (sample == null) return;
+
+            lock (_lock)
+            {
+                if (!_latestSamples.ContainsKey(headsetId))
+                    _latestSamples[headsetId] = new Dictionary<DataSampleType, DataSample>();
+
+                _latestSamples[headsetId][type] = sample;
             }
         }
 
@@ -303,15 +328,11 @@ namespace Emotiv.Cortex.Services
             float? batteryPercent = data["batteryPercent"]?.Value<float?>();
             var battery = new BatteryInfo(batteryPercent, leftBatteryPercent, rightBatteryPercent);
 
-            var sensorsArray = data["sensors"] as JArray;
-            if (sensorsArray == null || sensorsArray.Count != schema.GetEegSensorCount())
-            {
-                // throw exception
-                throw new Exception($"Sensor data count {sensorsArray?.Count ?? 0} does not match schema EEG sensor count {schema.GetEegSensorCount()}");
-            }
+            
 
+            var sensorsArray = data["sensors"] as JArray;
             var sensors = new Dictionary<string, float>(StringComparer.OrdinalIgnoreCase);
-            for (int i = 0; i < sensorsArray.Count; i++)
+            for (int i = 0; i < schema.GetEegSensorCount() && i < sensorsArray.Count; i++)
             {
                 var token = sensorsArray[i];
                 var sensorName = schema.GetEegSensorName(i);
@@ -347,33 +368,28 @@ namespace Emotiv.Cortex.Services
             }
 
             var sensorsArray = data["sensors"] as JArray;
-            if (sensorsArray == null || sensorsArray.Count != schema.GetEegSensorCount())
-            {
-                // throw exception
-                throw new Exception($"Sensor data count {sensorsArray?.Count ?? 0} does not match schema EEG sensor count {schema.GetEegSensorCount()}");
-            }
-            
             var sensors = new Dictionary<string, float>(StringComparer.OrdinalIgnoreCase);
-            if (sensorsArray != null)
+            for (int i = 0; i < schema.GetEegSensorCount() && i < sensorsArray.Count; i++)
             {
-                for (int i = 0; i < schema.GetEegSensorCount() && i < sensorsArray.Count; i++)
-                {
-                    var token = sensorsArray[i];
-                    var sensorName = schema.GetEegSensorName(i);
-                    if (token.Type != JTokenType.Null && !string.IsNullOrEmpty(sensorName))
-                        sensors[sensorName] = token.Value<float>();
-                }
+                var token = sensorsArray[i];
+                var sensorName = schema.GetEegSensorName(i);
+                if (token.Type != JTokenType.Null && !string.IsNullOrEmpty(sensorName))
+                    sensors[sensorName] = token.Value<float>();
             }
-            // TODO (Tung Nguyen): The below log used for testing. Should remove this log before release
-            CortexLog.Info(Tag, () => $"Parsed EEG sample - timestamp: {timestamp}, counter: {counter}, sensors: {string.Join(", ", sensors.Select(kv => $"{kv.Key}:{kv.Value}"))}, markers: {markers.Count}");
 
+            #if ENABLE_QA_LOG
+            CortexLog.Info(Tag, () => $"Parsed EEG sample - timestamp: {timestamp}, counter: {counter}, sensors: {string.Join(", ", sensors.Select(kv => $"{kv.Key}:{kv.Value}"))}, markers: {markers.Count}");
+            #endif
             return new EEGDataSample(timestamp, sensors, counter, interpolated, rawCQ, hardwareMarker, markers);
         }
 
-        private MentalCommandDataSample ParseMentalCommandSample(JObject data, StreamSchema _schema, double timestamp)
+        private MentalCommandDataSample ParseMentalCommandSample(JObject data, StreamSchema _, double timestamp)
         {
             var action = data["action"]?.Value<string>() ?? string.Empty;
             var power = data["actionPower"]?.Value<float>() ?? 0f;
+            #if ENABLE_QA_LOG
+            CortexLog.Info(Tag, () => $"Parsed Mental Command sample - timestamp: {timestamp}, action: {action}, power: {power}");
+            #endif
             return new MentalCommandDataSample(timestamp, action, power);
         }
     }

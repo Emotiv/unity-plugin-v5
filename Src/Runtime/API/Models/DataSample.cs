@@ -76,7 +76,7 @@ namespace Emotiv.Cortex.API.Models
         public int Interpolated { get; }
         public int RawCQ { get; }
         public int HardwareMarker { get; }
-        public List<Marker> Markers { get; }
+        public IReadOnlyList<Marker> Markers { get; }
 
         public EEGDataSample(
             double timestamp,
@@ -85,7 +85,7 @@ namespace Emotiv.Cortex.API.Models
             int interpolated,
             int rawCQ,
             int hardwareMarker,
-            List<Marker> markers = null)
+            List<Marker>? markers = null)
             : base(DataSampleType.EEG, timestamp)
         {
             Sensors = sensors;
@@ -93,7 +93,7 @@ namespace Emotiv.Cortex.API.Models
             Interpolated = interpolated;
             RawCQ = rawCQ;
             HardwareMarker = hardwareMarker;
-            Markers = markers ?? new List<Marker>();
+            Markers = (markers ?? new List<Marker>()).AsReadOnly();
         }
     }
 

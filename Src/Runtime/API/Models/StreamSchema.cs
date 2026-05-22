@@ -23,9 +23,19 @@ namespace Emotiv.Cortex.API.Models
         }
 
         public int GetEegSensorCount() => _eegNameByIndex.Count;
-        public string GetEegSensorName(int index) => _eegNameByIndex.TryGetValue(index, out var name) ? name : null;
+        public string GetEegSensorName(int index)
+        {
+            if (!_eegNameByIndex.TryGetValue(index, out var name))
+                throw new ArgumentOutOfRangeException(nameof(index), index, "EEG sensor index is out of range.");
+            return name;
+        }
 
         public int GetMotionSensorCount() => _motionNameByIndex.Count;
-        public string GetMotionSensorName(int index) => _motionNameByIndex.TryGetValue(index, out var name) ? name : null;
+        public string GetMotionSensorName(int index)
+        {
+            if (!_motionNameByIndex.TryGetValue(index, out var name))
+                throw new ArgumentOutOfRangeException(nameof(index), index, "Motion sensor index is out of range.");
+            return name;
+        }
     }
 }

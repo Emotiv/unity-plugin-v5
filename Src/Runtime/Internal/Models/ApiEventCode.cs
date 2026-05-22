@@ -7,15 +7,12 @@ namespace Emotiv.Cortex.Internal
     {
         /// <summary>Headset disconnected event code.</summary>
         public const int HeadsetDisconnected = 12;
-
         /// <summary>Headset list updated event code.</summary>
         public const int HeadsetListUpdated = 10;
 
-        
-
         /// <summary>EEG data stream event code.</summary>
         public const int EEGReceived = 100;
-        // <summary>Motion data stream event code.</summary>
+        /// <summary>Motion data stream event code.</summary>
         public const int MotionReceived = 101;
         /// <summary>Contact quality data stream event code.</summary>
         public const int ContactQualityReceived = 102;
