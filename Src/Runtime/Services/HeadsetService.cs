@@ -53,15 +53,15 @@ namespace Emotiv.Cortex.Services
                     }
                     break;
                 case ApiEventCode.ContactQualityReceived:
-                    HandleStreamEvent(apiEvent.Data, DataSampleType.ContactQuality, ParseContactQualitySample);
+                    HandleStreamEvent(apiEvent, DataSampleType.ContactQuality, ParseContactQualitySample);
                     break;
 
                 case ApiEventCode.EEGReceived:
-                    HandleStreamEvent(apiEvent.Data, DataSampleType.EEG, ParseEegSample);
+                    HandleStreamEvent(apiEvent, DataSampleType.EEG, ParseEegSample);
                     break;
 
                 case ApiEventCode.MentalCommandReceived:
-                    HandleStreamEvent(apiEvent.Data, DataSampleType.MentalCommand, ParseMentalCommandSample);
+                    HandleStreamEvent(apiEvent, DataSampleType.MentalCommand, ParseMentalCommandSample);
                     break;
 
                 case ApiEventCode.PerformanceMetricsReceived:
@@ -258,14 +258,15 @@ namespace Emotiv.Cortex.Services
         }
 
         private void HandleStreamEvent(
-            JObject data,
+            ApiEvent apiEvent,
             DataSampleType type,
             Func<JObject, StreamSchema, double, DataSample> parser)
         {
-            if (data == null) return;
-            var headsetId = data["headsetId"]?.ToString();
+            if (apiEvent == null) return;
+            var headsetId = apiEvent.HeadsetId;
             if (string.IsNullOrEmpty(headsetId)) return;
-            var timestamp = data["time"]?.Value<double>() ?? 0;
+            var timestamp = apiEvent.TimeStamp ?? 0;
+            var data = apiEvent.Data;
 
             lock (_lock)
             {
@@ -317,7 +318,6 @@ namespace Emotiv.Cortex.Services
                 if (token.Type != JTokenType.Null && !string.IsNullOrEmpty(sensorName))
                     sensors[sensorName] = token.Value<float>();
             }
-
             return new ContactQualityDataSample(timestamp, sensors, overall, signal, battery);
         }
 
@@ -364,6 +364,8 @@ namespace Emotiv.Cortex.Services
                         sensors[sensorName] = token.Value<float>();
                 }
             }
+            // TODO (Tung Nguyen): The below log used for testing. Should remove this log before release
+            CortexLog.Info(Tag, () => $"Parsed EEG sample - timestamp: {timestamp}, counter: {counter}, sensors: {string.Join(", ", sensors.Select(kv => $"{kv.Key}:{kv.Value}"))}, markers: {markers.Count}");
 
             return new EEGDataSample(timestamp, sensors, counter, interpolated, rawCQ, hardwareMarker, markers);
         }
@@ -371,7 +373,7 @@ namespace Emotiv.Cortex.Services
         private MentalCommandDataSample ParseMentalCommandSample(JObject data, StreamSchema _schema, double timestamp)
         {
             var action = data["action"]?.Value<string>() ?? string.Empty;
-            var power = data["power"]?.Value<float>() ?? 0f;
+            var power = data["actionPower"]?.Value<float>() ?? 0f;
             return new MentalCommandDataSample(timestamp, action, power);
         }
     }
