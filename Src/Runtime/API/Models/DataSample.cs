@@ -39,11 +39,13 @@ namespace Emotiv.Cortex.API.Models
     {
         public DataSampleType Type { get; protected set; }
         public double Timestamp { get; protected set; }
+        public string HeadsetId { get; set; } = string.Empty;
 
-        protected DataSample(DataSampleType type, double timestamp)
+        protected DataSample(DataSampleType type, double timestamp, string headsetId)
         {
             Type = type;
             Timestamp = timestamp;
+            HeadsetId = headsetId;
         }
     }
 
@@ -56,11 +58,13 @@ namespace Emotiv.Cortex.API.Models
 
         public ContactQualityDataSample(
             double timestamp,
+            string headsetId,
             IReadOnlyDictionary<string, float> sensors,
             float overall,
             float signal,
-            BatteryInfo battery)
-            : base(DataSampleType.ContactQuality, timestamp)
+            BatteryInfo battery
+            )
+            : base(DataSampleType.ContactQuality, timestamp, headsetId)
         {
             Sensors = sensors;
             Overall = overall;
@@ -80,13 +84,15 @@ namespace Emotiv.Cortex.API.Models
 
         public EEGDataSample(
             double timestamp,
+            string headsetId,
             IReadOnlyDictionary<string, float> sensors,
             int counter,
             int interpolated,
             int rawCQ,
             int hardwareMarker,
-            List<Marker>? markers = null)
-            : base(DataSampleType.EEG, timestamp)
+            List<Marker>? markers = null
+            )
+            : base(DataSampleType.EEG, timestamp, headsetId)
         {
             Sensors = sensors;
             Counter = counter;
@@ -105,11 +111,8 @@ namespace Emotiv.Cortex.API.Models
     public sealed class BatteryInfo
     {
         public float? OverallPercent { get; }
-
         public float? LeftPercent { get; }
-
         public float? RightPercent { get; }
-
         public bool IsDualBattery =>
             LeftPercent.HasValue && RightPercent.HasValue;
 
@@ -131,8 +134,8 @@ namespace Emotiv.Cortex.API.Models
 
     public class MentalCommandDataSample : DataSample
     {
-        public MentalCommandDataSample(double timestamp, string action, float power)
-            : base(DataSampleType.MentalCommand, timestamp)
+        public MentalCommandDataSample(double timestamp, string headsetId, string action, float power)
+            : base(DataSampleType.MentalCommand, timestamp, headsetId)
         {
             Action = action ?? string.Empty;
             Power = power;

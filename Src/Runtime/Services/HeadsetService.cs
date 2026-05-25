@@ -266,7 +266,7 @@ namespace Emotiv.Cortex.Services
         private void HandleStreamEvent(
             ApiEvent apiEvent,
             DataSampleType type,
-            Func<JObject, StreamSchema, double, DataSample> parser)
+            Func<JObject, StreamSchema, double, DataSample, string> parser)
         {
             if (apiEvent == null) return;
             var headsetId = apiEvent.HeadsetId;
@@ -296,7 +296,7 @@ namespace Emotiv.Cortex.Services
             DataSample sample;
             try
             {
-                sample = parser(data, schema, timestamp);
+                sample = parser(data, schema, timestamp, headsetId);
             }
             catch (Exception ex)
             {
@@ -315,7 +315,7 @@ namespace Emotiv.Cortex.Services
             }
         }
 
-        private DataSample ParseContactQualitySample(JObject data, StreamSchema schema, double timestamp)
+        private DataSample ParseContactQualitySample(JObject data, StreamSchema schema, double timestamp, string headsetId)
         {
             var signal = data["signal"]?.Value<float>() ?? 0f;
             var overall = data["overall"]?.Value<float>() ?? 0f;
@@ -339,10 +339,10 @@ namespace Emotiv.Cortex.Services
                 if (token.Type != JTokenType.Null && !string.IsNullOrEmpty(sensorName))
                     sensors[sensorName] = token.Value<float>();
             }
-            return new ContactQualityDataSample(timestamp, sensors, overall, signal, battery);
+            return new ContactQualityDataSample(timestamp, headsetId, sensors, overall, signal, battery);
         }
 
-        private DataSample ParseEegSample(JObject data, StreamSchema schema, double timestamp)
+        private DataSample ParseEegSample(JObject data, StreamSchema schema, double timestamp, string headsetId)
         {
             var counter = data["counter"]?.Value<int>() ?? 0;
             var interpolated = data["interpolated"]?.Value<int>() ?? 0;
@@ -380,17 +380,17 @@ namespace Emotiv.Cortex.Services
             #if ENABLE_QA_LOG
             CortexLog.Info(Tag, () => $"Parsed EEG sample - timestamp: {timestamp}, counter: {counter}, sensors: {string.Join(", ", sensors.Select(kv => $"{kv.Key}:{kv.Value}"))}, markers: {markers.Count}");
             #endif
-            return new EEGDataSample(timestamp, sensors, counter, interpolated, rawCQ, hardwareMarker, markers);
+            return new EEGDataSample(timestamp, headsetId, sensors, counter, interpolated, rawCQ, hardwareMarker, markers);
         }
 
-        private MentalCommandDataSample ParseMentalCommandSample(JObject data, StreamSchema _, double timestamp)
+        private MentalCommandDataSample ParseMentalCommandSample(JObject data, StreamSchema _, double timestamp, string headsetId)
         {
             var action = data["action"]?.Value<string>() ?? string.Empty;
             var power = data["actionPower"]?.Value<float>() ?? 0f;
             #if ENABLE_QA_LOG
             CortexLog.Info(Tag, () => $"Parsed Mental Command sample - timestamp: {timestamp}, action: {action}, power: {power}");
             #endif
-            return new MentalCommandDataSample(timestamp, action, power);
+            return new MentalCommandDataSample(timestamp, headsetId, action, power);
         }
     }
 }
