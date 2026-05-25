@@ -1,121 +1,118 @@
-using System;
 using System.Collections.Generic;
 using Newtonsoft.Json.Linq;
-using Emotiv.Cortex.API.Models;
 
 namespace Emotiv.Cortex.API.Models
 {
+    public readonly struct Marker
+    {
+        public string ApplicationId { get; }
+        public string Label { get; }
+        public string MarkerId { get; }
+        public string Port { get; }
+        public string RecordId { get; }
+        public JToken Value { get; }
+        public bool IsStop { get; }
+        public JObject Extras { get; }
+
+        public Marker(
+            string applicationId,
+            string label,
+            string markerId,
+            string port,
+            string recordId,
+            JToken value,
+            bool isStop,
+            JObject extras)
+        {
+            ApplicationId = applicationId;
+            Label = label;
+            MarkerId = markerId;
+            Port = port;
+            RecordId = recordId;
+            Value = value;
+            IsStop = isStop;
+            Extras = extras;
+        }
+    }
+
     public abstract class DataSample
     {
         public DataSampleType Type { get; protected set; }
         public double Timestamp { get; protected set; }
+        public string HeadsetId { get; set; } = string.Empty;
 
-        protected DataSample(DataSampleType type, double timestamp)
+        protected DataSample(DataSampleType type, double timestamp, string headsetId)
         {
             Type = type;
             Timestamp = timestamp;
+            HeadsetId = headsetId;
         }
     }
 
-    /// <summary>
-    /// Represents the Cortex Contact Quality data sample.
-    /// Includes battery metrics, signal status, and
-    /// contact quality values for EEG sensors plus an "OVERALL" CQ value.
-    /// </summary>
     public class ContactQualityDataSample : DataSample
     {
-        // contain dev metrics keys but not contact quality of each EEG sensor
-        private static readonly HashSet<string> MetricKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
-        {
-            BatteryKey,
-            BatteryPercentKey,
-            BatteryLeftPercentKey,
-            BatteryRightPercentKey,
-            SignalKey
-        };
-
-        private const string BatteryPercentKey = "BatteryPercent";
-        private const string BatteryLeftPercentKey = "batteryLeftPercent";
-        private const string BatteryRightPercentKey = "batteryRightPercent";
-        private const string CQOverallKey = "OVERALL";
-        private const string BatteryKey = "Battery";
-        private const string SignalKey = "Signal";
-
-        /// <summary>
-        /// Constructor that parses contact quality data directly from a JArray and StreamSchema.
-        /// This is the preferred constructor as it avoids creating an intermediate dictionary.
-        /// </summary>
-        public ContactQualityDataSample(double timestamp, JArray streamData, StreamSchema schema)
-            : base(DataSampleType.ContactQuality, timestamp)
-        {
-            Battery = ParseBattery(streamData, schema);
-            Sensors = ParseCQValues(streamData, schema, out float cqOverall);
-            Overall = cqOverall;
-        }
-
-        /// <summary>
-        /// Gets a read-only dictionary containing contact quality values for EEG sensors (e.g. "F3", "F4", "T7", "T8", "Pz", etc.).
-        /// </summary>
         public IReadOnlyDictionary<string, float> Sensors { get; }
-
-        /// <summary>
-        /// Gets the overall contact quality value.
-        /// </summary>
         public float Overall { get; }
-
-        /// <summary>
-        /// Gets battery information parsed from device metrics.
-        /// </summary>
+        public float Signal { get; }
         public BatteryInfo Battery { get; }
 
-
-        private static BatteryInfo ParseBattery(JArray streamData, StreamSchema schema)
+        public ContactQualityDataSample(
+            double timestamp,
+            string headsetId,
+            IReadOnlyDictionary<string, float> sensors,
+            float overall,
+            float signal,
+            BatteryInfo battery
+            )
+            : base(DataSampleType.ContactQuality, timestamp, headsetId)
         {
-            var overallPercent = schema.GetNullableFloat(streamData, BatteryPercentKey);
-            var leftPercent = schema.GetNullableFloat(streamData, BatteryLeftPercentKey);
-            var rightPercent = schema.GetNullableFloat(streamData, BatteryRightPercentKey);
-            return new BatteryInfo(overallPercent, leftPercent, rightPercent);
+            Sensors = sensors;
+            Overall = overall;
+            Signal = signal;
+            Battery = battery;
         }
+    }
 
-        private static IReadOnlyDictionary<string, float> ParseCQValues(JArray streamData, StreamSchema schema, out float outCQOverall)
+    public class EEGDataSample : DataSample
+    {
+        public IReadOnlyDictionary<string, float> Sensors { get; }
+        public int Counter { get; }
+        public int Interpolated { get; }
+        public int RawCQ { get; }
+        public int HardwareMarker { get; }
+        public IReadOnlyList<Marker> Markers { get; }
+
+        public EEGDataSample(
+            double timestamp,
+            string headsetId,
+            IReadOnlyDictionary<string, float> sensors,
+            int counter,
+            int interpolated,
+            int rawCQ,
+            int hardwareMarker,
+            List<Marker>? markers = null
+            )
+            : base(DataSampleType.EEG, timestamp, headsetId)
         {
-            outCQOverall = 0f;
-            var cqValues = new Dictionary<string, float>(StringComparer.OrdinalIgnoreCase);
-            foreach (var colKey in schema.Keys)
-            {
-                // Skip only non-CQ metric keys (Battery, Signal, BatteryPercent, etc.)
-                if (MetricKeys.Contains(colKey))
-                    continue;
-                // if colKey is CQOverallKey, return to outCQOverall instead of adding to cqValues dictionary
-                if (string.Equals(colKey, CQOverallKey, StringComparison.OrdinalIgnoreCase))
-                {
-                    outCQOverall = schema.GetFloat(streamData, colKey);
-                    continue;
-                }
-
-                // Include all CQ values: individual sensors (T7, T8, etc.)
-                float value = schema.GetFloat(streamData, colKey);
-                cqValues[colKey] = value;
-            }
-
-            return cqValues;
+            Sensors = sensors;
+            Counter = counter;
+            Interpolated = interpolated;
+            RawCQ = rawCQ;
+            HardwareMarker = hardwareMarker;
+            Markers = (markers ?? new List<Marker>()).AsReadOnly();
         }
-
     }
 
     /// <summary>
-    /// Holds battery information parsed from contact quality data.
-    /// For single-battery headsets, use OverallPercent.
+    /// Holds battery information parsed from contact quality data/ EEG quality data.
+    /// For single-battery headsets such as MN8, Insight, EPOC use OverallPercent.
     /// For dual-battery headsets (e.g. MW20), use LeftPercent and RightPercent.
     /// </summary>
     public sealed class BatteryInfo
     {
         public float? OverallPercent { get; }
-
         public float? LeftPercent { get; }
-
         public float? RightPercent { get; }
-
         public bool IsDualBattery =>
             LeftPercent.HasValue && RightPercent.HasValue;
 
@@ -137,8 +134,8 @@ namespace Emotiv.Cortex.API.Models
 
     public class MentalCommandDataSample : DataSample
     {
-        public MentalCommandDataSample(double timestamp, string action, float power)
-            : base(DataSampleType.MentalCommand, timestamp)
+        public MentalCommandDataSample(double timestamp, string headsetId, string action, float power)
+            : base(DataSampleType.MentalCommand, timestamp, headsetId)
         {
             Action = action ?? string.Empty;
             Power = power;

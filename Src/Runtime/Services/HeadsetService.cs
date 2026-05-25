@@ -14,18 +14,9 @@ namespace Emotiv.Cortex.Services
         private const string Tag = "[HeadsetService]";
         private bool _disposed;
 
-        private static readonly Dictionary<DataSampleType, string> _streamMap = new Dictionary<DataSampleType, string>
-        {
-            { DataSampleType.ContactQuality, "dev" },
-            { DataSampleType.MentalCommand, "com" },
-            { DataSampleType.EEG, "eeg" },
-            { DataSampleType.PerformanceMetrics, "met" }
-        };
-
         private readonly object _lock = new object();
         private readonly Dictionary<string, Dictionary<DataSampleType, DataSample>> _latestSamples = new Dictionary<string, Dictionary<DataSampleType, DataSample>>(); // store latest samples by headsetId -> streamType -> sample
-    
-        private readonly Dictionary<string, Dictionary<DataSampleType, StreamSchema>> _schemas = new(); // store stream schemas by headsetId -> DataSampleType -> schema
+        private readonly Dictionary<string, StreamSchema> _schemas = new(); // store stream schema by headsetId -> StreamSchema
         private readonly CortexRuntimeContext _context;
         private readonly CortexApi _cortexApi;
 
@@ -34,53 +25,6 @@ namespace Emotiv.Cortex.Services
             _context = context ?? throw new ArgumentNullException(nameof(context));
             _cortexApi = cortexApi ?? throw new ArgumentNullException(nameof(cortexApi));
             _cortexApi.ApiEventReceived += OnApiEventReceived;
-        }
-
-        private void OnDataStreamReceived(object sender, JObject data)
-        {
-            if (data == null)
-                return;
-
-            var headsetId = data["headsetId"]?.ToString();
-            var timestamp = data["time"]?.Value<double>();
-
-            lock (_lock)
-            {
-                // Ensure the headset has a sample dictionary
-                if (!_latestSamples.ContainsKey(headsetId))
-                {
-                    _latestSamples[headsetId] = new Dictionary<DataSampleType, DataSample>();
-                }
-
-                if (!_schemas.ContainsKey(headsetId))
-                {
-                    CortexLog.Warn(Tag, () => $"No schemas found for headset {headsetId}");
-                    return;
-                }
-
-                var headsetSchemas = _schemas[headsetId];
-                var headsetSamples = _latestSamples[headsetId];
-
-                // Process each stream in the data
-                foreach (var schema in headsetSchemas.Values)
-                {
-                    var streamName = schema.StreamName;
-                    var streamData = data[streamName] as JArray;
-
-                    if (streamData == null)
-                        continue;
-
-                    var sampleType = GetStreamType(streamName);
-                    if (!sampleType.HasValue)
-                        continue;
-
-                    DataSample sample = ParseDataSample(sampleType.Value, streamData, schema, timestamp.Value);
-                    if (sample != null)
-                    {
-                        headsetSamples[sampleType.Value] = sample;
-                    }
-                }
-            }
         }
 
         private void OnApiEventReceived(object sender, ApiEvent apiEvent)
@@ -108,9 +52,20 @@ namespace Emotiv.Cortex.Services
                         CortexLog.Info(Tag, () => $"HeadsetListUpdated - Updated {headsets.Count} headsets");
                     }
                     break;
-                case ApiEventCode.DataStreamReceived:
-                    CortexLog.Info(Tag, () => $"DataStreamReceived - Data: {apiEvent.Data?.ToString(Newtonsoft.Json.Formatting.Indented)}");
-                    OnDataStreamReceived(this, apiEvent.Data);
+                case ApiEventCode.ContactQualityReceived:
+                    HandleStreamEvent(apiEvent, DataSampleType.ContactQuality, ParseContactQualitySample);
+                    break;
+
+                case ApiEventCode.EEGReceived:
+                    HandleStreamEvent(apiEvent, DataSampleType.EEG, ParseEegSample);
+                    break;
+
+                case ApiEventCode.MentalCommandReceived:
+                    HandleStreamEvent(apiEvent, DataSampleType.MentalCommand, ParseMentalCommandSample);
+                    break;
+
+                case ApiEventCode.PerformanceMetricsReceived:
+                    // TODO: implement when PM data format is confirmed
                     break;
 
                 default:
@@ -183,11 +138,11 @@ namespace Emotiv.Cortex.Services
                 return CortexResponse.Fail(result.Error);
             }
 
-            // Parse and store stream schemas
-            if (!TryParseStreamSchemas(result.Data, out var schema))
+            // Parse and store stream schema
+            if (!TryParseStreamSchema(result.Data, out var schema))
             {
-                CortexLog.Warn(Tag, () => $"Failed to parse stream schemas for {headsetId}");
-                return CortexResponse.Fail(new ApiError("Failed to parse stream schemas"));
+                CortexLog.Warn(Tag, () => $"Failed to parse stream schema for {headsetId}");
+                return CortexResponse.Fail(new ApiError("Failed to parse stream schema"));
             }
 
             // Save parsed schema to _schemas with lock
@@ -274,117 +229,187 @@ namespace Emotiv.Cortex.Services
         }
 
         private static string GetStreamName(DataSampleType type)
-            => _streamMap.TryGetValue(type, out var name) ? name : null;
-
-        private static DataSampleType? GetStreamType(string streamName)
         {
-            foreach (var kvp in _streamMap)
+            return type switch
             {
-                if (string.Equals(kvp.Value, streamName, StringComparison.Ordinal))
-                {
-                    return kvp.Key;
-                }
-            }
-            return null;
+                DataSampleType.ContactQuality => "dev",
+                DataSampleType.MentalCommand => "com",
+                DataSampleType.EEG => "eeg",
+                DataSampleType.PerformanceMetrics => "met",
+                _ => null
+            };
         }
 
-        private bool TryParseStreamSchemas(JObject responseData, out Dictionary<DataSampleType, StreamSchema> schema)
+        private bool TryParseStreamSchema(JObject responseData, out StreamSchema schema)
         {
-            schema = new Dictionary<DataSampleType, StreamSchema>();
-
+            schema = null;
             if (responseData == null)
                 return false;
 
-            // Parse streams array from the response
-            var streamsArray = responseData["streams"] as JArray;
-            if (streamsArray == null)
+            var eegSensors = (responseData["eegSensors"] as JArray)
+                ?.ToObject<List<string>>() ?? new List<string>();
+            var motionSensors = (responseData["motionSensors"] as JArray)
+                ?.ToObject<List<string>>() ?? new List<string>();
+
+            if (eegSensors.Count == 0 || motionSensors.Count == 0)
             {
-                CortexLog.Warn(Tag, () => "No streams array found in response");
+                CortexLog.Warn(Tag, () => $"Parsed stream schema is missing sensors - EEG count: {eegSensors.Count}, Motion count: {motionSensors.Count}");
                 return false;
             }
 
-            foreach (var streamObj in streamsArray.OfType<JObject>())
-            {
-                var streamName = streamObj["streamName"]?.ToString();
-                // Convert streamName to DataSampleType
-                var sampleType = GetStreamType(streamName);
-                if (!sampleType.HasValue)
-                {
-                    CortexLog.Warn(Tag, () => $"Unknown stream name '{streamName}' in schema, skipping");
-                    continue; // Skip unknown stream types
-
-                }
-                var columnsArray = streamObj["columns"] as JArray;
-                var streamSchema = new StreamSchema(streamName, columnsArray);
-                schema[sampleType.Value] = streamSchema;
-            }
-
-            var schemaCount = schema.Count;
-            if (schemaCount == 0)
-            {
-                CortexLog.Warn(Tag, () => "No stream schemas parsed");
-                return false;
-            }
-
-            CortexLog.Info(Tag, () => $"Successfully parsed {schemaCount} stream schemas");
+            schema = new StreamSchema(eegSensors, motionSensors);
             return true;
         }
 
-        private DataSample ParseDataSample(DataSampleType type, JArray streamData, StreamSchema schema, double timestamp)
+        /// <summary>
+        /// Define a delegate for parsing stream samples to avoid code duplication in HandleStreamEvent
+        /// </summary>
+        /// <param name="data">The JSON data of the stream sample.</param>
+        /// <param name="schema">The data stream schema for a headset.</param>
+        /// <param name="timestamp">The timestamp of the sample.</param>
+        /// <param name="headsetId">The ID of the headset.</param>
+        /// <returns>The parsed data sample.</returns>
+        private delegate DataSample StreamSampleParser(
+            JObject data,
+            StreamSchema schema,
+            double timestamp,
+            string headsetId);
+
+        
+        /// <summary>
+        /// A helper method to handle stream events, parse the data using the provided parser, and store the latest sample. This helps to reduce code duplication for different stream types (EEG, Contact Quality, Mental Command, etc.)
+        /// </summary>
+        /// <param name="apiEvent">The API event containing the stream data.</param>
+        /// <param name="type">The type of data sample.</param>
+        /// <param name="parser">The parser delegate to convert JSON data into a DataSample.</param>
+        private void HandleStreamEvent(
+            ApiEvent apiEvent,
+            DataSampleType type,
+            StreamSampleParser parser)
         {
+            if (apiEvent == null) return;
+            var headsetId = apiEvent.HeadsetId;
+            if (string.IsNullOrEmpty(headsetId)) return;
+            var timestamp = apiEvent.Timestamp ?? 0;
+            var data = apiEvent.Data;
+
+            if (data == null)
+            {
+                CortexLog.Warn(Tag, () => $"No data payload for event {apiEvent.Code} on headset {headsetId}");
+                return;
+            }
+
+            StreamSchema schema;
+            lock (_lock)
+            {
+                if (!_schemas.TryGetValue(headsetId, out schema))
+                {
+                    CortexLog.Warn(Tag, () => $"No schema for headset {headsetId}");
+                    return;
+                }
+
+                if (!_latestSamples.ContainsKey(headsetId))
+                    _latestSamples[headsetId] = new Dictionary<DataSampleType, DataSample>();
+            }
+
+            DataSample sample;
             try
             {
-                switch (type)
-                {
-                    case DataSampleType.ContactQuality:
-                        return ParseContactQualitySample(streamData, schema, timestamp);
-
-                    case DataSampleType.MentalCommand:
-                        return ParseMentalCommandDataSample(streamData, schema, timestamp);
-
-                    case DataSampleType.EEG:
-                        // TODO: Implement EEG parsing if needed
-                        return null;
-
-                    case DataSampleType.PerformanceMetrics:
-                        // TODO: Implement PerformanceMetrics parsing if needed
-                        return null;
-
-                    default:
-                        CortexLog.Warn(Tag, () => $"Unknown data sample type {type}");
-                        return null;
-                }
+                sample = parser(data, schema, timestamp, headsetId);
             }
             catch (Exception ex)
             {
-                CortexLog.Error(Tag, () => $"Error parsing {type} sample: {ex.Message}");
-                return null;
+                CortexLog.Error(Tag, () => $"Error parsing {type}: {ex.Message}");
+                return;
+            }
+
+            if (sample == null) return;
+
+            lock (_lock)
+            {
+                if (!_latestSamples.ContainsKey(headsetId))
+                    _latestSamples[headsetId] = new Dictionary<DataSampleType, DataSample>();
+
+                _latestSamples[headsetId][type] = sample;
             }
         }
 
-        private DataSample ParseContactQualitySample(JArray streamData, StreamSchema schema, double timestamp)
+        private DataSample ParseContactQualitySample(JObject data, StreamSchema schema, double timestamp, string headsetId)
         {
-            // Pass streamData and schema directly to the constructor for parsing
-            return new ContactQualityDataSample(timestamp, streamData, schema);
+            var signal = data["signal"]?.Value<float>() ?? 0f;
+            var overall = data["overall"]?.Value<float>() ?? 0f;
+
+            // Some headsets may provide separate battery info for left and right sensors,
+            //  while others may provide a single overall battery percentage (such as MN8, Insight, EPOC).
+            //  We will try to parse both and store them in BatteryInfo.
+            float? leftBatteryPercent = data["leftBatteryPercent"]?.Value<float?>();
+            float? rightBatteryPercent = data["rightBatteryPercent"]?.Value<float?>();
+            float? batteryPercent = data["batteryPercent"]?.Value<float?>();
+            var battery = new BatteryInfo(batteryPercent, leftBatteryPercent, rightBatteryPercent);
+
+            
+
+            var sensorsArray = data["sensors"] as JArray;
+            var sensors = new Dictionary<string, float>(StringComparer.OrdinalIgnoreCase);
+            for (int i = 0; i < schema.GetEegSensorCount() && i < sensorsArray.Count; i++)
+            {
+                var token = sensorsArray[i];
+                var sensorName = schema.GetEegSensorName(i);
+                if (token.Type != JTokenType.Null && !string.IsNullOrEmpty(sensorName))
+                    sensors[sensorName] = token.Value<float>();
+            }
+            return new ContactQualityDataSample(timestamp, headsetId, sensors, overall, signal, battery);
         }
 
-        private DataSample ParseMentalCommandDataSample(JArray streamData, StreamSchema schema, double timestamp)
+        private DataSample ParseEegSample(JObject data, StreamSchema schema, double timestamp, string headsetId)
         {
-            string action = string.Empty;
-            float power = 0f;
+            var counter = data["counter"]?.Value<int>() ?? 0;
+            var interpolated = data["interpolated"]?.Value<int>() ?? 0;
+            var rawCQ = data["rawCq"]?.Value<int>() ?? 0;
+            var hardwareMarker = data["hardwareMarker"]?.Value<int>() ?? 0;
 
-            // Mental command format: [action, power]
-            if (streamData.Count > 0 && streamData[0] is JValue actionValue)
+            var markers = new List<Marker>();
+            if (data["markers"] is JArray markersArray)
             {
-                action = actionValue.Value<string>() ?? string.Empty;
+                foreach (var item in markersArray.OfType<JObject>())
+                {
+                    markers.Add(new Marker(
+                        applicationId: item["applicationId"]?.Value<string>(),
+                        label:         item["label"]?.Value<string>(),
+                        markerId:      item["markerId"]?.Value<string>(),
+                        port:          item["port"]?.Value<string>(),
+                        recordId:      item["recordId"]?.Value<string>(),
+                        value:         item["value"],
+                        isStop:        item["isStop"]?.Value<bool>() ?? false,
+                        extras:        item["extras"] as JObject
+                    ));
+                }
             }
 
-            if (streamData.Count > 1 && streamData[1] is JValue powerValue)
+            var sensorsArray = data["sensors"] as JArray;
+            var sensors = new Dictionary<string, float>(StringComparer.OrdinalIgnoreCase);
+            for (int i = 0; i < schema.GetEegSensorCount() && i < sensorsArray.Count; i++)
             {
-                power = powerValue.Value<float>();
+                var token = sensorsArray[i];
+                var sensorName = schema.GetEegSensorName(i);
+                if (token.Type != JTokenType.Null && !string.IsNullOrEmpty(sensorName))
+                    sensors[sensorName] = token.Value<float>();
             }
 
-            return new MentalCommandDataSample(timestamp, action, power);
+            #if ENABLE_QA_LOG
+            CortexLog.Info(Tag, () => $"Parsed EEG sample - timestamp: {timestamp}, counter: {counter}, sensors: {string.Join(", ", sensors.Select(kv => $"{kv.Key}:{kv.Value}"))}, markers: {markers.Count}");
+            #endif
+            return new EEGDataSample(timestamp, headsetId, sensors, counter, interpolated, rawCQ, hardwareMarker, markers);
+        }
+
+        private MentalCommandDataSample ParseMentalCommandSample(JObject data, StreamSchema _, double timestamp, string headsetId)
+        {
+            var action = data["action"]?.Value<string>() ?? string.Empty;
+            var power = data["actionPower"]?.Value<float>() ?? 0f;
+            #if ENABLE_QA_LOG
+            CortexLog.Info(Tag, () => $"Parsed Mental Command sample - timestamp: {timestamp}, action: {action}, power: {power}");
+            #endif
+            return new MentalCommandDataSample(timestamp, headsetId, action, power);
         }
     }
 }
