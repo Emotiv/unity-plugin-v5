@@ -64,6 +64,10 @@ namespace Emotiv.Cortex.Services
                     HandleStreamEvent(apiEvent, DataSampleType.MentalCommand, ParseMentalCommandSample);
                     break;
 
+                case ApiEventCode.MotionReceived:
+                    HandleStreamEvent(apiEvent, DataSampleType.Motion, ParseMotionSample);
+                    break;
+
                 case ApiEventCode.PerformanceMetricsReceived:
                     // TODO: implement when PM data format is confirmed
                     break;
@@ -410,6 +414,71 @@ namespace Emotiv.Cortex.Services
             CortexLog.Info(Tag, () => $"Parsed Mental Command sample - timestamp: {timestamp}, action: {action}, power: {power}");
             #endif
             return new MentalCommandDataSample(timestamp, headsetId, action, power);
+        }
+
+        // parse motion sample
+        private DataSample ParseMotionSample(JObject data, StreamSchema schema, double timestamp, string headsetId)
+        {
+            var counter = data["counter"]?.Value<int>() ?? 0;
+            var interpolated = data["interpolated"]?.Value<int>() ?? 0;
+            
+            var sensorsArray = data["sensors"] as JArray;
+            if (sensorsArray == null || sensorsArray.Count != schema.GetMotionSensorCount())
+            {
+                CortexLog.Warn(Tag, () => $"Motion sample sensor count mismatch - expected: {schema.GetMotionSensorCount()}, actual: {sensorsArray?.Count ?? 0}");
+                return null;
+            }
+
+            // get quaternion data Q0, Q1, Q2, Q3 base on index defined in schema
+            Quaternion4? quaternion = null;
+            if (schema.GetMotionSensorIndex("Q0") is int q0Index && q0Index != -1
+                && schema.GetMotionSensorIndex("Q1") is int q1Index && q1Index != -1
+                && schema.GetMotionSensorIndex("Q2") is int q2Index && q2Index != -1
+                && schema.GetMotionSensorIndex("Q3") is int q3Index && q3Index != -1)
+            {
+                quaternion = new Quaternion4(
+                    x: sensorsArray[q0Index].Value<float>(),
+                    y: sensorsArray[q1Index].Value<float>(),
+                    z: sensorsArray[q2Index].Value<float>(),
+                    w: sensorsArray[q3Index].Value<float>());
+            }
+
+            // get accelerometer data if available, base on index defined in schema
+            Axis3? accelerometer = null;
+            if (schema.GetMotionSensorIndex("ACCX") is int accXIndex && accXIndex != -1
+                && schema.GetMotionSensorIndex("ACCY") is int accYIndex && accYIndex != -1
+                && schema.GetMotionSensorIndex("ACCZ") is int accZIndex && accZIndex != -1)
+            {
+                accelerometer = new Axis3(
+                    x: sensorsArray[accXIndex].Value<float>(),
+                    y: sensorsArray[accYIndex].Value<float>(),
+                    z: sensorsArray[accZIndex].Value<float>());
+            }
+
+            // get magnetometer data if available, base on index defined in schema
+            Axis3? magnetometer = null;
+            if (schema.GetMotionSensorIndex("MAGX") is int magXIndex && magXIndex != -1
+                && schema.GetMotionSensorIndex("MAGY") is int magYIndex && magYIndex != -1
+                && schema.GetMotionSensorIndex("MAGZ") is int magZIndex && magZIndex != -1)
+            {
+                magnetometer = new Axis3(
+                    x: sensorsArray[magXIndex].Value<float>(),
+                    y: sensorsArray[magYIndex].Value<float>(),
+                    z: sensorsArray[magZIndex].Value<float>());
+            }
+
+            //print out parsed motion sample for QA
+            #if ENABLE_QA_LOG
+            CortexLog.Info(Tag, () =>
+            {
+                var accStr = accelerometer.HasValue ? $"ACC=({accelerometer.Value.X},{accelerometer.Value.Y},{accelerometer.Value.Z})" : "ACC=null";
+                var magStr = magnetometer.HasValue ? $"MAG=({magnetometer.Value.X},{magnetometer.Value.Y},{magnetometer.Value.Z})" : "MAG=null";
+                var quatStr = quaternion.HasValue ? $"Q=({quaternion.Value.Q0},{quaternion.Value.Q1},{quaternion.Value.Q2},{quaternion.Value.Q3})" : "Q=null";
+                return $"Parsed Motion sample - timestamp: {timestamp}, {accStr}, {magStr}, {quatStr}";
+            });
+            #endif
+
+            return new MotionDataSample(timestamp, headsetId, counter, interpolated, accelerometer, magnetometer, quaternion);
         }
     }
 }

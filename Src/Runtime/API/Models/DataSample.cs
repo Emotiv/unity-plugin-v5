@@ -143,4 +143,62 @@ namespace Emotiv.Cortex.API.Models
         public string Action { get; }
         public float Power { get; }
     }
+
+    /// <summary>
+    /// Motion data sample containing motion sensor readings and orientation data.
+    /// Note: Depending on the device and configuration, some fields may be null if the corresponding data is not available.    
+    /// MN8 only have quaternion data, no accelerometer or magnetometer data. 
+    /// Insight and EPOC have accelerometer, magnetometer data and quaternion data.
+    /// </summary>
+    public sealed class MotionDataSample : DataSample
+    {
+        public Axis3? Accelerometer { get; } // X, Y, Z axis of the accelerometer. 
+        public Axis3? Magnetometer { get; } // X, Y, Z axis of the magnetometer.  
+        public Quaternion4? Quaternion { get; }
+        public int Counter { get; }
+        public int Interpolated { get; }
+
+        public MotionDataSample(
+            double timestamp,
+            string headsetId,
+            int counter,
+            int interpolated,
+            Axis3? accelerometer,
+            Axis3? magnetometer,
+            Quaternion4? quaternion
+            ) : base(DataSampleType.Motion, timestamp, headsetId)
+        {
+            Accelerometer = accelerometer;
+            Magnetometer = magnetometer;
+            Quaternion = quaternion;
+            Counter = counter;
+            Interpolated = interpolated;
+        }
+    }
+    public readonly struct Axis3
+    {
+        public float X { get; }
+        public float Y { get; }
+        public float Z { get; }
+        public Axis3(float x, float y, float z)
+        {
+            X = x;
+            Y = y;
+            Z = z;
+        }
+    }
+    public readonly struct Quaternion4
+    {
+        public float Q0 { get; }
+        public float Q1 { get; }
+        public float Q2 { get; }
+        public float Q3 { get; }
+        public Quaternion4(float q0, float q1, float q2, float q3)
+        {
+            Q0 = q0;
+            Q1 = q1;
+            Q2 = q2;
+            Q3 = q3;
+        }
+    }
 }
