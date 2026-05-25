@@ -19,7 +19,7 @@ namespace Emotiv.Cortex.Internal
         public JObject? Data { get; set; }
 
         [JsonProperty("time")]
-        public long? TimeStamp { get; set; }
+        public long? Timestamp { get; set; }
         [JsonProperty("headsetId")]
         public string? HeadsetId { get; set; }
 

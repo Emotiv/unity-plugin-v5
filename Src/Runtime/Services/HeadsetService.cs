@@ -271,7 +271,7 @@ namespace Emotiv.Cortex.Services
             if (apiEvent == null) return;
             var headsetId = apiEvent.HeadsetId;
             if (string.IsNullOrEmpty(headsetId)) return;
-            var timestamp = apiEvent.TimeStamp ?? 0;
+            var timestamp = apiEvent.Timestamp ?? 0;
             var data = apiEvent.Data;
 
             if (data == null)
