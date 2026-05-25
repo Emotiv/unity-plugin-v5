@@ -258,15 +258,34 @@ namespace Emotiv.Cortex.Services
             }
 
             schema = new StreamSchema(eegSensors, motionSensors);
-            CortexLog.Info(Tag, () =>
-                $"Parsed schema: {eegSensors.Count} EEG sensors, {motionSensors.Count} motion sensors");
             return true;
         }
 
+        /// <summary>
+        /// Define a delegate for parsing stream samples to avoid code duplication in HandleStreamEvent
+        /// </summary>
+        /// <param name="data">The JSON data of the stream sample.</param>
+        /// <param name="schema">The data stream schema for a headset.</param>
+        /// <param name="timestamp">The timestamp of the sample.</param>
+        /// <param name="headsetId">The ID of the headset.</param>
+        /// <returns>The parsed data sample.</returns>
+        private delegate DataSample StreamSampleParser(
+            JObject data,
+            StreamSchema schema,
+            double timestamp,
+            string headsetId);
+
+        
+        /// <summary>
+        /// A helper method to handle stream events, parse the data using the provided parser, and store the latest sample. This helps to reduce code duplication for different stream types (EEG, Contact Quality, Mental Command, etc.)
+        /// </summary>
+        /// <param name="apiEvent">The API event containing the stream data.</param>
+        /// <param name="type">The type of data sample.</param>
+        /// <param name="parser">The parser delegate to convert JSON data into a DataSample.</param>
         private void HandleStreamEvent(
             ApiEvent apiEvent,
             DataSampleType type,
-            Func<JObject, StreamSchema, double, DataSample, string> parser)
+            StreamSampleParser parser)
         {
             if (apiEvent == null) return;
             var headsetId = apiEvent.HeadsetId;
