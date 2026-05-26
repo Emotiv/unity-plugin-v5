@@ -102,6 +102,9 @@ namespace Emotiv.Cortex.API.Models
     }
 
 
+    /// <summary>
+    /// EEG data sample containing raw EEG values for each EEG sensor, counter, interpolated flag, raw contact quality, hardware marker, and markers.
+    /// </summary>
     public class EEGDataSample : DataSample
     {
         public IReadOnlyDictionary<string, float> Sensors { get; }
@@ -161,6 +164,10 @@ namespace Emotiv.Cortex.API.Models
         }
     }
 
+    /// <summary>
+    /// Mental command data sample containing the detected mental command action and its power.
+    /// You also need to load a BCI profile, and train some actions, or else, the detected action will always be "neutral"
+    /// </summary>
     public class MentalCommandDataSample : DataSample
     {
         public MentalCommandDataSample(double timestamp, string headsetId, string action, float power)
@@ -176,10 +183,10 @@ namespace Emotiv.Cortex.API.Models
     /// <summary>
     /// Motion data sample containing motion sensor readings and orientation data.
     /// Note: Depending on the device and configuration, some fields may be null if the corresponding data is not available.    
-    /// MN8 only have quaternion data, no accelerometer or magnetometer data. 
-    /// Insight and EPOC have accelerometer, magnetometer data and quaternion data.
+    /// MN8 only has quaternion data, no accelerometer or magnetometer data. 
+    /// Other headsets such as Insight and EPOC have accelerometer, magnetometer data and quaternion data.
     /// </summary>
-    public sealed class MotionDataSample : DataSample
+    public class MotionDataSample : DataSample
     {
         public Axis3? Accelerometer { get; } // X, Y, Z axis of the accelerometer. 
         public Axis3? Magnetometer { get; } // X, Y, Z axis of the magnetometer.  
@@ -237,11 +244,11 @@ namespace Emotiv.Cortex.API.Models
     /// </summary>
     public class BandPowerDataSample : DataSample
     {
-        public IReadOnlyDictionary<string, float> Theta;
-        public IReadOnlyDictionary<string, float> Alpha;
-        public IReadOnlyDictionary<string, float> BetaL;
-        public IReadOnlyDictionary<string, float> BetaH;
-        public IReadOnlyDictionary<string, float> Gamma;
+        public IReadOnlyDictionary<string, float> Theta { get; }
+         public IReadOnlyDictionary<string, float> Alpha { get; }
+         public IReadOnlyDictionary<string, float> BetaL { get; }
+         public IReadOnlyDictionary<string, float> BetaH { get; }
+         public IReadOnlyDictionary<string, float> Gamma { get; }
 
         public BandPowerDataSample(
             double timestamp,
@@ -251,7 +258,7 @@ namespace Emotiv.Cortex.API.Models
             IReadOnlyDictionary<string, float> betaL,
             IReadOnlyDictionary<string, float> betaH,
             IReadOnlyDictionary<string, float> gamma
-            ) : base(DataSampleType.EEG, timestamp, headsetId)
+            ) : base(DataSampleType.BandPower, timestamp, headsetId)
         {
             Theta = theta;
             Alpha = alpha;

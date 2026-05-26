@@ -384,6 +384,9 @@ namespace Emotiv.Cortex.Services
 
         private Dictionary<string, float> ParseSensorData(JArray sensorsArray, StreamSchema schema)
         {
+            if (sensorsArray == null || sensorsArray.Count == 0)
+                throw new InvalidOperationException("Sensor data array is null or empty");
+
             var sensors = new Dictionary<string, float>(StringComparer.OrdinalIgnoreCase);
             for (int i = 0; i < schema.GetEegSensorCount() && i < sensorsArray.Count; i++)
             {
@@ -446,7 +449,7 @@ namespace Emotiv.Cortex.Services
                 return null;
             }
 
-            // get quaternion data Q0, Q1, Q2, Q3 base on index defined in schema
+            // get quaternion data Q0, Q1, Q2, Q3 based on index defined in schema
             Quaternion4? quaternion = null;
             if (schema.GetMotionSensorIndex("Q0") is int q0Index && q0Index != -1
                 && schema.GetMotionSensorIndex("Q1") is int q1Index && q1Index != -1
