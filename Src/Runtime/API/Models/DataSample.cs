@@ -293,7 +293,7 @@ namespace Emotiv.Cortex.API.Models
         public float? Raw { get; }
         public float Min { get; }
         public float Max { get; }
-        public float? LongTerm {get;}
+        public float? LongTerm {get; }
 
         public PMData(float? scaled, float? raw, float min, float max, float? longTerm)
         {
@@ -316,11 +316,11 @@ namespace Emotiv.Cortex.API.Models
     /// </summary>
     public class FacialExpressionDataSample: DataSample
     {
-        public string BlinkWink{ get;}
-        public string HorizontalEyesDirection{ get;}
-        public string UpperFaceAction{ get;}
+        public string BlinkWink{ get; }
+        public string HorizontalEyesDirection{ get; }
+        public string UpperFaceAction{ get; }
         public float  UpperFaceActionPower{ get; }
-        public string LowerFaceAction{ get;}
+        public string LowerFaceAction{ get; }
         public float LowerFaceActionPower{ get; }
 
         public FacialExpressionDataSample(

@@ -376,10 +376,10 @@ namespace Emotiv.Cortex.Services
             // Some headsets may provide separate battery info for left and right sensors,
             //  while others may provide a single overall battery percentage (such as MN8, Insight, EPOC).
             //  We will try to parse both and store them in BatteryInfo.
-            float? leftBatteryPercent = data["batteryPercentLeft"]?.Value<float?>();
-            float? rightBatteryPercent = data["batteryPercentRight"]?.Value<float?>();
+            float? batteryPercentLeft = data["batteryPercentLeft"]?.Value<float?>();
+            float? batteryPercentRight = data["batteryPercentRight"]?.Value<float?>();
             float? batteryPercent = data["batteryPercent"]?.Value<float?>();
-            return new BatteryInfo(batteryPercent, leftBatteryPercent, rightBatteryPercent);
+            return new BatteryInfo(batteryPercent, batteryPercentLeft, batteryPercentRight);
         }
 
         private Dictionary<string, float> ParseSensorData(JArray sensorsArray, StreamSchema schema)
@@ -463,7 +463,7 @@ namespace Emotiv.Cortex.Services
                     q3: sensorsArray[q3Index].Value<float>());
             }
 
-            // get accelerometer data if available, base on index defined in schema
+            // get accelerometer data if available, based on index defined in schema
             Axis3? accelerometer = null;
             if (schema.GetMotionSensorIndex("ACCX") is int accXIndex && accXIndex != -1
                 && schema.GetMotionSensorIndex("ACCY") is int accYIndex && accYIndex != -1
@@ -475,7 +475,7 @@ namespace Emotiv.Cortex.Services
                     z: sensorsArray[accZIndex].Value<float>());
             }
 
-            // get magnetometer data if available, base on index defined in schema
+            // get magnetometer data if available, based on index defined in schema
             Axis3? magnetometer = null;
             if (schema.GetMotionSensorIndex("MAGX") is int magXIndex && magXIndex != -1
                 && schema.GetMotionSensorIndex("MAGY") is int magYIndex && magYIndex != -1
