@@ -55,19 +55,28 @@ namespace Emotiv.Cortex.Services
                 case ApiEventCode.ContactQualityReceived:
                     HandleStreamEvent(apiEvent, DataSampleType.ContactQuality, ParseContactQualitySample);
                     break;
+                case ApiEventCode.EEGQualityReceived:
+                    HandleStreamEvent(apiEvent, DataSampleType.EEGQuality, ParseEegQualitySample);
+                    break;
 
                 case ApiEventCode.EEGReceived:
                     HandleStreamEvent(apiEvent, DataSampleType.EEG, ParseEegSample);
                     break;
-
                 case ApiEventCode.MentalCommandReceived:
                     HandleStreamEvent(apiEvent, DataSampleType.MentalCommand, ParseMentalCommandSample);
                     break;
-
-                case ApiEventCode.PerformanceMetricsReceived:
-                    // TODO: implement when PM data format is confirmed
+                case ApiEventCode.MotionReceived:
+                    HandleStreamEvent(apiEvent, DataSampleType.Motion, ParseMotionSample);
                     break;
-
+                case ApiEventCode.BandPowerReceived:
+                    HandleStreamEvent(apiEvent, DataSampleType.BandPower, ParseBandPowerSample);
+                    break;
+                case ApiEventCode.PerformanceMetricsReceived:
+                    HandleStreamEvent(apiEvent, DataSampleType.PerformanceMetrics, ParsePerformanceMetricsSample);
+                    break;
+                case ApiEventCode.FacialExpressionReceived:
+                    HandleStreamEvent(apiEvent, DataSampleType.FacialExpression, ParseFacialExpressionSample);
+                    break;
                 default:
                     // Ignore other events
                     break;
@@ -236,6 +245,10 @@ namespace Emotiv.Cortex.Services
                 DataSampleType.MentalCommand => "com",
                 DataSampleType.EEG => "eeg",
                 DataSampleType.PerformanceMetrics => "met",
+                DataSampleType.Motion => "mot",
+                DataSampleType.EEGQuality => "eq",
+                DataSampleType.BandPower => "pow",
+                DataSampleType.FacialExpression => "fac",
                 _ => null
             };
         }
@@ -338,18 +351,42 @@ namespace Emotiv.Cortex.Services
         {
             var signal = data["signal"]?.Value<float>() ?? 0f;
             var overall = data["overall"]?.Value<float>() ?? 0f;
+            var battery = ParseBatteryInfo(data);
 
+            var sensorsArray = data["sensors"] as JArray;
+            var sensors = ParseSensorData(sensorsArray, schema);
+            return new ContactQualityDataSample(timestamp, headsetId, sensors, overall, signal, battery);
+        }
+
+        // parse EEG quality sample
+        private DataSample ParseEegQualitySample(JObject data, StreamSchema schema, double timestamp, string headsetId)
+        {
+            var overall = data["overall"]?.Value<float>() ?? 0f;
+            var battery = ParseBatteryInfo(data);
+
+            var sampleRateQuality = data["sampleRateQuality"]?.Value<float>() ?? 0;
+
+            var sensorsArray = data["sensors"] as JArray;
+            var sensors = ParseSensorData(sensorsArray, schema);
+            return new EEGQualityDataSample(timestamp, headsetId, sensors, overall, battery, sampleRateQuality);
+        }
+
+        private BatteryInfo ParseBatteryInfo(JObject data)
+        {
             // Some headsets may provide separate battery info for left and right sensors,
             //  while others may provide a single overall battery percentage (such as MN8, Insight, EPOC).
             //  We will try to parse both and store them in BatteryInfo.
-            float? leftBatteryPercent = data["leftBatteryPercent"]?.Value<float?>();
-            float? rightBatteryPercent = data["rightBatteryPercent"]?.Value<float?>();
+            float? batteryPercentLeft = data["batteryPercentLeft"]?.Value<float?>();
+            float? batteryPercentRight = data["batteryPercentRight"]?.Value<float?>();
             float? batteryPercent = data["batteryPercent"]?.Value<float?>();
-            var battery = new BatteryInfo(batteryPercent, leftBatteryPercent, rightBatteryPercent);
+            return new BatteryInfo(batteryPercent, batteryPercentLeft, batteryPercentRight);
+        }
 
-            
+        private Dictionary<string, float> ParseSensorData(JArray sensorsArray, StreamSchema schema)
+        {
+            if (sensorsArray == null || sensorsArray.Count == 0)
+                throw new InvalidOperationException("Sensor data array is null or empty");
 
-            var sensorsArray = data["sensors"] as JArray;
             var sensors = new Dictionary<string, float>(StringComparer.OrdinalIgnoreCase);
             for (int i = 0; i < schema.GetEegSensorCount() && i < sensorsArray.Count; i++)
             {
@@ -358,7 +395,7 @@ namespace Emotiv.Cortex.Services
                 if (token.Type != JTokenType.Null && !string.IsNullOrEmpty(sensorName))
                     sensors[sensorName] = token.Value<float>();
             }
-            return new ContactQualityDataSample(timestamp, headsetId, sensors, overall, signal, battery);
+            return sensors;
         }
 
         private DataSample ParseEegSample(JObject data, StreamSchema schema, double timestamp, string headsetId)
@@ -387,18 +424,8 @@ namespace Emotiv.Cortex.Services
             }
 
             var sensorsArray = data["sensors"] as JArray;
-            var sensors = new Dictionary<string, float>(StringComparer.OrdinalIgnoreCase);
-            for (int i = 0; i < schema.GetEegSensorCount() && i < sensorsArray.Count; i++)
-            {
-                var token = sensorsArray[i];
-                var sensorName = schema.GetEegSensorName(i);
-                if (token.Type != JTokenType.Null && !string.IsNullOrEmpty(sensorName))
-                    sensors[sensorName] = token.Value<float>();
-            }
+            var sensors = ParseSensorData(sensorsArray, schema);
 
-            #if ENABLE_QA_LOG
-            CortexLog.Info(Tag, () => $"Parsed EEG sample - timestamp: {timestamp}, counter: {counter}, sensors: {string.Join(", ", sensors.Select(kv => $"{kv.Key}:{kv.Value}"))}, markers: {markers.Count}");
-            #endif
             return new EEGDataSample(timestamp, headsetId, sensors, counter, interpolated, rawCQ, hardwareMarker, markers);
         }
 
@@ -406,10 +433,133 @@ namespace Emotiv.Cortex.Services
         {
             var action = data["action"]?.Value<string>() ?? string.Empty;
             var power = data["actionPower"]?.Value<float>() ?? 0f;
-            #if ENABLE_QA_LOG
-            CortexLog.Info(Tag, () => $"Parsed Mental Command sample - timestamp: {timestamp}, action: {action}, power: {power}");
-            #endif
             return new MentalCommandDataSample(timestamp, headsetId, action, power);
         }
+
+        // parse motion sample
+        private DataSample ParseMotionSample(JObject data, StreamSchema schema, double timestamp, string headsetId)
+        {
+            var counter = data["counter"]?.Value<int>() ?? 0;
+            var interpolated = data["interpolated"]?.Value<int>() ?? 0;
+            
+            var sensorsArray = data["sensors"] as JArray;
+            if (sensorsArray == null || sensorsArray.Count != schema.GetMotionSensorCount())
+            {
+                CortexLog.Warn(Tag, () => $"Motion sample sensor count mismatch - expected: {schema.GetMotionSensorCount()}, actual: {sensorsArray?.Count ?? 0}");
+                return null;
+            }
+
+            // get quaternion data Q0, Q1, Q2, Q3 based on index defined in schema
+            Quaternion4? quaternion = null;
+            if (schema.GetMotionSensorIndex("Q0") is int q0Index && q0Index != -1
+                && schema.GetMotionSensorIndex("Q1") is int q1Index && q1Index != -1
+                && schema.GetMotionSensorIndex("Q2") is int q2Index && q2Index != -1
+                && schema.GetMotionSensorIndex("Q3") is int q3Index && q3Index != -1)
+            {
+                quaternion = new Quaternion4(
+                    q0: sensorsArray[q0Index].Value<float>(),
+                    q1: sensorsArray[q1Index].Value<float>(),
+                    q2: sensorsArray[q2Index].Value<float>(),
+                    q3: sensorsArray[q3Index].Value<float>());
+            }
+
+            // get accelerometer data if available, based on index defined in schema
+            Axis3? accelerometer = null;
+            if (schema.GetMotionSensorIndex("ACCX") is int accXIndex && accXIndex != -1
+                && schema.GetMotionSensorIndex("ACCY") is int accYIndex && accYIndex != -1
+                && schema.GetMotionSensorIndex("ACCZ") is int accZIndex && accZIndex != -1)
+            {
+                accelerometer = new Axis3(
+                    x: sensorsArray[accXIndex].Value<float>(),
+                    y: sensorsArray[accYIndex].Value<float>(),
+                    z: sensorsArray[accZIndex].Value<float>());
+            }
+
+            // get magnetometer data if available, based on index defined in schema
+            Axis3? magnetometer = null;
+            if (schema.GetMotionSensorIndex("MAGX") is int magXIndex && magXIndex != -1
+                && schema.GetMotionSensorIndex("MAGY") is int magYIndex && magYIndex != -1
+                && schema.GetMotionSensorIndex("MAGZ") is int magZIndex && magZIndex != -1)
+            {
+                magnetometer = new Axis3(
+                    x: sensorsArray[magXIndex].Value<float>(),
+                    y: sensorsArray[magYIndex].Value<float>(),
+                    z: sensorsArray[magZIndex].Value<float>());
+            }
+            return new MotionDataSample(timestamp, headsetId, counter, interpolated, accelerometer, magnetometer, quaternion);
+        }
+
+        // parse band power sample
+        private DataSample ParseBandPowerSample(JObject data, StreamSchema schema, double timestamp, string headsetId)
+        {
+            // parse theta
+            var thetaArr = data["theta"] as JArray;
+            var thetaData = ParseSensorData(thetaArr, schema);
+            // parse alpha
+            var alphaArr = data["alpha"] as JArray;
+            var alphaData = ParseSensorData(alphaArr, schema);
+            // parse beta low
+            var betaLowArr = data["betaL"] as JArray;
+            var betaLowData = ParseSensorData(betaLowArr, schema);
+            // parse beta high
+            var betaHighArr = data["betaH"] as JArray;
+            var betaHighData = ParseSensorData(betaHighArr, schema);
+            // parse gamma
+            var gammaArr = data["gamma"] as JArray;
+            var gammaData = ParseSensorData(gammaArr, schema);
+            return new BandPowerDataSample(timestamp, headsetId, thetaData, alphaData, betaLowData, betaHighData, gammaData);
+        }
+
+        // parse performance metrics sample
+        private DataSample ParsePerformanceMetricsSample(JObject data, StreamSchema _, double timestamp, string headsetId)
+        {
+            var metrics = new Dictionary<string, PMData>(StringComparer.OrdinalIgnoreCase);
+            foreach (var property in data.Properties())
+            {
+                if (property.Value is JObject metricObj)
+                {
+                    metrics[property.Name] = ParsePmData(metricObj);
+                }
+            }
+            return new PerformanceMetricsDataSample(timestamp, headsetId, metrics);
+        }
+
+        private PMData ParsePmData(JObject metricObj)
+        {
+            float? raw = metricObj["raw"]?.Type == JTokenType.Null ? null : metricObj["raw"]?.Value<float?>();
+            float? scaled = metricObj["scaled"]?.Type == JTokenType.Null ? null : metricObj["scaled"]?.Value<float?>();
+            float min = metricObj["min"]?.Value<float?>() ?? 0f;
+            float max = metricObj["max"]?.Value<float?>() ?? 0f;
+            float? longTerm = metricObj["longTerm"]?.Type == JTokenType.Null ? null : metricObj["longTerm"]?.Value<float?>();
+
+            return new PMData(
+                scaled: scaled,
+                raw: raw,
+                min: min,
+                max: max,
+                longTerm: longTerm);
+        }
+
+        // parse Facial Expression sample
+        private DataSample ParseFacialExpressionSample(JObject data, StreamSchema _, double timestamp, string headsetId)
+        {
+            var blinkWink = data["blinkWink"]?.Value<string>() ?? string.Empty;
+            var horizontalEyesDirection = data["horizontalEyesDirection"]?.Value<string>() ?? string.Empty;
+            var upperFaceAction = data["upperFaceAction"]?.Value<string>() ?? string.Empty;
+            var upperFaceActionPower = data["upperFaceActionPower"]?.Value<float>() ?? 0f;
+            var lowerFaceAction = data["lowerFaceAction"]?.Value<string>() ?? string.Empty;
+            var lowerFaceActionPower = data["lowerFaceActionPower"]?.Value<float>() ?? 0f;
+
+            return new FacialExpressionDataSample(
+                timestamp,
+                headsetId,
+                blinkWink,
+                horizontalEyesDirection,
+                upperFaceAction,
+                upperFaceActionPower,
+                lowerFaceAction,
+                lowerFaceActionPower);
+        }
+
     }
 }
