@@ -102,8 +102,6 @@ pipeline {
             }
         }
         stage('Build unity plugin release version') {
-            when {
-            }
             agent {
                 node {
                     label 'mac_m2'
