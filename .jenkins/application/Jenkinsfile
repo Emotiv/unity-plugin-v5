@@ -46,6 +46,14 @@ def clean_build_folder(builder) {
     builder.clean_build_folder()
 }
 
+def isTriggeredByUpstream(name) {
+    def upstreamPrj = currentBuild.getBuildCauses().upstreamProject[0]
+    if (upstreamPrj == null) {
+        return false
+    }
+    return upstreamPrj.toLowerCase().contains(name)
+}
+
 pipeline {
     agent none
     options { 
@@ -53,6 +61,11 @@ pipeline {
         copyArtifactPermission '*'
         parallelsAlwaysFailFast() 
     }
+    triggers {
+        upstream(upstreamProjects: """Cortex-Lib-Mobile-Unity/api-v5, Cortex-Lib-Mobile-Unity/release%2F${env.RELEASE_VERSION}""",
+        threshold: hudson.model.Result.SUCCESS)
+    }
+
     environment {
         custom_workspace = "workspace/emotiv-unity-plugin-v5"
         UNITY_PATH_MAC = "/Applications/Unity/Hub/Editor/6000.0.58f2/Unity.app/Contents/MacOS/Unity"
@@ -90,12 +103,23 @@ pipeline {
         }
         stage('Build unity plugin release version') {
             when {
-                branch 'release/**'
             }
             agent {
                 node {
                     label 'mac_m2'
                     customWorkspace env.custom_workspace
+                }
+            }
+            when {
+                beforeAgent true
+                allOf {
+                    branch 'release/**'
+                    anyOf {
+                        triggeredBy cause: "UserIdCause"
+                        expression {
+                            return isTriggeredByUpstream('cortex-lib-mobile-unity/release')
+                        }
+                    }
                 }
             }
             steps {
