@@ -13,12 +13,10 @@ namespace Emotiv.Cortex.Services
         private const string Tag = "[RecordService]";
         private bool _disposed;
 
-        private readonly CortexRuntimeContext _context;
         private readonly CortexApi _cortexApi;
 
-        public RecordService(CortexRuntimeContext context, CortexApi cortexApi)
+        public RecordService(CortexRuntimeContext _, CortexApi cortexApi)
         {
-            _context = context ?? throw new ArgumentNullException(nameof(context));
             _cortexApi = cortexApi ?? throw new ArgumentNullException(nameof(cortexApi));
         }
 
@@ -150,7 +148,7 @@ namespace Emotiv.Cortex.Services
             string recordId,
             string markerId,
             double? endTime = null,
-            JObject extras = null)
+            JObject? extras = null)
         {
             CortexLog.Info(Tag, () => $"UpdateMarkerAsync() - recordId={recordId}, markerId={markerId}");
 
@@ -246,13 +244,6 @@ namespace Emotiv.Cortex.Services
                 if (markerInfo == null)
                 {
                     return false;
-                }
-
-                // Extract and set recordId from response
-                var recordId = responseData["recordId"]?.ToString();
-                if (!string.IsNullOrEmpty(recordId))
-                {
-                    markerInfo.RecordId = recordId;
                 }
 
                 return true;

@@ -12,7 +12,7 @@ namespace Emotiv.Cortex.API.Models
         public string Label { get; set; }
 
         [JsonProperty("value")]
-        public string Value { get; set; }
+        public JToken Value { get; set; }
 
         [JsonProperty("type")]
         public string Type { get; set; }
@@ -34,13 +34,12 @@ namespace Emotiv.Cortex.API.Models
 
         [JsonProperty("port")]
         public string Port { get; set; }
-        public string RecordId { get; set; }
 
         public MarkerInfo()
         {
             MarkerId = string.Empty;
             Label = string.Empty;
-            Value = string.Empty;
+            Value = new JValue(string.Empty);
             Type = string.Empty;
             Extras = new JObject();
             OriginalStartDateTime = string.Empty;
@@ -48,7 +47,6 @@ namespace Emotiv.Cortex.API.Models
             OriginalEndDateTime = string.Empty;
             EndDateTime = string.Empty;
             Port = string.Empty;
-            RecordId = string.Empty;
         }
     }
 }
