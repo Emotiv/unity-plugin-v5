@@ -156,6 +156,7 @@ Service roles:
 - [`AuthService`](Runtime/API/Interfaces/IAuthService.cs): login state, app authorization (`GetApiInfoAsync`, `LoginAsync`, `InitAsync`).
 - [`HeadsetService`](Runtime/API/Interfaces/IHeadsetService.cs): BLE scan, headset connect/disconnect, stream subscribe, sample retrieval.
 - [`SimpleBCIService`](Runtime/API/Interfaces/ISimpleBCIService.cs): profile load and BCI training workflows.
+- [`RecordService`](Runtime/API/Interfaces/IRecordService.cs): start and stop recording, marker creation and update.
 
 Create a startup script (for example, `CortexRuntimeBootstrapper.cs`) and initialize the runtime from saved `CortexSettings`.
 
@@ -393,5 +394,93 @@ if (Runtime.Headset.TakeLatestSample(headsetId, DataSampleType.ContactQuality, o
         Debug.Log($"T7 CQ: {t7}");
     if (cqInfo.Sensors.TryGetValue("T8", out var t8))
         Debug.Log($"T8 CQ: {t8}");
+}
+```
+
+### Recording & Markers
+
+[`RecordService`](Runtime/API/Interfaces/IRecordService.cs) (`Runtime.Record`) manages session recording and marker management workflows. You can start recording sessions, create markers to label events, update markers with additional metadata or convert them to interval markers, and stop recordings.
+
+**Start a Recording Session**:
+> Start a new recording session for the active headset. Provide a title and optionally add a description and tags for organization.
+
+```csharp
+var recordResult = await Runtime.Record.StartRecordAsync(
+    headsetId: headsetId,
+    title: "Recording title",
+    description: "Record description",
+    tags: new List<string> { "tag1", "tag2" }
+);
+
+if (!recordResult.IsSuccess)
+{
+    Debug.LogError($"Failed to start record: {recordResult.Error?.Message}");
+    return;
+}
+
+var recordId = recordResult.Data.RecordId;
+Debug.Log($"Recording started with ID: {recordId}");
+```
+
+**Create a Marker**:
+> Create a marker at a specific time during an active recording. Markers label events or moments in the recording. The `value` parameter can be numeric (int or double) or string, and `time` is in milliseconds since epoch.
+
+```csharp
+double markerTime = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+var markerResult = await Runtime.Record.CreateMarkerAsync(
+    recordId: recordId,
+    label: "Marker label",
+    time: markerTime,
+    value: 1  // can be numeric (int, double) or string
+);
+
+if (!markerResult.IsSuccess)
+{
+    Debug.LogError($"Failed to create marker: {markerResult.Error?.Message}");
+}
+else
+{
+    Debug.Log($"Marker created with ID: {markerResult.Data.MarkerId}");
+}
+```
+
+**Update Marker**:
+> Update an existing marker by setting an `endTime` to convert it into an interval marker and/or add additional metadata (extras). Interval markers span a duration from their creation time to the specified end time.
+
+```csharp
+double markerEndTime = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+var updateResult = await Runtime.Record.UpdateMarkerAsync(
+    recordId: recordId,
+    markerId: markerResult.Data.MarkerId,
+    endTime: markerEndTime,  // converts to interval marker if set endTime for marker
+    extras: new Newtonsoft.Json.Linq.JObject
+    {
+        { "key1", 0.95 },
+        { "key2", 85 }
+    }
+);
+
+if (!updateResult.IsSuccess)
+{
+    Debug.LogError($"Failed to update marker: {updateResult.Error?.Message}");
+}
+else
+{
+    Debug.Log("Marker updated successfully");
+}
+```
+
+**Stop Recording Session**:
+> Stop the active recording session for the specified headset. Once stopped, no further markers can be created for this recording.
+
+```csharp
+var stopResult = await Runtime.Record.StopRecordAsync(headsetId);
+if (!stopResult.IsSuccess)
+{
+    Debug.LogError($"Failed to stop recording: {stopResult.Error?.Message}");
+}
+else
+{
+    Debug.Log("Recording stopped successfully");
 }
 ```
