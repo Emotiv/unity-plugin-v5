@@ -409,7 +409,7 @@ var recordResult = await Runtime.Record.StartRecordAsync(
     headsetId: headsetId,
     title: "Recording title",
     description: "Record description",
-    tags: new List<string> { "training", "mental_command" }
+    tags: new List<string> { "tag1", "tag2" }
 );
 
 if (!recordResult.IsSuccess)
@@ -429,7 +429,7 @@ Debug.Log($"Recording started with ID: {recordId}");
 double markerTime = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
 var markerResult = await Runtime.Record.CreateMarkerAsync(
     recordId: recordId,
-    label: "push_action",
+    label: "Marker label",
     time: markerTime,
     value: 1  // can be numeric (int, double) or string
 );
@@ -455,8 +455,8 @@ var updateResult = await Runtime.Record.UpdateMarkerAsync(
     endTime: markerEndTime,  // converts to interval marker if set endTime for marker
     extras: new Newtonsoft.Json.Linq.JObject
     {
-        { "confidence", 0.95 },
-        { "quality_score", 85 }
+        { "key1", 0.95 },
+        { "key2", 85 }
     }
 );
 
