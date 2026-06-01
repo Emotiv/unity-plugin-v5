@@ -15,6 +15,7 @@ namespace Emotiv.Cortex.API
         private IAuthService _auth;
         private IHeadsetService _headset;
         private ISimpleBCIService _simpleBci;
+        private IRecordService _record;
 
         
         /// <summary>
@@ -66,6 +67,9 @@ namespace Emotiv.Cortex.API
         public ISimpleBCIService SimpleBCI
             => _simpleBci ??= new SimpleBCIService(_context, _cortexApi);
             
+        public IRecordService Record
+            => _record ??= new RecordService(_context, _cortexApi);
+            
         public void Dispose()
         {
             _cortexApi.CortexStarted -= OnCortexConnectionStarted;
@@ -74,6 +78,8 @@ namespace Emotiv.Cortex.API
             _simpleBci?.Dispose();
             _simpleBci = null;
             _auth = null;
+            _record?.Dispose();
+            _record = null;
             _cortexApi.Dispose();
         }
     }
