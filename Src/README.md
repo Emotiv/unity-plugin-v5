@@ -423,10 +423,10 @@ Debug.Log($"Recording started with ID: {recordId}");
 ```
 
 **Create a Marker**:
-> Create a marker at a specific time during an active recording. Markers label events or moments in the recording. The `value` parameter can be numeric (int or double) or string, and `time` is in milliseconds since epoch.
+> Create a marker at a specific time during an active recording. Markers label events or moments in the recording. The `value` parameter can be numeric (int or double) or string. The `time` parameter is in seconds since Unix epoch as a `double` — fractional seconds are supported for sub-second precision (e.g., `1780460518.123456`).
 
 ```csharp
-double markerTime = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+double markerTime = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() / 1000.0;
 var markerResult = await Runtime.Record.CreateMarkerAsync(
     recordId: recordId,
     label: "Marker label",
@@ -445,10 +445,10 @@ else
 ```
 
 **Update Marker**:
-> Update an existing marker by setting an `endTime` to convert it into an interval marker and/or add additional metadata (extras). Interval markers span a duration from their creation time to the specified end time.
+> Update an existing marker by setting an `endTime` to convert it into an interval marker and/or add additional metadata (extras). Interval markers span a duration from their creation time to the specified end time. `endTime` follows the same format as `time` — seconds since Unix epoch as a `double`, with fractional seconds supported.
 
 ```csharp
-double markerEndTime = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+double markerEndTime = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() / 1000.0;
 var updateResult = await Runtime.Record.UpdateMarkerAsync(
     recordId: recordId,
     markerId: markerResult.Data.MarkerId,
