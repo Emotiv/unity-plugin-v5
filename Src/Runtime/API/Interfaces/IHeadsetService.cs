@@ -21,12 +21,12 @@ namespace Emotiv.Cortex.API
 
         /// <summary>
         /// Starts a working session with the headset with the specified headsetId. If not already connected, establishes the connection.
-        /// If streams is not null, subscribes to the specified data streams using DataSampleType (e.g., DataSampleType.DeviceInfo, DataSampleType.MentalCommand).
+        /// If streams is not null, subscribes to the specified data streams using DataSampleType (e.g., DataSampleType.ContactQuality, DataSampleType.MentalCommand).
         /// The DataSampleType will be mapped to the corresponding stream name automatically.
         /// </summary>
         /// <param name="headsetId">The ID of the headset to connect.</param>
         /// <param name="mappings">Optional. Channel mappings for the EPOC FLEX headset only.</param>
-        /// <param name="streams">Optional. List of data stream (sample) types to subscribe (e.g., DataSampleType.DeviceInfo, DataSampleType.MentalCommand).</param>
+        /// <param name="streams">Optional. List of data stream (sample) types to subscribe (e.g., DataSampleType.ContactQuality, DataSampleType.MentalCommand).</param>
         /// <returns>Success or fail result. No session info returned.</returns>
         Task<CortexResponse> ConnectHeadsetAsync(
             string headsetId,
@@ -45,7 +45,7 @@ namespace Emotiv.Cortex.API
         /// Takes the latest sample of the specified subscribed data stream type for a specific headset.
         /// </summary>
         /// <param name="headsetId">The ID of the headset.</param>
-        /// <param name="streamType">The type of the data stream (sample) (must be subscribed, e.g., DataSampleType.DeviceInfo, DataSampleType.MentalCommand).</param>
+        /// <param name="streamType">The type of the data stream (sample) (must be subscribed, e.g., DataSampleType.ContactQuality, DataSampleType.MentalCommand).</param>
         /// <param name="sample">Output parameter for the latest sample.</param>
         /// <returns>True if a sample is available; otherwise, false.</returns>
         bool TakeLatestSample(string headsetId, DataSampleType streamType, out DataSample sample);

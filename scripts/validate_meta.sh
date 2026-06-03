@@ -20,18 +20,30 @@ fi
 missing_count=0
 orphan_count=0
 
-# 1. Check for Missing .meta files (for targeted Unity asset/code types)
+# 1. Check for Missing .meta files (for all files/folders under Src)
 echo "=== Missing .meta files ==="
 while IFS= read -r -d '' asset; do
     meta_file="$asset.meta"
-    if [ ! -f "$meta_file" ]; then
+    if [ ! -e "$meta_file" ]; then
         echo "Missing -> $meta_file"
         missing_count=$((missing_count + 1))
     fi
-done < <(find "$SRC_FOLDER" -type f \( -name "*.cs" -o -name "*.dll" -o -name "*.asmdef" -o -name "*.unity" -o -name "*.prefab" \) -print0)
+done < <(
+    find "$SRC_FOLDER" \
+        -mindepth 1 \
+        \( -type f -o -type d \) \
+        ! -name "*.meta" \
+        ! -name ".DS_Store" \
+        ! -path "*/.*" \
+        ! -path "*/EmotivCortexLib.xcframework/*" \
+        ! -path "*/uniwebview/*" \
+		! -path "*/Images~" \
+		! -path "*/Images~/*" \
+        -print0
+)
 
 if [ "$missing_count" -eq 0 ]; then
-    echo "No missing .meta files found for target extensions."
+    echo "No missing .meta files found for files/folders."
 fi
 
 # 2. Check for Orphan .meta files (extra .meta without original file)
@@ -43,7 +55,15 @@ while IFS= read -r -d '' meta; do
         echo "Orphan -> $meta"
         orphan_count=$((orphan_count + 1))
     fi
-done < <(find "$SRC_FOLDER" -name "*.meta" -print0)
+done < <(
+    find "$SRC_FOLDER" \
+        -name "*.meta" \
+        ! -path "*/EmotivCortexLib.xcframework/*" \
+        ! -path "*/uniwebview/*" \
+		! -path "*/Images~" \
+		! -path "*/Images~/*" \
+        -print0
+)
 
 if [ "$orphan_count" -eq 0 ]; then
     echo "No orphan .meta files found."

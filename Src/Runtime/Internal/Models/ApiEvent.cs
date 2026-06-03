@@ -18,6 +18,11 @@ namespace Emotiv.Cortex.Internal
         [JsonProperty("data")]
         public JObject? Data { get; set; }
 
+        [JsonProperty("time")]
+        public long? Timestamp { get; set; }
+        [JsonProperty("headsetId")]
+        public string? HeadsetId { get; set; }
+
         public ApiEvent()
         {
             Label = string.Empty;

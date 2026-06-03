@@ -14,7 +14,7 @@ namespace Emotiv.Cortex.Services
     internal class AuthService : IAuthService
     {
         private const string Tag = "[AuthService]";
-        private const string CloudServerAddress = "cerebrum-dev.emotivcloud.com";
+        private const string CloudServerAddress = "cerebrum.emotivcloud.com";
 
         public bool IsCortexReady => _context.IsCortexReady;
 
