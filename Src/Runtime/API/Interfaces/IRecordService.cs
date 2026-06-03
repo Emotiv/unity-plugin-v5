@@ -35,7 +35,7 @@ namespace Emotiv.Cortex.API
         /// </summary>
         /// <param name="recordId">The ID of the recording.</param>
         /// <param name="label">The label for the marker.</param>
-        /// <param name="time">The start time (in milliseconds since 00:00:00 Thursday, 1 January 1970 UTC) of the marker.</param>
+        /// <param name="time">The start time in seconds since Unix epoch (1970-01-01T00:00:00Z). Fractional seconds are supported for sub-second precision (e.g., 1780460518.123456).</param>
         /// <param name="value">The value of the marker (can be integer or string). If it is an integer then it must be positive or zero.</param>
         /// <param name="port">Optional. The port associated with the marker.</param>
         /// <param name="extras">Optional. A JSON object that can store additional information about this marker.</param>
@@ -54,7 +54,7 @@ namespace Emotiv.Cortex.API
         /// </summary>
         /// <param name="recordId">The ID of the recording.</param>
         /// <param name="markerId">The ID of the marker to update.</param>
-        /// <param name="endTime">Optional. The end time (in milliseconds since 00:00:00 Thursday, 1 January 1970 UTC) for interval markers. If you set this value, then the marker will become an interval marker.</param>
+        /// <param name="endTime">Optional. The end time in seconds since Unix epoch (1970-01-01T00:00:00Z). Fractional seconds are supported for sub-second precision (e.g., 1780460518.123456). If you set this value, then the marker will become an interval marker.</param>
         /// <param name="extras">Optional. A JSON object that can store additional information about this marker.</param>
         /// <returns>Success or fail result with updated MarkerInfo metadata.</returns>
         Task<CortexResponse<MarkerInfo>> UpdateMarkerAsync(
