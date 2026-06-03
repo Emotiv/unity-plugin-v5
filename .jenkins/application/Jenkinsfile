@@ -1,4 +1,4 @@
-@Library('shared_jenkins_pipeline') _
+@Library('shared_jenkins_pipeline@COR-6219') _
 
 import org.emotiv.unity.UnityBuildv5
 
