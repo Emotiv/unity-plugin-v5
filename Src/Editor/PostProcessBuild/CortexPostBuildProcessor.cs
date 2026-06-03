@@ -55,18 +55,24 @@ public class CortexPostBuildProcessor
                 }
             }
 
-            // Add and link EmotivCortexLib.xcframework to main target
-            string frameworkPath = Path.Combine(pathToBuiltProject, "Frameworks/com.emotiv.cortex/Runtime/Internal/Core/Ios/EmotivCortexLib.xcframework");
-            string fileGuid = pbxProject.AddFile(frameworkPath, "Frameworks/com.emotiv.cortex/Runtime/Internal/Core/Ios/EmotivCortexLib.xcframework", PBXSourceTree.Source);
-            pbxProject.AddFileToBuild(targetGuid, fileGuid);
-            pbxProject.AddFileToBuild(unityFrameworkTargetGuid, fileGuid);
+            // Embed all required xcframeworks into the main target
+            string iosFrameworksBasePath = "Frameworks/com.emotiv.cortex/Runtime/Internal/Core/Ios";
+            string[] xcframeworkNames = new string[]
+            {
+                "EmotivCortexLib.xcframework",
+                "AmplitudeSwift.xcframework",
+                "AnalyticsConnector.xcframework",
+            };
 
-            // Add the framework to the "Embed Frameworks" build phase
-            string embedPhase = pbxProject.AddCopyFilesBuildPhase(targetGuid, "Embed Frameworks", "", "10");
-            pbxProject.AddFileToBuildSection(targetGuid, embedPhase, fileGuid);
-
-            // Ensure "Code Sign On Copy" is enabled for the framework
-            PBXProjectExtensions.AddFileToEmbedFrameworks(pbxProject, targetGuid, fileGuid);
+            foreach (string xcfwName in xcframeworkNames)
+            {
+                string frameworkPath = Path.Combine(pathToBuiltProject, iosFrameworksBasePath, xcfwName);
+                string frameworkRelativePath = iosFrameworksBasePath + "/" + xcfwName;
+                string fileGuid = pbxProject.AddFile(frameworkPath, frameworkRelativePath, PBXSourceTree.Source);
+                pbxProject.AddFileToBuild(targetGuid, fileGuid);
+                // Embed & Sign so iOS can load the dynamic framework at runtime
+                PBXProjectExtensions.AddFileToEmbedFrameworks(pbxProject, targetGuid, fileGuid);
+            }
 
             pbxProject.AddBuildProperty(targetGuid, "FRAMEWORK_SEARCH_PATHS", "$(PROJECT_DIR)/Frameworks");
             pbxProject.AddBuildProperty(targetGuid, "OTHER_LDFLAGS", "-framework EmotivCortexLib");
