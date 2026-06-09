@@ -13,6 +13,7 @@ namespace Emotiv.Cortex.Settings
         public string ClientSecret = "";
         public bool EnableDebugLog = false;
         public CortexLogLevel DebugLogLevel = CortexLogLevel.Error;
+        [HideInInspector] public string CloudServerAddress = "cerebrum.emotivcloud.com";
 
         public static CortexSettings Load()
         {
@@ -33,6 +34,7 @@ namespace Emotiv.Cortex.Settings
             {
                 EnableDebugLog = EnableDebugLog,
                 DebugLogLevel = DebugLogLevel,
+                CloudServerAddress = CloudServerAddress,
             };
 
             return config;

@@ -8,6 +8,7 @@ namespace Emotiv.Cortex.API.Models
         public string ClientSecret { get; private set; }
         public bool EnableDebugLog { get; set; } = false;
         public CortexLogLevel DebugLogLevel { get; set; } = CortexLogLevel.Error;
+        public string CloudServerAddress { get; set; } = "cerebrum.emotivcloud.com";
 
         public CortexRuntimeConfig(string clientId, string clientSecret)
         {
