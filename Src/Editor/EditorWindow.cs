@@ -158,9 +158,18 @@ namespace Emotiv.Cortex.Editor
 
         private void DrawValidationTab()
         {
+            if (_validators == null || _validators.Length < 3)
+            {
+                EditorGUILayout.HelpBox(
+                    "Validators are not initialized. Try closing and reopening this window.",
+                    MessageType.Warning);
+                if (GUILayout.Button("Retry", GUILayout.Width(80)))
+                    InitValidators();
+                return;
+            }
+
             // Re-validate SDKConfiguration in case credentials changed on the Config tab
-            if (_validators != null)
-                _validators[0].Validate();
+            _validators[0].Validate();
 
             EditorGUILayout.LabelField("Validation Center", EditorStyles.boldLabel);
             EditorGUILayout.Space(5);
