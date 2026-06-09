@@ -7,7 +7,6 @@ namespace Emotiv.Cortex.Editor.Validation
     {
         private readonly Func<string> _getClientId;
         private readonly Func<string> _getClientSecret;
-        private readonly Action _openConfigTab;
 
         private readonly List<ValidationItem> _items;
 
@@ -23,7 +22,6 @@ namespace Emotiv.Cortex.Editor.Validation
         {
             _getClientId = getClientId;
             _getClientSecret = getClientSecret;
-            _openConfigTab = openConfigTab;
 
             _items = new List<ValidationItem>
             {

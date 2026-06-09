@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Security.Cryptography;
+using System.Text;
 using System.Xml;
 using UnityEditor;
 using UnityEngine;
@@ -10,7 +12,6 @@ namespace Emotiv.Cortex.Editor.Validation
     public class AndroidValidator : IValidator
     {
         private const string ManifestRelativePath = "Plugins/Android/AndroidManifest.xml";
-        private const string GradleRelativePath = "Plugins/Android/mainTemplate.gradle";
         private const string AndroidNs = "http://schemas.android.com/apk/res/android";
         private const string UniWebViewActivityName = "com.onevcat.uniwebview.UniWebViewAuthenticationActivity";
 
@@ -36,15 +37,15 @@ namespace Emotiv.Cortex.Editor.Validation
         private readonly Func<string> _getClientId;
         private readonly List<ValidationItem> _items;
         private bool _manifestExists;
-        private bool _gradleExists;
 
         public string SectionTitle => "Android Validation";
         public PlatformStatus Status { get; private set; } = PlatformStatus.SetupRequired;
         public IReadOnlyList<ValidationItem> Items => _items;
 
         public bool HasFixes =>
-            (_manifestExists && (!_items[2].IsPassed || !_items[3].IsPassed)) ||
-            (_gradleExists && !_items[4].IsPassed);
+            _manifestExists &&
+            !string.IsNullOrWhiteSpace(_getClientId?.Invoke()) &&
+            (!_items[1].IsPassed || !_items[2].IsPassed);
 
         public AndroidValidator(Func<string> getClientId)
         {
@@ -57,66 +58,47 @@ namespace Emotiv.Cortex.Editor.Validation
                     "AndroidManifest.xml configured",
                     "Custom Main Manifest is not enabled. In Unity, go to Edit \u2192 Project Settings \u2192 Player \u2192 Android \u2192 Publishing Settings and enable 'Custom Main Manifest'."),
 
-                // 1: gradle file exists
-                new ValidationItem(
-                    "mainTemplate.gradle configured",
-                    "Custom Main Gradle Template is not enabled. In Unity, go to Edit \u2192 Project Settings \u2192 Player \u2192 Android \u2192 Publishing Settings and enable 'Custom Main Gradle Template'."),
-
-                // 2: all required permissions
+                // 1: all required permissions
                 new ValidationItem(
                     "Required permissions configured",
                     "One or more required permissions are missing from AndroidManifest.xml."),
 
-                // 3: UniWebView activity with deeplink
+                // 2: UniWebView activity with deeplink
                 new ValidationItem(
                     "UniWebView Activity configured",
-                    "UniWebViewAuthenticationActivity is missing or misconfigured in AndroidManifest.xml. Required for OAuth deeplink login."),
-
-                // 4: manifestPlaceholders in gradle
-                new ValidationItem(
-                    "Manifest Placeholders configured",
-                    "manifestPlaceholders with customScheme are missing from mainTemplate.gradle. Required for OAuth deeplink routing.")
+                    "UniWebViewAuthenticationActivity is missing or misconfigured in AndroidManifest.xml. Required for OAuth deeplink login.")
             };
         }
 
         public void Validate()
         {
             string manifestPath = GetManifestPath();
-            string gradlePath = GetGradlePath();
 
             _manifestExists = File.Exists(manifestPath);
-            _gradleExists = File.Exists(gradlePath);
-
             _items[0].IsPassed = _manifestExists;
-            _items[1].IsPassed = _gradleExists;
 
             if (_manifestExists)
             {
                 string content = File.ReadAllText(manifestPath);
 
                 var missing = GetMissingPermissions(content);
-                _items[2].IsPassed = missing.Count == 0;
-                _items[2].FailDescription = missing.Count > 0
+                _items[1].IsPassed = missing.Count == 0;
+                _items[1].FailDescription = missing.Count > 0
                     ? "Missing permissions:\n\u2022 " + string.Join("\n\u2022 ", missing)
                     : "One or more required permissions are missing from AndroidManifest.xml.";
 
-                _items[3].IsPassed = content.Contains(UniWebViewActivityName)
+                _items[2].IsPassed = content.Contains(UniWebViewActivityName)
                                      && content.Contains("android:host=\"authorize\"");
+                // check if _items[2].IsPassed is false
+                if (!_items[2].IsPassed)
+                    _items[2].FailDescription = "UniWebViewAuthenticationActivity is missing or misconfigured in AndroidManifest.xml. Required for OAuth deeplink login.";
+                
             }
             else
             {
+                _items[1].IsPassed = false;
                 _items[2].IsPassed = false;
-                _items[3].IsPassed = false;
-            }
-
-            if (_gradleExists)
-            {
-                string gradle = File.ReadAllText(gradlePath);
-                _items[4].IsPassed = gradle.Contains("customScheme");
-            }
-            else
-            {
-                _items[4].IsPassed = false;
+                _items[2].FailDescription = "AndroidManifest.xml is missing; enable 'Custom Main Manifest' to validate permissions.";
             }
 
             bool allPassed = true;
@@ -131,9 +113,6 @@ namespace Emotiv.Cortex.Editor.Validation
             if (_manifestExists)
                 PatchManifest(GetManifestPath());
 
-            if (_gradleExists)
-                PatchGradle(GetGradlePath());
-
             AssetDatabase.Refresh();
             Validate();
         }
@@ -142,9 +121,6 @@ namespace Emotiv.Cortex.Editor.Validation
 
         private static string GetManifestPath() =>
             Path.Combine(Application.dataPath, ManifestRelativePath);
-
-        private static string GetGradlePath() =>
-            Path.Combine(Application.dataPath, GradleRelativePath);
 
         private static List<string> GetMissingPermissions(string content)
         {
@@ -190,10 +166,24 @@ namespace Emotiv.Cortex.Editor.Validation
                 root.AppendChild(appEl);
             }
 
-            // Add UniWebView activity if missing
+            string scheme = ComputeScheme();
+
+            // Add or update UniWebView activity
             string activityXPath = $"activity[@android:name='{UniWebViewActivityName}']";
-            if (appEl.SelectSingleNode(activityXPath, nsMgr) == null)
-                AddUniWebViewActivity(doc, appEl);
+            XmlElement existingActivity = (XmlElement)appEl.SelectSingleNode(activityXPath, nsMgr);
+            if (existingActivity == null)
+            {
+                AddUniWebViewActivity(doc, appEl, scheme);
+            }
+            else
+            {
+                XmlElement dataEl = (XmlElement)existingActivity.SelectSingleNode(
+                    "intent-filter/data[@android:host='authorize']", nsMgr);
+                if (dataEl != null)
+                    dataEl.SetAttribute("scheme", AndroidNs, scheme);
+                else
+                    existingActivity.AppendChild(BuildOAuthIntentFilter(doc, scheme));
+            }
 
             XmlWriterSettings ws = new XmlWriterSettings
             {
@@ -207,13 +197,18 @@ namespace Emotiv.Cortex.Editor.Validation
                 doc.Save(writer);
         }
 
-        private static void AddUniWebViewActivity(XmlDocument doc, XmlElement appEl)
+        private static void AddUniWebViewActivity(XmlDocument doc, XmlElement appEl, string scheme)
         {
             XmlElement activity = doc.CreateElement("activity");
             activity.SetAttribute("name", AndroidNs, UniWebViewActivityName);
             activity.SetAttribute("exported", AndroidNs, "true");
             activity.SetAttribute("launchMode", AndroidNs, "singleTask");
+            activity.AppendChild(BuildOAuthIntentFilter(doc, scheme));
+            appEl.AppendChild(activity);
+        }
 
+        private static XmlElement BuildOAuthIntentFilter(XmlDocument doc, string scheme)
+        {
             XmlElement filter = doc.CreateElement("intent-filter");
 
             XmlElement action = doc.CreateElement("action");
@@ -229,88 +224,28 @@ namespace Emotiv.Cortex.Editor.Validation
             filter.AppendChild(catBrowsable);
 
             XmlElement data = doc.CreateElement("data");
-            data.SetAttribute("scheme", AndroidNs, "${customScheme}");
+            data.SetAttribute("scheme", AndroidNs, scheme);
             data.SetAttribute("host", AndroidNs, "authorize");
             filter.AppendChild(data);
 
-            activity.AppendChild(filter);
-            appEl.AppendChild(activity);
+            return filter;
         }
 
-        // ---- Gradle patching ----
-
-        private void PatchGradle(string gradlePath)
+        private string ComputeScheme()
         {
-            string content = File.ReadAllText(gradlePath);
-
-            if (content.Contains("customScheme"))
-                return; // already configured
-
             string clientId = _getClientId?.Invoke() ?? "";
-            string block = BuildManifestPlaceholdersBlock(clientId);
-
-            int insertAt = FindDefaultConfigClosingBrace(content);
-            if (insertAt >= 0)
-            {
-                content = content.Insert(insertAt, "\n" + block + "\n        ");
-            }
-            else
-            {
-                // defaultConfig block not found — append a standalone block at the end
-                content +=
-                    "\n// Added by Emotiv Cortex SDK — manifest placeholders for OAuth deeplink\n" +
-                    "android {\n    defaultConfig {\n" + block + "\n    }\n}\n";
-            }
-
-            File.WriteAllText(gradlePath, content);
-        }
-
-        private static string BuildManifestPlaceholdersBlock(string clientId)
-        {
             if (string.IsNullOrWhiteSpace(clientId))
+                throw new InvalidOperationException(
+                    "Client ID is not configured. Set the Client ID in the Emotiv Cortex SDK Settings window before applying fixes.");
+
+            using (MD5 md5 = MD5.Create())
             {
-                return
-                    "        // TODO: Configure Client ID in the Emotiv Cortex SDK Settings window\n" +
-                    "        // manifestPlaceholders = ['customScheme': 'emotiv-<md5_of_client_id>', 'appAuthRedirectScheme': '']";
+                byte[] hash = md5.ComputeHash(Encoding.UTF8.GetBytes(clientId));
+                var sb = new StringBuilder(32);
+                foreach (byte b in hash)
+                    sb.Append(b.ToString("x2"));
+                return "emotiv-" + sb.ToString();
             }
-
-            return
-                $"        String client_id = \"{clientId}\"\n" +
-                "        if (client_id.isEmpty()) {\n" +
-                "            System.err << \"You need to config value for client_id\"\n" +
-                "        }\n" +
-                "        else {\n" +
-                "            String value = client_id.md5()\n" +
-                "            manifestPlaceholders = [\n" +
-                "                    'customScheme': 'emotiv-' + value,\n" +
-                "                    \"appAuthRedirectScheme\": \"\"\n" +
-                "            ]\n" +
-                "        }";
-        }
-
-        /// <summary>
-        /// Returns the index of the closing brace of the first <c>defaultConfig { }</c> block,
-        /// or -1 if not found.
-        /// </summary>
-        private static int FindDefaultConfigClosingBrace(string content)
-        {
-            int start = content.IndexOf("defaultConfig", StringComparison.Ordinal);
-            if (start < 0) return -1;
-
-            int braceOpen = content.IndexOf('{', start);
-            if (braceOpen < 0) return -1;
-
-            int depth = 1;
-            int i = braceOpen + 1;
-            while (i < content.Length && depth > 0)
-            {
-                char c = content[i];
-                if (c == '{') depth++;
-                else if (c == '}') depth--;
-                i++;
-            }
-
-            return depth == 0 ? i - 1 : -1;
         }
 
     }
