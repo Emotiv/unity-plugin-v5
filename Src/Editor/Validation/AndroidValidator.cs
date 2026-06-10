@@ -87,11 +87,25 @@ namespace Emotiv.Cortex.Editor.Validation
                     ? "Missing permissions:\n\u2022 " + string.Join("\n\u2022 ", missing)
                     : "One or more required permissions are missing from AndroidManifest.xml.";
 
-                _items[2].IsPassed = content.Contains(UniWebViewActivityName)
-                                     && content.Contains("android:host=\"authorize\"");
-                // check if _items[2].IsPassed is false
+                bool activityPresent = content.Contains(UniWebViewActivityName)
+                                      && content.Contains("android:host=\"authorize\"");
+
+                string clientId = _getClientId?.Invoke() ?? "";
+                string expectedScheme = string.IsNullOrWhiteSpace(clientId) ? null : ComputeScheme();
+                bool schemeMatches = expectedScheme == null
+                                     || content.Contains($"android:scheme=\"{expectedScheme}\"");
+
+                _items[2].IsPassed = activityPresent && schemeMatches;
+
                 if (!_items[2].IsPassed)
-                    _items[2].FailDescription = "UniWebViewAuthenticationActivity is missing or misconfigured in AndroidManifest.xml. Required for OAuth deeplink login.";
+                {
+                    if (activityPresent && !schemeMatches)
+                        _items[2].FailDescription =
+                            "UniWebViewAuthenticationActivity OAuth scheme is outdated. Run Fix All to update it to match the current Client ID.";
+                    else
+                        _items[2].FailDescription =
+                            "UniWebViewAuthenticationActivity is missing or misconfigured in AndroidManifest.xml. Required for OAuth deeplink login.";
+                }
                 
             }
             else

@@ -13,10 +13,10 @@ namespace Emotiv.Cortex.Editor
         private const string SettingsAssetFileName = "EmotivCortexSettings.asset";
         private const string DefaultSettingsFolderName = "Settings";
 
-        private const string PrefClientId = "EmotivCortex_ClientId";
-        private const string PrefClientSecret = "EmotivCortex_ClientSecret";
-        private const string PrefEnableDebugLog = "EmotivCortex_EnableDebugLog";
-        private const string PrefDebugLogLevel = "EmotivCortex_DebugLogLevel";
+        private static string PrefClientId => PlayerSettings.applicationIdentifier + "_EmotivCortex_ClientId";
+        private static string PrefClientSecret => PlayerSettings.applicationIdentifier + "_EmotivCortex_ClientSecret";
+        private static string PrefEnableDebugLog => PlayerSettings.applicationIdentifier + "_EmotivCortex_EnableDebugLog";
+        private static string PrefDebugLogLevel => PlayerSettings.applicationIdentifier + "_EmotivCortex_DebugLogLevel";
 
         private int selectedTab;
         private readonly string[] tabs = { "Config", "Validation", "Help", "About" };
@@ -125,10 +125,15 @@ namespace Emotiv.Cortex.Editor
             EditorGUILayout.BeginHorizontal();
             GUILayout.FlexibleSpace();
 
-            if (GUILayout.Button("Save Configuration", GUILayout.Width(150), GUILayout.Height(30)))
+            bool canSave = !string.IsNullOrWhiteSpace(clientId) && !string.IsNullOrWhiteSpace(clientSecret);
+            using (new EditorGUI.DisabledScope(!canSave))
             {
-                SaveConfiguration();
-                EditorUtility.DisplayDialog("Success", "Configuration saved successfully!", "OK");
+                if (GUILayout.Button("Save Configuration", GUILayout.Width(150), GUILayout.Height(30)))
+                {
+                    SaveConfiguration();
+                    EditorUtility.DisplayDialog("Success", "Configuration saved successfully!", "OK");
+                    GUIUtility.ExitGUI();
+                }
             }
 
             if (GUILayout.Button("Reset to Default", GUILayout.Width(150), GUILayout.Height(30)))
@@ -141,6 +146,7 @@ namespace Emotiv.Cortex.Editor
                 {
                     ResetConfiguration();
                 }
+                GUIUtility.ExitGUI();
             }
 
             GUILayout.FlexibleSpace();
@@ -205,6 +211,7 @@ namespace Emotiv.Cortex.Editor
                         if (v.HasFixes) v.FixAll();
                     foreach (var v in _validators)
                         v.Validate();
+                    GUIUtility.ExitGUI();
                 }
             }
 
