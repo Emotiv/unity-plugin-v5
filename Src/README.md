@@ -57,59 +57,25 @@ Notes about logging behavior:
 
 Settings are saved to `Assets/Settings/EmotivCortexSettings.asset` and automatically added to Preloaded Assets in Player Settings, so your runtime initialization can load them.
 
-#### 5. Configure authentication redirect (Android manual, iOS automatic)
+#### 5. Validate configuration
 
-The SDK uses UniWebView for login and redirect handling.
+Open **Tools > Emotiv Cortex SDK** and go to the **Validation** tab.
 
-- **iOS**: UniWebView captures the redirect URL inside the app's private environment. No additional deep-link setup is required in this section.
-- **Android**: Deep linking must be configured so authentication can return to your app.
+Click **Validate All** to check the SDK configuration and platform requirements. For any failed check, click **Fix All** to apply automatic fixes.
 
-For Android, follow [Unity manual: Deep linking on Android](https://docs.unity3d.com/6000.4/Documentation/Manual/deep-linking-android.html), and make sure your project customizes both:
+> **Before using Fix All**, make sure:
+> - **Client ID** and **Client Secret** are filled in the **Config** tab.
+> - **Custom Main Manifest** (Android only) is enabled in **Player Settings > Android > Publishing Settings**.
 
-- `AndroidManifest.xml` (intent filter for the redirect URI)
-- `mainTemplate.gradle` (manifest placeholders for scheme values)
+![Emotiv Cortex SDK Validation](./Images~/cortex-settings-validation.png)
 
-> **Note:** In **Player Settings > Resolution and Presentation**, set **Application Entry Point** to **UnityPlayerActivity**.
+**Android validation** checks and fixes:
+- Required Bluetooth and location permissions in `AndroidManifest.xml`
+- `UniWebViewAuthenticationActivity` deep-link intent filter (required for OAuth redirect)
 
-Demo snippet for `AndroidManifest.xml`:
+> **Note:** After Fix All, rebuild your project to apply the manifest changes.
 
-```xml
-<application>
-    <!--Used when Application Entry is set to Activity, otherwise remove this activity block-->
-    <activity android:name="com.unity3d.player.UnityPlayerActivity"
-              android:theme="@style/UnityThemeSelector"
-              android:exported="true">
-        <intent-filter>
-            <action android:name="android.intent.action.MAIN" />
-            <category android:name="android.intent.category.LAUNCHER" />
-        </intent-filter>
-        <meta-data android:name="unityplayer.UnityActivity" android:value="true" />
-    </activity>
-    <activity
-        android:name="com.onevcat.uniwebview.UniWebViewAuthenticationActivity"
-        android:exported="true"
-        android:launchMode="singleTask">
-        <intent-filter>
-            <action android:name="android.intent.action.VIEW" />
-            <category android:name="android.intent.category.DEFAULT" />
-            <category android:name="android.intent.category.BROWSABLE" />
-            <data android:scheme="${customScheme}" android:host="authorize" />
-        </intent-filter>
-    </activity>
-</application>
-```
-
-Demo snippet for `mainTemplate.gradle`:
-
-```groovy
-// Set client_id for development environment
-String client_id = "your_application_client_id"
-String value = client_id.md5()
-manifestPlaceholders = [
-        'customScheme': 'emotiv-' + value,
-        "appAuthRedirectScheme": ""
-]
-```
+**iOS** requires no additional setup — the post-build step handles `Info.plist` automatically.
 
 ### Step 2: Grant Bluetooth Permission
 

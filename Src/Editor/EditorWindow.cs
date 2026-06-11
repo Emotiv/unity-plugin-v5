@@ -1,5 +1,7 @@
+using System.Collections.Generic;
 using System.IO;
 using Emotiv.Cortex.API.Models;
+using Emotiv.Cortex.Editor.Validation;
 using Emotiv.Cortex.Settings;
 using UnityEditor;
 using UnityEngine;
@@ -11,14 +13,20 @@ namespace Emotiv.Cortex.Editor
         private const string SettingsAssetFileName = "EmotivCortexSettings.asset";
         private const string DefaultSettingsFolderName = "Settings";
 
-        private const string PrefClientId = "EmotivCortex_ClientId";
-        private const string PrefClientSecret = "EmotivCortex_ClientSecret";
-        private const string PrefEnableDebugLog = "EmotivCortex_EnableDebugLog";
-        private const string PrefDebugLogLevel = "EmotivCortex_DebugLogLevel";
+        private static string PrefClientId => PlayerSettings.applicationIdentifier + "_EmotivCortex_ClientId";
+        private static string PrefClientSecret => PlayerSettings.applicationIdentifier + "_EmotivCortex_ClientSecret";
+        private static string PrefEnableDebugLog => PlayerSettings.applicationIdentifier + "_EmotivCortex_EnableDebugLog";
+        private static string PrefDebugLogLevel => PlayerSettings.applicationIdentifier + "_EmotivCortex_DebugLogLevel";
 
         private int selectedTab;
-        private readonly string[] tabs = { "Config", "Help", "About" };
+        private readonly string[] tabs = { "Config", "Validation", "Help", "About" };
         private Vector2 scrollPosition;
+
+        // Validation
+        private IValidator[] _validators;
+        private bool _sdkConfigFoldout = true;
+        private bool _androidFoldout = true;
+        private bool _iosFoldout = false;
 
         private string clientId = "";
         private string clientSecret = "";
@@ -38,6 +46,19 @@ namespace Emotiv.Cortex.Editor
         private void OnEnable()
         {
             LoadConfiguration();
+            InitValidators();
+        }
+
+        private void InitValidators()
+        {
+            _validators = new IValidator[]
+            {
+                new SDKConfigurationValidator(() => clientId, () => clientSecret, () => selectedTab = 0),
+                new AndroidValidator(() => clientId),
+                new IOSValidator()
+            };
+            foreach (var v in _validators)
+                v.Validate();
         }
 
         private void OnGUI()
@@ -52,9 +73,12 @@ namespace Emotiv.Cortex.Editor
                     DrawConfigTab();
                     break;
                 case 1:
-                    DrawHelpTab();
+                    DrawValidationTab();
                     break;
                 case 2:
+                    DrawHelpTab();
+                    break;
+                case 3:
                     DrawAboutTab();
                     break;
             }
@@ -101,10 +125,15 @@ namespace Emotiv.Cortex.Editor
             EditorGUILayout.BeginHorizontal();
             GUILayout.FlexibleSpace();
 
-            if (GUILayout.Button("Save Configuration", GUILayout.Width(150), GUILayout.Height(30)))
+            bool canSave = !string.IsNullOrWhiteSpace(clientId) && !string.IsNullOrWhiteSpace(clientSecret);
+            using (new EditorGUI.DisabledScope(!canSave))
             {
-                SaveConfiguration();
-                EditorUtility.DisplayDialog("Success", "Configuration saved successfully!", "OK");
+                if (GUILayout.Button("Save Configuration", GUILayout.Width(150), GUILayout.Height(30)))
+                {
+                    SaveConfiguration();
+                    EditorUtility.DisplayDialog("Success", "Configuration saved successfully!", "OK");
+                    GUIUtility.ExitGUI();
+                }
             }
 
             if (GUILayout.Button("Reset to Default", GUILayout.Width(150), GUILayout.Height(30)))
@@ -117,6 +146,7 @@ namespace Emotiv.Cortex.Editor
                 {
                     ResetConfiguration();
                 }
+                GUIUtility.ExitGUI();
             }
 
             GUILayout.FlexibleSpace();
@@ -129,6 +159,167 @@ namespace Emotiv.Cortex.Editor
                 EditorGUILayout.HelpBox(
                     "Client ID and Client Secret are required for Cortex API calls.",
                     MessageType.Warning);
+            }
+        }
+
+        private void DrawValidationTab()
+        {
+            if (_validators == null || _validators.Length < 3)
+            {
+                EditorGUILayout.HelpBox(
+                    "Validators are not initialized. Try closing and reopening this window.",
+                    MessageType.Warning);
+                if (GUILayout.Button("Retry", GUILayout.Width(80)))
+                    InitValidators();
+                return;
+            }
+
+            // Re-validate SDKConfiguration in case credentials changed on the Config tab
+            _validators[0].Validate();
+
+            EditorGUILayout.LabelField("Validation Center", EditorStyles.boldLabel);
+            EditorGUILayout.Space(5);
+
+            // ---- Platform Overview ----
+            EditorGUILayout.BeginVertical("box");
+            EditorGUILayout.LabelField("Platform Overview", EditorStyles.boldLabel);
+            EditorGUILayout.Space(3);
+
+            DrawPlatformRow("SDK Configuration", _validators[0].Status);
+            DrawPlatformRow("Android", _validators[1].Status);
+            DrawPlatformRow("iOS", _validators[2].Status);
+
+            EditorGUILayout.Space(8);
+            EditorGUILayout.BeginHorizontal();
+            GUILayout.FlexibleSpace();
+
+            if (GUILayout.Button("Validate All", GUILayout.Width(120), GUILayout.Height(28)))
+            {
+                foreach (var v in _validators)
+                    v.Validate();
+            }
+
+            bool anyFix = false;
+            foreach (var v in _validators)
+                if (v.HasFixes) { anyFix = true; break; }
+
+            using (new EditorGUI.DisabledScope(!anyFix))
+            {
+                if (GUILayout.Button("Fix All", GUILayout.Width(120), GUILayout.Height(28)))
+                {
+                    foreach (var v in _validators)
+                        if (v.HasFixes) v.FixAll();
+                    foreach (var v in _validators)
+                        v.Validate();
+                    GUIUtility.ExitGUI();
+                }
+            }
+
+            GUILayout.FlexibleSpace();
+            EditorGUILayout.EndHorizontal();
+            EditorGUILayout.EndVertical();
+
+            EditorGUILayout.Space(10);
+
+            // ---- SDK Configuration section ----
+            _sdkConfigFoldout = EditorGUILayout.Foldout(_sdkConfigFoldout, "SDK Configuration", true, EditorStyles.foldoutHeader);
+            if (_sdkConfigFoldout)
+            {
+                EditorGUILayout.BeginVertical("box");
+                DrawValidationItems(_validators[0].Items, showOpenConfig: true);
+                EditorGUILayout.EndVertical();
+            }
+
+            EditorGUILayout.Space(5);
+
+            // ---- Android Validation section ----
+            _androidFoldout = EditorGUILayout.Foldout(_androidFoldout, "Android Validation", true, EditorStyles.foldoutHeader);
+            if (_androidFoldout)
+            {
+                EditorGUILayout.BeginVertical("box");
+                DrawValidationItems(_validators[1].Items, showOpenConfig: false);
+                EditorGUILayout.EndVertical();
+            }
+
+            EditorGUILayout.Space(5);
+
+            // ---- iOS Validation section ----
+            _iosFoldout = EditorGUILayout.Foldout(_iosFoldout, "iOS Validation", true, EditorStyles.foldoutHeader);
+            if (_iosFoldout)
+            {
+                EditorGUILayout.BeginVertical("box");
+                EditorGUILayout.LabelField("Status: N/A", EditorStyles.centeredGreyMiniLabel);
+                EditorGUILayout.HelpBox(
+                    "Validation support will be available in a future release.",
+                    MessageType.Info);
+                EditorGUILayout.EndVertical();
+            }
+        }
+
+        private static void DrawPlatformRow(string platform, PlatformStatus status)
+        {
+            EditorGUILayout.BeginHorizontal();
+            EditorGUILayout.LabelField(platform, GUILayout.Width(160));
+
+            string label;
+            Color color;
+            switch (status)
+            {
+                case PlatformStatus.Ready:
+                    label = "Ready";
+                    color = new Color(0.2f, 0.7f, 0.2f);
+                    break;
+                case PlatformStatus.NotApplicable:
+                    label = "N/A";
+                    color = Color.gray;
+                    break;
+                default:
+                    label = "Setup Required";
+                    color = new Color(0.85f, 0.6f, 0.1f);
+                    break;
+            }
+
+            Color prev = GUI.color;
+            GUI.color = color;
+            EditorGUILayout.LabelField(label, EditorStyles.boldLabel);
+            GUI.color = prev;
+            EditorGUILayout.EndHorizontal();
+        }
+
+        private static void DrawValidationItems(IReadOnlyList<ValidationItem> items, bool showOpenConfig)
+        {
+            if (items == null || items.Count == 0)
+            {
+                EditorGUILayout.LabelField("No checks defined.", EditorStyles.centeredGreyMiniLabel);
+                return;
+            }
+
+            foreach (var item in items)
+            {
+                EditorGUILayout.BeginHorizontal();
+
+                GUIContent icon = item.IsPassed
+                    ? EditorGUIUtility.IconContent("TestPassed")
+                    : EditorGUIUtility.IconContent("console.warnicon.sml");
+                GUILayout.Label(icon, GUILayout.Width(20), GUILayout.Height(18));
+                EditorGUILayout.LabelField(item.Name);
+                EditorGUILayout.EndHorizontal();
+
+                if (!item.IsPassed)
+                {
+                    EditorGUI.indentLevel++;
+                    EditorGUILayout.LabelField(item.FailDescription, EditorStyles.wordWrappedMiniLabel);
+                    if (showOpenConfig && item.OpenConfig != null)
+                    {
+                        EditorGUILayout.BeginHorizontal();
+                        GUILayout.Space(15);
+                        if (GUILayout.Button("Open Config", GUILayout.Width(100)))
+                            item.OpenConfig();
+                        EditorGUILayout.EndHorizontal();
+                    }
+                    EditorGUI.indentLevel--;
+                    EditorGUILayout.Space(4);
+                }
             }
         }
 
