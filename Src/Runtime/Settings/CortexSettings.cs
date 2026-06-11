@@ -8,12 +8,12 @@ namespace Emotiv.Cortex.Settings
     public class CortexSettings : ScriptableObject
     {
         private const string Tag = nameof(CortexSettings);
+        private const string DefaultCloudServerAddress = "cerebrum.emotivcloud.com";
 
         public string ClientId = "";
         public string ClientSecret = "";
         public bool EnableDebugLog = false;
         public CortexLogLevel DebugLogLevel = CortexLogLevel.Error;
-        [HideInInspector] public string CloudServerAddress = "cerebrum.emotivcloud.com";
 
         public static CortexSettings Load()
         {
@@ -34,10 +34,28 @@ namespace Emotiv.Cortex.Settings
             {
                 EnableDebugLog = EnableDebugLog,
                 DebugLogLevel = DebugLogLevel,
-                CloudServerAddress = CloudServerAddress,
+                CloudServerAddress = LoadCloudServerAddress(),
             };
 
             return config;
+        }
+
+        private string LoadCloudServerAddress()
+        {
+            try
+            {
+                var asset = Resources.Load<TextAsset>("EmotivSDKConfig");
+                if (asset == null)
+                    return DefaultCloudServerAddress;
+
+                var json = Newtonsoft.Json.Linq.JObject.Parse(asset.text);
+                var value = json.Value<string>("cloudServerAddress");
+                return !string.IsNullOrEmpty(value) ? value : DefaultCloudServerAddress;
+            }
+            catch
+            {
+                return DefaultCloudServerAddress;
+            }
         }
     }
 }
