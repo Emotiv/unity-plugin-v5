@@ -14,6 +14,7 @@ namespace Emotiv.Cortex.Services
     internal class AuthService : IAuthService
     {
         private const string Tag = "[AuthService]";
+        private const string DefaultCloudServerAddress = "cerebrum.emotivcloud.com";
 
         public bool IsCortexReady => _context.IsCortexReady;
 
@@ -146,7 +147,7 @@ namespace Emotiv.Cortex.Services
         private void InitUniWebview(string clientId)
         {
 
-            string server = _config.CloudServerAddress;
+            string server = LoadCloudServerAddress();
             string hash = Md5(clientId);
             
             if (string.IsNullOrEmpty(hash))
@@ -178,5 +179,23 @@ namespace Emotiv.Cortex.Services
             }
         }
 #endif
+
+        private static string LoadCloudServerAddress()
+        {
+            try
+            {
+                var asset = Resources.Load<TextAsset>("EmotivSDKConfig");
+                if (asset == null)
+                    return DefaultCloudServerAddress;
+
+                var json = JObject.Parse(asset.text);
+                var value = json.Value<string>("cloudServerAddress");
+                return !string.IsNullOrEmpty(value) ? value : DefaultCloudServerAddress;
+            }
+            catch
+            {
+                return DefaultCloudServerAddress;
+            }
+        }
     }
 }
