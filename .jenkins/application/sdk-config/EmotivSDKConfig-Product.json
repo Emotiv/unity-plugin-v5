@@ -1,3 +1,4 @@
 {
-  "cloudServerAddress": "cerebrum.emotivcloud.com"
+  "cloudServerAddress": "cerebrum.emotivcloud.com",
+  "desktopRedirectUri": "http://localhost:57070/oauth/callback"
 }

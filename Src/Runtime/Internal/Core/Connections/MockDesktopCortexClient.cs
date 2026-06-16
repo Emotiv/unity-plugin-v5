@@ -9,23 +9,19 @@ namespace Emotiv.Cortex.Internal
     ///
     /// Usage:
     ///   // CortexClientFactory.Create() returns this automatically in the Editor.
-    ///   // Cast the client or keep a reference before passing it to CortexApi:
+    ///   // Cast the client or keep a reference before passing it to CortexApi
     ///
-    ///   var mock    = new MockDesktopCortexClient();
-    ///   var api     = new CortexApi(mock);
-    ///   var context = new CortexRuntimeContext();
-    ///   var config  = new CortexRuntimeConfig { ClientId = "test", ClientSecret = "secret" };
-    ///   var auth    = new AuthService(context, api, config);
-    ///
-    ///   // LoginWithAuthenticationCodeAsync will succeed without a real Cortex process.
     /// </summary>
-    public sealed class MockDesktopCortexClient : ICortexClient
+    internal sealed class MockDesktopCortexClient : ICortexClient
     {
         // ── ICortexClient events ──────────────────────────────────────────────
 
         public event EventHandler<JObject> MessageReceived;
         public event EventHandler<string>  LogReceived;
         public event EventHandler<bool>    Started;
+
+        // internal error code for testing error handling in AuthService; not a real Cortex error code
+        private const int InternalErrorCode = 399;
 
         // ── ICortexClient implementation ──────────────────────────────────────
 
@@ -49,17 +45,30 @@ namespace Emotiv.Cortex.Internal
             string requestId = request["requestId"]?.ToString();
             string method    = request["method"]?.ToString();
 
-            JObject result;
+            JObject result = null;
+            JObject error = null;
 
             switch (method)
             {
                 case "loginWithAuthenticationCode":
                     string code = request["params"]?["code"]?.ToString();
-                    CortexLog.Info("[MockDesktopCortexClient]", () => $"Received loginWithAuthenticationCode with code: {code}");
-                    result = new JObject
+                    if (string.IsNullOrEmpty(code))
                     {
-                        ["emotivId"] = "jon.snow"
-                    };
+                        CortexLog.Warn("[MockDesktopCortexClient]", () => "Received loginWithAuthenticationCode with empty authentication code");
+                        error = new JObject
+                        {
+                            ["message"] = "Invalid authentication code",
+                            ["label"]   = "InvalidAuthenticationCode",
+                            ["code"]    = InternalErrorCode
+                        };
+                    }
+                    else {
+                        CortexLog.Info("[MockDesktopCortexClient]", () => "Received loginWithAuthenticationCode with valid authentication code");
+                        result = new JObject
+                        {
+                            ["emotivId"] = "jon.snow"
+                        };
+                    }
                     break;
 
                 case "api.init":
@@ -75,8 +84,9 @@ namespace Emotiv.Cortex.Internal
                         {
                             ["applications"] = new JArray { "com.emotiv.test" },
                             ["expired"]      = false,
-                            ["validFrom"]    = "2020-05-07T07:00:00.000+07:00",
-                            ["validTo"]      = "2027-06-09T06:59:59.999+07:00"
+                            ["validFrom"]    = DateTime.UtcNow.AddDays(-1).ToString("o"),
+                            ["validTo"]      = DateTime.UtcNow.AddYears(3).ToString("o")
+                            
                         },
                         ["user"] = new JObject
                         {
@@ -91,11 +101,22 @@ namespace Emotiv.Cortex.Internal
                     break;
             }
 
-            MessageReceived?.Invoke(this, new JObject
+            var response = new JObject
             {
                 ["requestId"] = requestId,
-                ["result"]    = result
-            });
+                ["method"] = method
+            };
+
+            if (error != null)
+            {
+                response["error"] = error;
+            }
+            else
+            {
+                response["result"] = result;
+            }
+
+            MessageReceived?.Invoke(this, response);
         }
 
         public void Close()   { }

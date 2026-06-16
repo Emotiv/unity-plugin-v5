@@ -17,9 +17,7 @@ namespace Emotiv.Cortex.Services
     {
         private const string Tag = "[AuthService]";
         private const string DefaultCloudServerAddress = "cerebrum.emotivcloud.com";
-        private const string DesktopRedirectUri = "http://localhost:57070/oauth/callback";
-        private const string DesktopListenerPrefix = "http://localhost:57070/";
-        private const string DesktopCallbackPath = "/oauth/callback";
+        private const string DefaultDesktopRedirectUri = "http://localhost:57070/oauth/callback";
         private static readonly TimeSpan DesktopLoginTimeout = TimeSpan.FromMinutes(5);
 
         public bool IsCortexReady => _context.IsCortexReady;
@@ -27,12 +25,15 @@ namespace Emotiv.Cortex.Services
         private readonly CortexRuntimeContext _context;
         private readonly CortexApi _cortexApi;
         private readonly CortexRuntimeConfig _config;
+        private readonly string _cloudServerAddress;
+        private readonly string _desktopRedirectUri;
 
         public AuthService(CortexRuntimeContext context, CortexApi cortexApi, CortexRuntimeConfig config)
         {
             _context = context ?? throw new ArgumentNullException(nameof(context));
             _cortexApi = cortexApi ?? throw new ArgumentNullException(nameof(cortexApi));
             _config = config ?? throw new ArgumentNullException(nameof(config));
+            (_cloudServerAddress, _desktopRedirectUri) = LoadSdkConfig();
 
             // init for authentication flow use UniWebview on mobile platforms
 #if (UNITY_ANDROID || UNITY_IOS) && !UNITY_EDITOR
@@ -107,10 +108,10 @@ namespace Emotiv.Cortex.Services
                 }
             );
             return await tcs.Task;
-#elif UNITY_EDITOR || UNITY_STANDALONE_WIN || UNITY_STANDALONE_OSX
+#elif UNITY_EDITOR
             return await LoginWithDesktopBrowserAsync();
 #else
-            throw new NotSupportedException("Login is only supported on Android, iOS, Windows Standalone, macOS Standalone, and Unity Editor platforms");
+            throw new NotSupportedException("Login is only supported on Android, iOS, Windows Standalone, macOS Standalone platforms");
 #endif
         }
 
@@ -151,11 +152,19 @@ namespace Emotiv.Cortex.Services
             return await InitAsync();
         }
 
-#if UNITY_EDITOR || UNITY_STANDALONE_WIN || UNITY_STANDALONE_OSX
+#if UNITY_EDITOR
         private async Task<CortexResponse<AppAccessInfo>> LoginWithDesktopBrowserAsync()
         {
+            string listenerPrefix = BuildDesktopListenerPrefix(_desktopRedirectUri);
+            string callbackPath = BuildDesktopCallbackPath(_desktopRedirectUri);
+            if (string.IsNullOrEmpty(listenerPrefix) || string.IsNullOrEmpty(callbackPath))
+            {
+                string message = $"Invalid desktop redirect URI: {_desktopRedirectUri}. Please check the SDK configuration.";
+                CortexLog.Error(Tag, () => message);
+                return CortexResponse<AppAccessInfo>.Fail(new ApiError(message, -1000));
+            }
             string state = GenerateState();
-            string authorizationUrl = BuildAuthorizationUrl(_config.ClientId, DesktopRedirectUri, state);
+            string authorizationUrl = BuildAuthorizationUrl(_config.ClientId, _desktopRedirectUri, state);
 
             using (var cts = new CancellationTokenSource(DesktopLoginTimeout))
             using (var listener = new HttpListener())
@@ -164,9 +173,9 @@ namespace Emotiv.Cortex.Services
 
                 try
                 {
-                    listener.Prefixes.Add(DesktopListenerPrefix);
+                    listener.Prefixes.Add(listenerPrefix);
                     listener.Start();
-                    callbackTask = WaitForDesktopAuthorizationCodeAsync(listener, state, cts.Token);
+                    callbackTask = WaitForDesktopAuthorizationCodeAsync(listener, callbackPath, state, cts.Token);
                 }
                 catch (Exception ex)
                 {
@@ -198,7 +207,7 @@ namespace Emotiv.Cortex.Services
             }
         }
 
-        private async Task<string> WaitForDesktopAuthorizationCodeAsync(HttpListener listener, string expectedState, CancellationToken cancellationToken)
+        private async Task<string> WaitForDesktopAuthorizationCodeAsync(HttpListener listener, string expectedCallbackPath, string expectedState, CancellationToken cancellationToken)
         {
             using (cancellationToken.Register(listener.Stop))
             {
@@ -220,7 +229,7 @@ namespace Emotiv.Cortex.Services
                     }
 
                     Uri requestUri = context.Request.Url;
-                    if (!IsDesktopCallbackPath(requestUri))
+                    if (!IsDesktopCallbackPath(requestUri, expectedCallbackPath))
                     {
                         await WriteBrowserResponseAsync(
                             context.Response,
@@ -281,10 +290,10 @@ namespace Emotiv.Cortex.Services
             }
         }
 
-        private bool IsDesktopCallbackPath(Uri requestUri)
+        private bool IsDesktopCallbackPath(Uri requestUri, string expectedCallbackPath)
         {
-            string path = requestUri.AbsolutePath.TrimEnd('/');
-            return string.Equals(path, DesktopCallbackPath, StringComparison.OrdinalIgnoreCase);
+            string path = NormalizeCallbackPath(requestUri.AbsolutePath);
+            return string.Equals(path, expectedCallbackPath, StringComparison.OrdinalIgnoreCase);
         }
 
         private async Task WriteBrowserResponseAsync(HttpListenerResponse response, int statusCode, string title, string message)
@@ -364,7 +373,7 @@ namespace Emotiv.Cortex.Services
 
         private string BuildAuthorizationUrl(string clientId, string redirectUri, string state = null)
         {
-            string authorizationUrl = $"https://{CloudServerAddress}/api/oauth/authorize/?response_type=code" +
+            string authorizationUrl = $"https://{_cloudServerAddress}/api/oauth/authorize/?response_type=code" +
                         $"&client_id={Uri.EscapeDataString(clientId)}" +
                         $"&redirect_uri={Uri.EscapeDataString(redirectUri)}" +
                         "&hide_signup=1&hide_social_signin=1";
@@ -380,8 +389,6 @@ namespace Emotiv.Cortex.Services
 #if (UNITY_ANDROID || UNITY_IOS) && !UNITY_EDITOR
         private void InitUniWebview(string clientId)
         {
-
-            string server = LoadCloudServerAddress();
             string hash = Md5(clientId);
             
             if (string.IsNullOrEmpty(hash))
@@ -412,22 +419,52 @@ namespace Emotiv.Cortex.Services
         }
 #endif
 
-        private static string LoadCloudServerAddress()
+        private static (string cloudServerAddress, string desktopRedirectUri) LoadSdkConfig()
         {
             try
             {
                 var asset = Resources.Load<TextAsset>("EmotivSDKConfig");
                 if (asset == null)
-                    return DefaultCloudServerAddress;
+                    return (DefaultCloudServerAddress, DefaultDesktopRedirectUri);
 
                 var json = JObject.Parse(asset.text);
-                var value = json.Value<string>("cloudServerAddress");
-                return !string.IsNullOrEmpty(value) ? value : DefaultCloudServerAddress;
+                var cloudServerAddress = json.Value<string>("cloudServerAddress");
+                var desktopRedirectUri = json.Value<string>("desktopRedirectUri");
+
+                return (
+                    !string.IsNullOrEmpty(cloudServerAddress) ? cloudServerAddress : DefaultCloudServerAddress,
+                    !string.IsNullOrEmpty(desktopRedirectUri) ? desktopRedirectUri : DefaultDesktopRedirectUri);
             }
             catch
             {
-                return DefaultCloudServerAddress;
+                return (DefaultCloudServerAddress, DefaultDesktopRedirectUri);
             }
+        }
+
+        private string BuildDesktopListenerPrefix(string redirectUri)
+        {
+            if (Uri.TryCreate(redirectUri, UriKind.Absolute, out Uri uri))
+            {
+                return uri.GetLeftPart(UriPartial.Authority).TrimEnd('/') + "/";
+            }
+
+            return "";
+        }
+
+        private string BuildDesktopCallbackPath(string redirectUri)
+        {
+            if (Uri.TryCreate(redirectUri, UriKind.Absolute, out Uri uri))
+            {
+                return NormalizeCallbackPath(uri.AbsolutePath);
+            }
+
+            return "";
+        }
+
+        private static string NormalizeCallbackPath(string path)
+        {
+            string normalizedPath = string.IsNullOrEmpty(path) ? "/" : path.TrimEnd('/');
+            return string.IsNullOrEmpty(normalizedPath) ? "/" : normalizedPath;
         }
     }
 }
