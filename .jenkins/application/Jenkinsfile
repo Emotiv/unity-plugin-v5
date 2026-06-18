@@ -1,4 +1,4 @@
-@Library('shared_jenkins_pipeline@DOPS-209') _
+@Library('shared_jenkins_pipeline') _
 
 import org.emotiv.unity.UnityBuildv5
 
@@ -73,7 +73,7 @@ pipeline {
     stages {
         stage('Build unity plugin develop version') {
             when {
-                branch 'DOPS-209'
+                branch 'main'
             }
             environment {
                 build_type = "Debug"
