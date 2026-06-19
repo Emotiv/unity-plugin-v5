@@ -39,7 +39,7 @@ def build_unity_plugin(builder, package_version, is_build_product = false) {
     }
     builder.copy_cortex_lib_android(cortex_info[0], cortex_info[1], cortex_lib_name)
     builder.copy_cortex_lib_ios(cortex_info[0], cortex_info[1]) 
-    builder.build_unity_plugin('./Src', 'unity-plugin-v5-package-build', package_version)
+    builder.build_unity_plugin('./Src', 'unity-plugin-v5-package-build', package_version, is_build_product)
 }
 
 def clean_build_folder(builder) {
