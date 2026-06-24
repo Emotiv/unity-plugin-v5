@@ -57,7 +57,13 @@ Notes about logging behavior:
 
 Settings are saved to `Assets/Settings/EmotivCortexSettings.asset` and automatically added to Preloaded Assets in Player Settings, so your runtime initialization can load them.
 
-#### 5. Configure authentication redirect (Android manual, iOS automatic)
+#### 5. macOS build preprocessing
+
+The SDK now ships with its own editor-side build preprocess hook for macOS. It automatically removes stale `.app` output before a StandaloneOSX build and patches the Qt framework `Versions/A/Headers` folders in PackageCache so Unity's macOS build pipeline can resolve the framework symlink target correctly.
+
+Do not add a project-local `CleanBuildPreprocess.cs` for this SDK unless you are intentionally overriding the package behavior.
+
+#### 6. Configure authentication redirect (Android manual, iOS automatic)
 
 The SDK uses UniWebView for login and redirect handling.
 

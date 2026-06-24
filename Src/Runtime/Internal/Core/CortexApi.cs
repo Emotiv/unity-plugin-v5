@@ -17,7 +17,7 @@ namespace Emotiv.Cortex.Internal
     /// </summary>
     public class CortexApi : IDisposable
     {
-        private const string Tag = "[CortexApi]";
+        private const string Tag = "[CortexApi KhanhLQ3]";
 
         private sealed class PendingRequest
         {

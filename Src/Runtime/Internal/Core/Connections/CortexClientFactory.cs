@@ -15,9 +15,11 @@ namespace Emotiv.Cortex.Internal
             return new AndroidCortexConnection(logLevel);
 #elif UNITY_IOS
             return new IOSCortexConnection(logLevel);
+#elif UNITY_STANDALONE_OSX
+            return new MacOSCortexConnection(logLevel);
 #else
             throw new PlatformNotSupportedException(
-                "No Cortex client available for this platform/build symbols. Supported: UNITY_ANDROID or UNITY_IOS.");
+                "No Cortex client available for this platform/build symbols. Supported: UNITY_ANDROID, UNITY_IOS, or UNITY_STANDALONE_OSX.");
 #endif
         }
     }

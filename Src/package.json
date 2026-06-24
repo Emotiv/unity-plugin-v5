@@ -1,6 +1,6 @@
 {
   "name": "com.emotiv.cortex",
-  "version": "5.0.0",
+  "version": "5.0.6",
   "displayName": "Emotiv Cortex SDK",
   "description": "Unity SDK for Emotiv Cortex API v5 integration.",
   "unity": "2021.3",
