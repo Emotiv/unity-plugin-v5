@@ -11,6 +11,15 @@ namespace Emotiv.Cortex.API
         bool IsCortexReady { get; }
 
         /// <summary>
+        /// Gets the cached API access info from the runtime context.
+        /// </summary>
+        /// <param name="appAccessInfo">The cached <see cref="AppAccessInfo"/> value.</param>
+        /// <returns>
+        /// <c>true</c> when the API is initialized and the cached app access info has a user and <c>InitDone</c> is <c>true</c>; otherwise, <c>false</c>.
+        /// </returns>
+        bool TryGetInitializedAppAccessInfo(out AppAccessInfo appAccessInfo);
+
+        /// <summary>
         /// Get some basic information about Cortex, the client application, the user, and the license
         /// </summary>
         /// <returns>

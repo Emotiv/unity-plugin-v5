@@ -1,3 +1,4 @@
+using System;
 using Emotiv.Cortex.API.Models;
 
 namespace Emotiv.Cortex.Internal
@@ -36,6 +37,34 @@ namespace Emotiv.Cortex.Internal
             }
 
             return HeadsetType.HEADSET_TYPE_UNKNOWN;
+        }
+
+        public static HeadsetType GetHeadsetTypeFromTypeCode(string typeCode)
+        {
+            if (string.IsNullOrWhiteSpace(typeCode))
+                return HeadsetType.HEADSET_TYPE_UNKNOWN;
+
+            foreach (var (mappedTypeString, headsetType) in _headsetTypeMap)
+            {
+                if (string.Equals(typeCode.Trim(), mappedTypeString, StringComparison.OrdinalIgnoreCase))
+                    return headsetType;
+            }
+
+            return HeadsetType.HEADSET_TYPE_UNKNOWN;
+        }
+
+        public static string[] GetDefaultCqSensors(HeadsetType headsetType)
+        {
+            switch (headsetType)
+            {
+                case HeadsetType.HEADSET_TYPE_MN8:
+                    return new[] { "T7", "T8" };
+                case HeadsetType.HEADSET_TYPE_INSIGHT:
+                case HeadsetType.HEADSET_TYPE_INSIGHT2:
+                    return new[] { "AF3", "AF4", "T7", "T8", "Pz" };
+                default:
+                    return Array.Empty<string>();
+            }
         }
 
         public static bool IsEpocType(HeadsetType type)
