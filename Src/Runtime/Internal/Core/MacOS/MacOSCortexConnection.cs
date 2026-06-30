@@ -1,4 +1,4 @@
-#if UNITY_STANDALONE_OSX || UNITY_EDITOR
+#if UNITY_STANDALONE_OSX || (UNITY_EDITOR_OSX && !UNITY_IOS)
 using System;
 using System.IO;
 using System.Runtime.InteropServices;
@@ -24,11 +24,22 @@ namespace Emotiv.Cortex.Internal
         [DllImport("libdl", EntryPoint = "dlerror")]
         private static extern IntPtr dlerror();
 
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
         private delegate void cortexLib_start_delegate(StartedCallback handler);
+
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
         private delegate void cortexLib_stop_delegate();
+
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
         private delegate void cortexLib_setLogHandler_delegate(int logLevel, LogCallback handler);
+
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
         private delegate IntPtr cortexClient_create_delegate(ResponseCallback handler);
+
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
         private delegate void cortexClient_sendRequest_delegate(IntPtr client, IntPtr requestMessage, UIntPtr size);
+
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
         private delegate void cortexClient_destroy_delegate(IntPtr client);
 
         private static cortexLib_start_delegate _cortexLib_start;
@@ -46,7 +57,7 @@ namespace Emotiv.Cortex.Internal
             string contentsDir = dataPath.Replace("/Resources/Data", "");
             string appFrameworkPath = Path.Combine(contentsDir, "Frameworks", FrameworkName);
 
-#if UNITY_EDITOR
+#if UNITY_EDITOR_OSX
             var packageInfo = UnityEditor.PackageManager.PackageInfo.FindForAssembly(typeof(CortexConnectionBase).Assembly);
             string packageFrameworkPath = packageInfo != null 
                 ? Path.Combine(packageInfo.resolvedPath, "Runtime", "Internal", "Core", "MacOS", FrameworkName)
@@ -222,7 +233,7 @@ namespace Emotiv.Cortex.Internal
             }
         }
 
-#if UNITY_EDITOR
+#if UNITY_EDITOR_OSX
         private static string CopyFrameworkToTemp(string frameworkPath)
         {
             if (!Directory.Exists(frameworkPath)) return null;
@@ -263,7 +274,7 @@ namespace Emotiv.Cortex.Internal
         static partial void NativeDestroyClient(IntPtr client) => _cortexClient_destroy?.Invoke(client);
     }
 
-    // Khai báo rõ ràng class chuyên biệt cho macOS kế thừa từ class gốc để CortexClientFactory nhìn thấy
+    // A Cortex connection implementation for macOS platforms (Standalone and Editor).
     public sealed class MacOSCortexConnection : CortexConnectionBase
     {
         public MacOSCortexConnection(CortexLogLevel logLevel) : base(logLevel) { }

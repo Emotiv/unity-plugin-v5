@@ -15,9 +15,9 @@ namespace Emotiv.Cortex.Internal
             return new AndroidCortexConnection(logLevel);
 #elif UNITY_IOS
             return new IOSCortexConnection(logLevel);
-#elif UNITY_STANDALONE_OSX
+#elif UNITY_STANDALONE_OSX || UNITY_EDITOR_OSX
             return new MacOSCortexConnection(logLevel);
-#elif UNITY_EDITOR
+#elif UNITY_EDITOR_WINDOWS
             return new MockDesktopCortexClient();
 #else
             throw new PlatformNotSupportedException(
