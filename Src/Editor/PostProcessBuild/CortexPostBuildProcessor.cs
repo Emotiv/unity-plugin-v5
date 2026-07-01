@@ -4,7 +4,7 @@ using System.Diagnostics;
 using UnityEditor;
 using UnityEditor.Callbacks;
 
-#if UNITY_IOS || UNITY_EDITOR_OSX
+#if UNITY_IOS
 using UnityEditor.iOS.Xcode;
 using UnityEditor.iOS.Xcode.Extensions;
 #endif
@@ -165,7 +165,7 @@ public class CortexPostBuildProcessor
 
         if (File.Exists(frameworkBinary))
         {
-            UnityEngine.Debug.Log($"[CortexPostBuild] Unlocking extended attributes and signing binary: {frameworkBinary}");
+            UnityEngine.Debug.Log($"[CortexPostBuild] Unlocking extended attributes and preparing binary: {frameworkBinary}");
 
             // Remove quarantine attributes from the built app bundle so macOS can execute
             // the copied native binaries without blocking them.
