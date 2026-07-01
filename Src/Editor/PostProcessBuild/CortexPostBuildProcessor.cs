@@ -92,7 +92,7 @@ public class CortexPostBuildProcessor
     private static void HandleMacOSPostBuild(string pathToBuiltProject)
     {
 #if !UNITY_EDITOR_OSX
-        UnityEngine.Debug.LogWarning("[CortexPostBuild] MacOS post-build handler is only supported on macOS Editor. Skipping.");
+        UnityEngine.Debug.Log("[CortexPostBuild] MacOS post-build handler is only supported on macOS Editor. Skipping.");
         return;
 #else
         if (IsXcodeProjectExport(pathToBuiltProject))
@@ -161,6 +161,7 @@ public class CortexPostBuildProcessor
         // binary paths, so we probe the common locations.
         string frameworkBinary = Path.Combine(destFrameworkPath, "Contents", "MacOS", "EmotivCortexLib");
         if (!File.Exists(frameworkBinary)) frameworkBinary = Path.Combine(destFrameworkPath, "Versions", "Current", "EmotivCortexLib");
+        if (!File.Exists(frameworkBinary)) frameworkBinary = Path.Combine(destFrameworkPath, "Versions", "A", "EmotivCortexLib");
         if (!File.Exists(frameworkBinary)) frameworkBinary = Path.Combine(destFrameworkPath, "EmotivCortexLib");
 
         if (File.Exists(frameworkBinary))
@@ -183,9 +184,13 @@ public class CortexPostBuildProcessor
             // its bundled plugins at launch time.
             RunDirectCommand("/usr/bin/install_name_tool", $"-add_rpath \"@executable_path/../Frameworks\" \"{frameworkBinary}\"");
             RunDirectCommand("/usr/bin/install_name_tool", $"-add_rpath \"@executable_path/../PlugIns\" \"{frameworkBinary}\"");
-            UnityEngine.Debug.Log($"[CortexPostBuild] Added rpaths to framework binary: {frameworkBinary}");
 
             UnityEngine.Debug.Log($"[CortexPostBuild] SUCCESS: macOS build post-processing completed successfully!");
+        }
+        else
+        {
+            UnityEngine.Debug.LogError($"[CortexPostBuild] ERROR: Failed to locate framework binary after copy. Expected one of: {Path.Combine(destFrameworkPath, "Contents", "MacOS", "EmotivCortexLib")}, {Path.Combine(destFrameworkPath, "Versions", "Current", "EmotivCortexLib")}, {Path.Combine(destFrameworkPath, "Versions", "A", "EmotivCortexLib")}, {Path.Combine(destFrameworkPath, "EmotivCortexLib")}");
+            return;
         }
 #endif
     }

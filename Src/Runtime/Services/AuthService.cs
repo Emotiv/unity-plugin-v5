@@ -108,7 +108,7 @@ namespace Emotiv.Cortex.Services
                 }
             );
             return await tcs.Task;
-#elif UNITY_EDITOR_OSX || UNITY_STANDALONE_OSX
+#elif UNITY_EDITOR || UNITY_STANDALONE_OSX
             return await LoginWithDesktopBrowserAsync();
 #else
             throw new NotSupportedException("Login is only supported on Android, iOS, macOS Standalone and macOS Editor platforms");
@@ -152,7 +152,7 @@ namespace Emotiv.Cortex.Services
             return await InitAsync();
         }
 
-#if UNITY_EDITOR_OSX || UNITY_STANDALONE_OSX
+#if UNITY_EDITOR || UNITY_STANDALONE_OSX
         private async Task<CortexResponse<AppAccessInfo>> LoginWithDesktopBrowserAsync()
         {
             string listenerPrefix = BuildDesktopListenerPrefix(_desktopRedirectUri);
