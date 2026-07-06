@@ -58,10 +58,28 @@ namespace Emotiv.Cortex.Internal
             string appFrameworkPath = Path.Combine(contentsDir, "Frameworks", FrameworkName);
 
 #if UNITY_EDITOR_OSX
-            var packageInfo = UnityEditor.PackageManager.PackageInfo.FindForAssembly(typeof(CortexConnectionBase).Assembly);
-            string packageFrameworkPath = packageInfo != null 
-                ? Path.Combine(packageInfo.resolvedPath, "Runtime", "Internal", "Core", "MacOS", FrameworkName)
-                : Path.Combine(Path.GetDirectoryName(dataPath), "Packages", "com.emotiv.cortex", "Runtime", "Internal", "Core", "MacOS", FrameworkName);
+            string packageFrameworkPath = null;
+            try
+            {
+                var t = Type.GetType("UnityEditor.PackageManager.PackageInfo, UnityEditor");
+                var m = t?.GetMethod("FindForAssembly", new[] { typeof(System.Reflection.Assembly) });
+                var pi = m?.Invoke(null, new object[] { typeof(CortexConnectionBase).Assembly });
+                var resolvedPath = t?.GetProperty("resolvedPath")?.GetValue(pi) as string;
+                if (!string.IsNullOrEmpty(resolvedPath))
+                {
+                    packageFrameworkPath = Path.Combine(resolvedPath, "Runtime", "Internal", "Core", "MacOS", FrameworkName);
+                }
+            }
+            catch
+            {
+                // UnityEditor assembly may not be referenced by the runtime asmdef; fall back to Packages/ path.
+            }
+
+            if (string.IsNullOrEmpty(packageFrameworkPath))
+            {
+                packageFrameworkPath = Path.Combine(Path.GetDirectoryName(dataPath), "Packages", "com.emotiv.cortex", "Runtime", "Internal", "Core", "MacOS", FrameworkName);
+            }
+
             string tempFrameworkPath = CopyFrameworkToTemp(packageFrameworkPath);
             string[] candidates = tempFrameworkPath != null
                 ? new[] { appFrameworkPath, tempFrameworkPath, packageFrameworkPath }
