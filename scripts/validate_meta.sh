@@ -39,6 +39,9 @@ done < <(
         ! -path "*/uniwebview/*" \
 		! -path "*/Images~" \
 		! -path "*/Images~/*" \
+        ! -path "*/*.bundle/*" \
+        ! -path "*/*.framework/*" \
+        ! -path "*/QtFrameworks/*" \
         -print0
 )
 
