@@ -40,7 +40,7 @@ To learn how to register your Cortex App ID and begin development, refer to this
 
 After package installation, configure SDK settings in the Unity Editor:
 
-1. Open **Tools > Emotiv Cortex SDK**.
+1. Open **Tools > Emotiv Cortex SDK > Configuration**.
 2. In the **Config** tab, enter your **Client ID** and **Client Secret**.
 3. (Optional) Enable **Debug Log** and choose a log level.
 4. Click **Save Configuration**.
@@ -112,9 +112,11 @@ foreach (var permission in permissions)
 
 ---
 
-### Step 3: Bootstrap Runtime Manager
+### Step 3: Add the Bootstrapper
 
-[`CortexRuntimeManager`](Runtime/API/CortexRuntimeManager.cs) is the SDK entry point and lifecycle owner. It configures SDK logging, creates the Cortex API connection, and lazily exposes service instances.
+[`CortexRuntimeBootstrapper`](Runtime/API/CortexRuntimeBootstrapper.cs) owns the SDK runtime and keeps it alive across scene transitions. Use **Tools > Emotiv Cortex SDK > Add Bootstrapper to Current Scene** to add it to your scene from the editor.
+
+![Add Cortex Runtime Bootstrapper](./Images~/add-cortex-runtime-bootstrapper.png)
 
 Service roles:
 
@@ -124,58 +126,32 @@ Service roles:
 - [`SimpleBCIService`](Runtime/API/Interfaces/ISimpleBCIService.cs): profile load and BCI training workflows.
 - [`RecordService`](Runtime/API/Interfaces/IRecordService.cs): start and stop recording, marker creation and update.
 
-Create a startup script (for example, `CortexRuntimeBootstrapper.cs`) and initialize the runtime from saved `CortexSettings`.
+The bootstrapper is scene-based. Add it to your first scene, then access `CortexRuntimeBootstrapper.CortexRuntime` from other scripts once the scene loads.
 
 > **Note:** Handle Bluetooth permission requests in **Step 2: Grant Bluetooth Permission**.
 
 ```csharp
 using Emotiv.Cortex.API;
-using Emotiv.Cortex.Settings;
 using UnityEngine;
 
-public sealed class CortexRuntimeBootstrapper : MonoBehaviour
+public sealed class GameController : MonoBehaviour
 {
-    public static ICortexRuntimeManager Runtime { get; private set; }
-    private static CortexRuntimeBootstrapper _instance;
-
-    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
-    private static void CreateOnAppLoad()
+    private async void Start()
     {
-        if (_instance != null) return;
-
-        var bootstrapObject = new GameObject("CortexRuntimeBootstrapper");
-        _instance = bootstrapObject.AddComponent<CortexRuntimeBootstrapper>();
-        DontDestroyOnLoad(bootstrapObject);
-    }
-
-    private void Awake()
-    {
-        if (_instance != null && _instance != this)
+        while (CortexRuntimeBootstrapper.CortexRuntime == null)
         {
-            Destroy(gameObject);
-            return;
+            await System.Threading.Tasks.Task.Delay(1000);
         }
 
-        _instance = this;
-        DontDestroyOnLoad(gameObject);
-
-        if (Runtime != null) return;
-
-        // On Android, make sure Bluetooth permissions are requested in Step 2 before runtime usage.
-
-        var settings = CortexSettings.Load();
-        if (settings == null)
+        var result = await CortexRuntimeBootstrapper.CortexRuntime.Auth.GetApiInfoAsync();
+        if (result.IsSuccess)
         {
-            Debug.LogError("EmotivCortexSettings asset not found. Configure it via Tools > Emotiv Cortex SDK.");
-            return;
+            Debug.Log("Cortex runtime is ready.");
         }
-
-        Runtime = new CortexRuntimeManager(settings.ToRuntimeConfig());
     }
 }
 ```
-
-In the next steps, use `CortexRuntimeBootstrapper.Runtime` as your shared runtime instance.
+Use `CortexRuntimeBootstrapper.CortexRuntime` as your shared runtime instance.
 
 ---
 
@@ -189,7 +165,7 @@ In the next steps, use `CortexRuntimeBootstrapper.Runtime` as your shared runtim
 Below is the key logic:
 
 ```csharp
-public sealed class CortexRuntimeBootstrapper : MonoBehaviour
+public sealed class GameController : MonoBehaviour
 {
     private async void Start()
     {
@@ -229,6 +205,16 @@ public sealed class CortexRuntimeBootstrapper : MonoBehaviour
 ---
 
 ### Step 5: Scan & Connect Headset
+
+After authorization, you can use a real Emotiv headset or the Virtual Headset Simulator for development. The simulator is configured from the Inspector at runtime, and you must enable **Virtual Headset Manager** on [`CortexRuntimeBootstrapper`](Runtime/API/CortexRuntimeBootstrapper.cs) first.
+
+![Virtual Headset Manager](./Images~/virtual-headsets-manager.png)
+
+The simulator supports MN8, Insight v1.0, and Insight v2.0 on macOS first. Windows support is still in development.
+
+When you create a virtual headset, it uses the selected headset type and name, starts with `powerOn` off, and sets contact quality to 4 for all sensors. Once created, you can update battery level, contact quality, mental command action, and power, or turn it on/off and delete it from the list.
+
+When a virtual headset is on, it is returned by [`GetHeadsets()`](Runtime/API/Interfaces/IHeadsetService.cs) on `HeadsetService`.
 
 To use an Emotiv headset, follow these steps to scan for available devices, connect to one, and start receiving data streams.
 

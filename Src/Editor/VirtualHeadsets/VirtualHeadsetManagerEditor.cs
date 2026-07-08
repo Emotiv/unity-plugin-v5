@@ -37,7 +37,7 @@ namespace Emotiv.Cortex.Editor.VirtualHeadsets
             EditorGUILayout.Space(4);
 
             EditorGUILayout.HelpBox(
-                "This component binds to the CortexRuntimeBootstrapper on the same prefab, or to the current runtime if one already exists. The runtime service only works after login and InitDone.",
+                "This component binds to the CortexRuntimeBootstrapper on the same GameObject, or to the current runtime if one already exists. The runtime service only works after login and InitDone.",
                 MessageType.Info);
 
             serializedObject.ApplyModifiedProperties();

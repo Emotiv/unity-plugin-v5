@@ -5,6 +5,27 @@ using Emotiv.Cortex.Internal;
 
 namespace Emotiv.Cortex.API
 {
+    /// <summary>
+    /// Initializes and manages the Cortex runtime lifecycle throughout the game.
+    /// 
+    /// This bootstrap component holds and manages an instance of <see cref="CortexRuntimeManager"/>,
+    /// ensuring it persists across scene transitions using <see cref="Object.DontDestroyOnLoad(Object)"/>.
+    /// The bootstrapper follows a singleton pattern and automatically initializes the runtime on startup.
+    /// 
+    /// <h3>Features:</h3>
+    /// <list type="bullet">
+    /// <item><description>Singleton pattern - only one instance persists across all scenes</description></item>
+    /// <item><description>Automatic runtime initialization during Start()</description></item>
+    /// <item><description>Optional Android Bluetooth permission handling with configurable retry logic</description></item>
+    /// <item><description>Optional VirtualHeadsetManager binding for headset emulation (disabled by default)</description></item>
+    /// </list>
+    /// 
+    /// <h3>Usage Example:</h3>
+    /// <code>
+    /// // Add the bootstrapper to a scene, then access the shared runtime from any script.
+    /// var runtime = CortexRuntimeBootstrapper.CortexRuntime;
+    /// </code>
+    /// </summary>
     [DefaultExecutionOrder(-100)]
     [DisallowMultipleComponent]
     public sealed class CortexRuntimeBootstrapper : MonoBehaviour
@@ -19,10 +40,19 @@ namespace Emotiv.Cortex.API
         [SerializeField, Min(0)]
         private int _bluetoothPermissionMaxRetryCount = 3;
 
+        /// <summary>
+        /// Gets the Cortex runtime manager instance. Returns null until initialization completes.
+        /// </summary>
         public static ICortexRuntimeManager CortexRuntime => _instance?._runtime;
 
+        /// <summary>
+        /// Gets whether virtual headset emulation is enabled (default: false).
+        /// </summary>
         public bool EnableVirtualHeadsetManager => _enableVirtualHeadsetManager;
 
+        /// <summary>
+        /// Gets the maximum retry count for Android Bluetooth permission requests (default: 3).
+        /// </summary>
         public int BluetoothPermissionMaxRetryCount => Mathf.Max(0, _bluetoothPermissionMaxRetryCount);
 
         private void Awake()
@@ -239,9 +269,7 @@ namespace Emotiv.Cortex.API
         }
 
         /// <summary>
-        /// Ensures a CortexRuntimeBootstrapper instance exists. If one doesn't exist, attempts to load
-        /// from Resources/CortexRuntimeBootstrapper.prefab. If that fails, creates one at runtime.
-        /// This is useful for runtime initialization when the bootstrapper wasn't added to the scene.
+        /// Ensures a CortexRuntimeBootstrapper instance exists. Creates one at runtime if not found.
         /// </summary>
         public static void EnsureBootstrapper()
         {
@@ -250,19 +278,9 @@ namespace Emotiv.Cortex.API
                 return;
             }
 
-            // Try to load from Resources/CortexRuntimeBootstrapper.prefab
-            var prefab = Resources.Load<CortexRuntimeBootstrapper>("CortexRuntimeBootstrapper");
-            if (prefab != null)
-            {
-                Instantiate(prefab);
-                CortexLog.Info(Tag, () => "CortexRuntimeBootstrapper instantiated from prefab.");
-                return;
-            }
-
-            // Fallback: Create at runtime
             var obj = new GameObject("CortexRuntimeBootstrapper");
             obj.AddComponent<CortexRuntimeBootstrapper>();
-            CortexLog.Warn(Tag, () => "CortexRuntimeBootstrapper prefab not found. Creating instance at runtime. Consider adding the prefab to your first scene.");
+            CortexLog.Info(Tag, () => "CortexRuntimeBootstrapper created at runtime. Add it to your first scene for a scene-based setup.");
         }
         
     }

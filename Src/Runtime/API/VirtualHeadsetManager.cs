@@ -9,6 +9,30 @@ using Emotiv.Cortex.Internal;
 
 namespace Emotiv.Cortex.API
 {
+    /// <summary>
+    /// Manages virtual headset emulation within the Cortex runtime environment.
+    /// 
+    /// This component provides runtime control over virtual headsets in the Inspector during play mode.
+    /// Virtual headsets allow for testing and development without physical hardware connected.
+    /// 
+    /// <h3>Features:</h3>
+    /// <list type="bullet">
+    /// <item><description>Create, update, turn on/off, and delete virtual headsets</description></item>
+    /// <item><description>Automatic refresh of virtual headset list every 5 seconds (configurable)</description></item>
+    /// <item><description>Access to virtual headset configurations and status</description></item>
+    /// </list>
+    /// 
+    /// <h3>Setup:</h3>
+    /// Enable this manager via <see cref="CortexRuntimeBootstrapper.EnableVirtualHeadsetManager"/> in the Inspector.
+    /// Virtual headset management is disabled by default.
+    /// 
+    /// <h3>Requirements:</h3>
+    /// <list type="bullet">
+    /// <item><description>User must be authenticated and logged in</description></item>
+    /// <item><description>Runtime initialization must be complete</description></item>
+    /// <item><description>CortexRuntimeBootstrapper must have virtual headset manager enabled</description></item>
+    /// </list>
+    /// </summary>
     [DisallowMultipleComponent]
     public sealed class VirtualHeadsetManager : MonoBehaviour
     {
@@ -161,7 +185,7 @@ namespace Emotiv.Cortex.API
         {
             return HasRuntime
                 && _runtime.Auth != null
-                && _runtime.Auth.TryGetInitializedAppAccessInfo(out var appAccessInfo);
+                && _runtime.Auth.TryGetInitializedAppAccessInfo(out _);
         }
 
         private async Task RefreshVirtualHeadsetsAsync()

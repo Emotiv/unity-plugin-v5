@@ -43,8 +43,8 @@ namespace Emotiv.Cortex.Services
 
         public bool TryGetInitializedAppAccessInfo(out AppAccessInfo appAccessInfo)
         {
-            appAccessInfo = _context.AppAccessInfo ?? new AppAccessInfo();
-            return appAccessInfo.User != null && appAccessInfo.InitDone;
+            appAccessInfo = _context.AppAccessInfo;
+             return appAccessInfo != null && appAccessInfo.User != null && appAccessInfo.InitDone;
         }
         
         public async Task<CortexResponse<AppAccessInfo>> GetApiInfoAsync()
