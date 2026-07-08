@@ -1,3 +1,4 @@
+using System;
 using Emotiv.Cortex.Settings;
 using UnityEngine;
 using Emotiv.Cortex.Internal;
@@ -15,9 +16,14 @@ namespace Emotiv.Cortex.API
         [SerializeField]
         private bool _enableVirtualHeadsetManager = false;
 
+        [SerializeField, Min(0)]
+        private int _bluetoothPermissionMaxRetryCount = 3;
+
         public static ICortexRuntimeManager CortexRuntime => _instance?._runtime;
 
         public bool EnableVirtualHeadsetManager => _enableVirtualHeadsetManager;
+
+        public int BluetoothPermissionMaxRetryCount => Mathf.Max(0, _bluetoothPermissionMaxRetryCount);
 
         private void Awake()
         {
@@ -35,8 +41,15 @@ namespace Emotiv.Cortex.API
 
         private async void Start()
         {
-            await EnsureRuntimeAsync();
-            BindVirtualHeadsetManager();
+            try
+            {
+                await EnsureRuntimeAsync();
+                BindVirtualHeadsetManager();
+            }
+            catch (Exception ex)
+            {
+                CortexLog.Error(Tag, () => $"Failed to initialize runtime: {ex}");
+            }
         }
 
         private void OnEnable()
@@ -69,7 +82,7 @@ namespace Emotiv.Cortex.API
 #if UNITY_ANDROID
             if (!await EnsureBluetoothPermissionsAsync())
             {
-                CortexLog.Warn(Tag, () => "Bluetooth permissions not granted. Cannot initialize Emotiv Cortex runtime.");
+                CortexLog.Error(Tag, () => "Bluetooth permissions not granted. Cannot initialize Emotiv Cortex runtime.");
                 return;
             }
             else
@@ -168,15 +181,47 @@ namespace Emotiv.Cortex.API
             {
                 if (!UnityEngine.Android.Permission.HasUserAuthorizedPermission(permission))
                 {
-                    UnityEngine.Android.Permission.RequestUserPermission(permission);
-                    while (!UnityEngine.Android.Permission.HasUserAuthorizedPermission(permission))
+                    if (!await RequestPermissionAsync(permission, BluetoothPermissionMaxRetryCount))
                     {
-                        await System.Threading.Tasks.Task.Delay(100);
+                        CortexLog.Error(Tag, () => $"Required Android permission denied: {permission}. Cannot initialize Emotiv Cortex runtime.");
+                        return false;
                     }
                 }
             }
 
             return HasAllPermissions();
+        }
+
+        private static async System.Threading.Tasks.Task<bool> RequestPermissionAsync(string permission, int maxRetryCount)
+        {
+            if (UnityEngine.Android.Permission.HasUserAuthorizedPermission(permission))
+            {
+                return true;
+            }
+
+            for (var attempt = 0; attempt <= maxRetryCount; attempt++)
+            {
+                var tcs = new System.Threading.Tasks.TaskCompletionSource<bool>(System.Threading.Tasks.TaskCreationOptions.RunContinuationsAsynchronously);
+                var callbacks = new UnityEngine.Android.PermissionCallbacks();
+
+                callbacks.PermissionGranted += _ => tcs.TrySetResult(true);
+                callbacks.PermissionDenied += _ => tcs.TrySetResult(false);
+                callbacks.PermissionDeniedAndDontAskAgain += _ => tcs.TrySetResult(false);
+
+                UnityEngine.Android.Permission.RequestUserPermission(permission, callbacks);
+
+                if (await tcs.Task)
+                {
+                    return true;
+                }
+
+                if (attempt < maxRetryCount)
+                {
+                    CortexLog.Info(Tag, () => $"Android permission denied: {permission}. Retrying ({attempt + 1}/{maxRetryCount}).");
+                }
+            }
+
+            return false;
         }
 #endif
 

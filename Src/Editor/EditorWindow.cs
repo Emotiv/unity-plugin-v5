@@ -51,7 +51,7 @@ namespace Emotiv.Cortex.Editor
         public static void AddBootstrapperToCurrentScene()
         {
             // Check if bootstrapper already exists in the scene
-            var existingBootstrapper = FindObjectOfType<CortexRuntimeBootstrapper>();
+            var existingBootstrapper = Object.FindFirstObjectByType<CortexRuntimeBootstrapper>(FindObjectsInactive.Include);
             if (existingBootstrapper != null)
             {
                 EditorUtility.DisplayDialog(
@@ -393,7 +393,7 @@ namespace Emotiv.Cortex.Editor
             EditorGUILayout.BeginHorizontal();
             
             // Disable button if bootstrapper already exists in the scene
-            var existingBootstrapper = FindObjectOfType<CortexRuntimeBootstrapper>();
+            var existingBootstrapper = Object.FindFirstObjectByType<CortexRuntimeBootstrapper>(FindObjectsInactive.Include);
             using (new EditorGUI.DisabledScope(existingBootstrapper != null))
             {
                 if (GUILayout.Button("Add Bootstrapper to Current Scene", GUILayout.Height(30)))

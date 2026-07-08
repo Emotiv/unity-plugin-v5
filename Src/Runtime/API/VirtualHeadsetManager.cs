@@ -21,6 +21,7 @@ namespace Emotiv.Cortex.API
         private readonly Dictionary<string, VirtualHeadset> _headsetById = new Dictionary<string, VirtualHeadset>(StringComparer.OrdinalIgnoreCase);
         private ICortexRuntimeManager _runtime;
         private Coroutine _refreshCoroutine;
+        private Task _refreshTask;
 
         public bool HasRuntime => _runtime != null;
 
@@ -45,6 +46,7 @@ namespace Emotiv.Cortex.API
             _runtime = runtime;
             if (HasRuntime)
             {
+                RefreshVirtualHeadsets();
                 StartRefreshLoop();
             }
             else
@@ -83,7 +85,13 @@ namespace Emotiv.Cortex.API
                 return;
             }
 
-            _ = RefreshVirtualHeadsetsAsync();
+            if (_refreshTask != null && !_refreshTask.IsCompleted)
+            {
+                CortexLog.Info(Tag, () => "RefreshVirtualHeadsets() is already in progress.");
+                return;
+            }
+
+            _refreshTask = RefreshVirtualHeadsetsAsync();
         }
 
         public void CreateVirtualHeadset(string type, string name)
@@ -158,19 +166,30 @@ namespace Emotiv.Cortex.API
 
         private async Task RefreshVirtualHeadsetsAsync()
         {
-            if (!HasRuntime)
+            try
             {
-                return;
-            }
+                if (!HasRuntime)
+                {
+                    return;
+                }
 
-            var result = await _runtime.VirtualHeadset.GetVirtualHeadsetsAsync();
-            if (!result.IsSuccess)
+                var result = await _runtime.VirtualHeadset.GetVirtualHeadsetsAsync();
+                if (!result.IsSuccess)
+                {
+                    CortexLog.Error(Tag, () => $"Failed to refresh virtual headsets: {result.Error?.Message}");
+                    return;
+                }
+
+                ReplaceCache(result.Data);
+            }
+            catch (Exception ex)
             {
-                CortexLog.Error(Tag, () => $"Failed to refresh virtual headsets: {result.Error?.Message}");
-                return;
+                CortexLog.Error(Tag, () => $"RefreshVirtualHeadsetsAsync() threw: {ex.Message}");
             }
-
-            ReplaceCache(result.Data);
+            finally
+            {
+                _refreshTask = null;
+            }
         }
 
         private async Task CreateVirtualHeadsetAsync(string type, string name)
@@ -226,12 +245,11 @@ namespace Emotiv.Cortex.API
         private async Task SetPowerStateAsync(string headsetId, bool isPoweredOn)
         {
             var config = GetConfig(headsetId);
+            // if no  config exists, return without creating a new one, as we don't want to create a new headset just to set the power state
             if (config == null)
             {
-                config = new VirtualHeadset
-                {
-                    VirtualHeadsetId = headsetId
-                };
+                CortexLog.Warn(Tag, () => $"No config found for headset {headsetId}. Cannot set power state.");
+                return;
             }
 
             config.PowerOn = isPoweredOn;
@@ -317,7 +335,7 @@ namespace Emotiv.Cortex.API
 
         private static JObject ToDefaultVirtualHeadsetObject(string type, string name)
         {
-            var headsetType = HeadsetUtils.GetHeadsetTypeFromTypeCode(type);
+            var headsetType = HeadsetUtils.ParseHeadsetTypeCode(type);
             var defaultCqSensors = HeadsetUtils.GetDefaultCqSensors(headsetType);
             var cq = new JObject();
             foreach (var sensor in defaultCqSensors)

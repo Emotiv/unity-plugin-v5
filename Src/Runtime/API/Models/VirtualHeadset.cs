@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Runtime.Serialization;
+using Emotiv.Cortex.Internal;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 
@@ -50,7 +51,7 @@ namespace Emotiv.Cortex.API.Models
         [OnDeserialized]
         internal void OnDeserialized(StreamingContext context)
         {
-            HeadsetType = ParseHeadsetType(Type);
+            HeadsetType = HeadsetUtils.ParseHeadsetTypeCode(Type);
         }
 
         public static List<VirtualHeadset> ParseList(JArray? headsetsArray)
@@ -66,26 +67,6 @@ namespace Emotiv.Cortex.API.Models
             return ParseList(responseData[arrayPropertyName] as JArray);
         }
 
-        private static HeadsetType ParseHeadsetType(string headsetType)
-        {
-            switch (headsetType?.Trim().ToUpperInvariant())
-            {
-                case "MN8":
-                    return HeadsetType.HEADSET_TYPE_MN8;
-                case "INSIGHT":
-                    return HeadsetType.HEADSET_TYPE_INSIGHT;
-                case "INSIGHT2":
-                    return HeadsetType.HEADSET_TYPE_INSIGHT2;
-                case "EPOCPLUS":
-                    return HeadsetType.HEADSET_TYPE_EPOC_PLUS;
-                case "EPOCFLEX":
-                    return HeadsetType.HEADSET_TYPE_EPOC_FLEX;
-                case "EPOCX":
-                    return HeadsetType.HEADSET_TYPE_EPOC_X;
-                default:
-                    return HeadsetType.HEADSET_TYPE_UNKNOWN;
-            }
-        }
     }
 
     public sealed class VirtualHeadsetMentalCommand

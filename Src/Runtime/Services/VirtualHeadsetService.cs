@@ -13,12 +13,10 @@ namespace Emotiv.Cortex.Services
         private const string Tag = "[VirtualHeadsetService]";
         private bool _disposed;
 
-        private readonly CortexRuntimeContext _context;
         private readonly CortexApi _cortexApi;
 
-        public VirtualHeadsetService(CortexRuntimeContext context, CortexApi cortexApi)
+        public VirtualHeadsetService(CortexRuntimeContext _, CortexApi cortexApi)
         {
-            _context = context ?? throw new ArgumentNullException(nameof(context));
             _cortexApi = cortexApi ?? throw new ArgumentNullException(nameof(cortexApi));
         }
 
@@ -75,11 +73,11 @@ namespace Emotiv.Cortex.Services
             return CortexResponse<VirtualHeadset>.Success(virtualHeadset);
         }
 
-        public async Task<CortexResponse<VirtualHeadset>> UpdateAsync(string headsetId, JObject config)
+        public async Task<CortexResponse<VirtualHeadset>> UpdateAsync(string id, JObject config)
         {
-            CortexLog.Info(Tag, () => $"UpdateAsync() - headsetId={headsetId}");
+            CortexLog.Info(Tag, () => $"UpdateAsync() - id={id}");
 
-            if (string.IsNullOrWhiteSpace(headsetId))
+            if (string.IsNullOrWhiteSpace(id))
             {
                 return CortexResponse<VirtualHeadset>.Fail(new ApiError("Virtual headset id cannot be empty."));
             }
@@ -90,7 +88,7 @@ namespace Emotiv.Cortex.Services
             }
 
             var parameters = (JObject)config.DeepClone();
-            parameters["id"] = headsetId;
+            parameters["id"] = id;
 
             var result = await _cortexApi.SendRequestResultAsync(
                 method: "virtualHeadset.update",
@@ -112,18 +110,18 @@ namespace Emotiv.Cortex.Services
             return CortexResponse<VirtualHeadset>.Success(virtualHeadset);
         }
 
-        public async Task<CortexResponse> DeleteAsync(string headsetId)
+        public async Task<CortexResponse> DeleteAsync(string id)
         {
-            CortexLog.Info(Tag, () => $"DeleteAsync() - headsetId={headsetId}");
+            CortexLog.Info(Tag, () => $"DeleteAsync() - id={id}");
 
-            if (string.IsNullOrWhiteSpace(headsetId))
+            if (string.IsNullOrWhiteSpace(id))
             {
                 return CortexResponse.Fail(new ApiError("Virtual headset id cannot be empty."));
             }
 
             var parameters = new JObject
             {
-                ["id"] = headsetId
+                ["id"] = id
             };
 
             var result = await _cortexApi.SendRequestResultAsync(
@@ -136,7 +134,7 @@ namespace Emotiv.Cortex.Services
                 return CortexResponse.Fail(result.Error);
             }
 
-            CortexLog.Info(Tag, () => $"DeleteAsync() success - headsetId={headsetId}");
+            CortexLog.Info(Tag, () => $"DeleteAsync() success - id={id}");
             return CortexResponse.Success();
         }
 

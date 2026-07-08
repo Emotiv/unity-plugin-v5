@@ -39,18 +39,48 @@ namespace Emotiv.Cortex.Internal
             return HeadsetType.HEADSET_TYPE_UNKNOWN;
         }
 
-        public static HeadsetType GetHeadsetTypeFromTypeCode(string typeCode)
+        public static HeadsetType ParseHeadsetTypeCode(string headsetTypeStr)
         {
-            if (string.IsNullOrWhiteSpace(typeCode))
+            if (string.IsNullOrWhiteSpace(headsetTypeStr))
                 return HeadsetType.HEADSET_TYPE_UNKNOWN;
 
             foreach (var (mappedTypeString, headsetType) in _headsetTypeMap)
             {
-                if (string.Equals(typeCode.Trim(), mappedTypeString, StringComparison.OrdinalIgnoreCase))
+                if (string.Equals(headsetTypeStr.Trim(), mappedTypeString, StringComparison.OrdinalIgnoreCase))
                     return headsetType;
             }
 
             return HeadsetType.HEADSET_TYPE_UNKNOWN;
+        }
+
+        public static string GetTypeCode(HeadsetType type)
+        {
+            switch (type)
+            {
+                case HeadsetType.HEADSET_TYPE_MN8:
+                    return "MN8";
+                case HeadsetType.HEADSET_TYPE_INSIGHT:
+                    return "INSIGHT";
+                case HeadsetType.HEADSET_TYPE_INSIGHT2:
+                    return "INSIGHT2";
+                default:
+                    return string.Empty;
+            }
+        }
+
+        public static string GetTypeDisplayName(HeadsetType type)
+        {
+            switch (type)
+            {
+                case HeadsetType.HEADSET_TYPE_MN8:
+                    return "MN8";
+                case HeadsetType.HEADSET_TYPE_INSIGHT:
+                    return "Insight";
+                case HeadsetType.HEADSET_TYPE_INSIGHT2:
+                    return "Insight 2.0";
+                default:
+                    return type.ToString();
+            }
         }
 
         public static string[] GetDefaultCqSensors(HeadsetType headsetType)

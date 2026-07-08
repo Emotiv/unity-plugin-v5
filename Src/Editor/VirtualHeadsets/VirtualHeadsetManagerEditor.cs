@@ -14,6 +14,12 @@ namespace Emotiv.Cortex.Editor.VirtualHeadsets
         private const string CreateSectionTitle = "Create Virtual Headset";
         private const int MaxCreateNameLength = 20;
 
+        private static readonly HeadsetType[] SupportedTypes =
+        {
+            HeadsetType.HEADSET_TYPE_MN8,
+            HeadsetType.HEADSET_TYPE_INSIGHT // insight 1.0 and 2.0 are both supported, but the version is selected separately
+        };
+
         private static readonly string[] BatteryLabels = { "100%", "80%", "60%", "40%", "20%" };
         private static readonly string[] MentalCommandActionLabels = { "Neutral", "Push", "Pull", "Lift", "Drop" };
         private static readonly string[] MentalCommandActionValues = { "neutral", "push", "pull", "lift", "drop" };
@@ -240,19 +246,36 @@ namespace Emotiv.Cortex.Editor.VirtualHeadsets
                 return insightVersionIndex == 1 ? "INSIGHT2" : "INSIGHT";
             }
 
-            return VirtualHeadsetEditorUtils.GetTypeCode(headsetType);
+            return HeadsetUtils.GetTypeCode(headsetType);
+        }
+
+        private static VirtualHeadset CreateDefaultConfig(HeadsetType type, string headsetName = "")
+        {
+            var config = new VirtualHeadset
+            {
+                Name = headsetName,
+                Battery = 4,
+                Mc = new VirtualHeadsetMentalCommand(),
+                PowerOn = true,
+                Serial = string.Empty,
+                Type = HeadsetUtils.GetTypeCode(type),
+                VirtualHeadsetId = string.Empty,
+                Cq = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
+            };
+
+            VirtualHeadsetEditorUtils.NormalizeConfigForType(config, type);
+            return config;
         }
 
         private static HeadsetType DrawHeadsetTypeSelector(HeadsetType currentType)
         {
-            var supportedTypes = VirtualHeadsetEditorUtils.GetSupportedTypes();
-            var typeLabels = new string[supportedTypes.Count];
+            var typeLabels = new string[SupportedTypes.Length];
             var currentIndex = 0;
 
-            for (var index = 0; index < supportedTypes.Count; index++)
+            for (var index = 0; index < SupportedTypes.Length; index++)
             {
-                var type = supportedTypes[index];
-                typeLabels[index] = VirtualHeadsetEditorUtils.GetTypeDisplayName(type);
+                var type = SupportedTypes[index];
+                typeLabels[index] = HeadsetUtils.GetTypeDisplayName(type);
 
                 if (type == currentType)
                 {
@@ -261,7 +284,7 @@ namespace Emotiv.Cortex.Editor.VirtualHeadsets
             }
 
             var newIndex = EditorGUILayout.Popup("Headset Type", currentIndex, typeLabels);
-            return supportedTypes[Mathf.Clamp(newIndex, 0, supportedTypes.Count - 1)];
+            return SupportedTypes[Mathf.Clamp(newIndex, 0, SupportedTypes.Length - 1)];
         }
 
         private static void DrawEditableConfig(VirtualHeadset config)
@@ -377,7 +400,7 @@ namespace Emotiv.Cortex.Editor.VirtualHeadsets
             }
 
             var headsetType = VirtualHeadsetEditorUtils.GetHeadsetType(headset);
-            var typeCode = VirtualHeadsetEditorUtils.GetTypeCode(headsetType);
+            var typeCode = HeadsetUtils.GetTypeCode(headsetType);
             var serial = string.IsNullOrWhiteSpace(headset.Serial)
                 ? string.Empty
                 : headset.Serial.Trim().ToUpperInvariant();
@@ -416,7 +439,7 @@ namespace Emotiv.Cortex.Editor.VirtualHeadsets
                 state = new HeadsetDraftState
                 {
                     Draft = cachedConfig == null
-                        ? VirtualHeadsetEditorUtils.CreateDefaultConfig(headsetType, customName)
+                        ? CreateDefaultConfig(headsetType, customName)
                         : VirtualHeadsetEditorUtils.CloneConfig(cachedConfig)
                 };
                 _draftStates[headsetId] = state;
