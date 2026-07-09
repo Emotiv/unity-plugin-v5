@@ -1,0 +1,287 @@
+using System;
+using Emotiv.Cortex.Settings;
+using UnityEngine;
+using Emotiv.Cortex.Internal;
+
+namespace Emotiv.Cortex.API
+{
+    /// <summary>
+    /// Initializes and manages the Cortex runtime lifecycle throughout the game.
+    /// 
+    /// This bootstrap component holds and manages an instance of <see cref="CortexRuntimeManager"/>,
+    /// ensuring it persists across scene transitions using <see cref="Object.DontDestroyOnLoad(Object)"/>.
+    /// The bootstrapper follows a singleton pattern and automatically initializes the runtime on startup.
+    /// 
+    /// <h3>Features:</h3>
+    /// <list type="bullet">
+    /// <item><description>Singleton pattern - only one instance persists across all scenes</description></item>
+    /// <item><description>Automatic runtime initialization during Start()</description></item>
+    /// <item><description>Optional Android Bluetooth permission handling with configurable retry logic</description></item>
+    /// <item><description>Optional VirtualHeadsetManager binding for headset emulation (disabled by default)</description></item>
+    /// </list>
+    /// 
+    /// <h3>Usage Example:</h3>
+    /// <code>
+    /// // Add the bootstrapper to a scene, then access the shared runtime from any script.
+    /// var runtime = CortexRuntimeBootstrapper.CortexRuntime;
+    /// </code>
+    /// </summary>
+    [DefaultExecutionOrder(-100)]
+    [DisallowMultipleComponent]
+    public sealed class CortexRuntimeBootstrapper : MonoBehaviour
+    {
+        private const string Tag = "[CortexRuntimeBootstrapper]";
+        private static CortexRuntimeBootstrapper _instance;
+        private CortexRuntimeManager _runtime;
+
+        [SerializeField]
+        private bool _enableVirtualHeadsetManager = false;
+
+        [SerializeField, Min(0)]
+        private int _bluetoothPermissionMaxRetryCount = 3;
+
+        /// <summary>
+        /// Gets the Cortex runtime manager instance. Returns null until initialization completes.
+        /// </summary>
+        public static ICortexRuntimeManager CortexRuntime => _instance?._runtime;
+
+        /// <summary>
+        /// Gets whether virtual headset emulation is enabled (default: false).
+        /// </summary>
+        public bool EnableVirtualHeadsetManager => _enableVirtualHeadsetManager;
+
+        /// <summary>
+        /// Gets the maximum retry count for Android Bluetooth permission requests (default: 3).
+        /// </summary>
+        public int BluetoothPermissionMaxRetryCount => Mathf.Max(0, _bluetoothPermissionMaxRetryCount);
+
+        private void Awake()
+        {
+            if (_instance != null && _instance != this)
+            {
+                Destroy(gameObject);
+                return;
+            }
+
+            _instance = this;
+            DontDestroyOnLoad(gameObject);
+            CortexLog.Info(Tag, () => "CortexRuntimeBootstrapper initialized and will persist across scenes.");
+            ApplyVirtualHeadsetManagerState();
+        }
+
+        private async void Start()
+        {
+            try
+            {
+                await EnsureRuntimeAsync();
+                BindVirtualHeadsetManager();
+            }
+            catch (Exception ex)
+            {
+                CortexLog.Error(Tag, () => $"Failed to initialize runtime: {ex}");
+            }
+        }
+
+        private void OnEnable()
+        {
+            ApplyVirtualHeadsetManagerState();
+        }
+
+
+        private void OnDestroy()
+        {
+            if (_instance == this)
+            {
+                _instance = null;
+            }
+
+            if (_runtime != null)
+            {
+                _runtime.Dispose();
+                _runtime = null;
+            }
+        }
+
+        private async System.Threading.Tasks.Task EnsureRuntimeAsync()
+        {
+            if (_runtime != null)
+            {
+                return;
+            }
+
+#if UNITY_ANDROID
+            if (!await EnsureBluetoothPermissionsAsync())
+            {
+                CortexLog.Error(Tag, () => "Bluetooth permissions not granted. Cannot initialize Emotiv Cortex runtime.");
+                return;
+            }
+            else
+            {
+                CortexLog.Info(Tag, () => "Bluetooth permissions granted.");
+            }
+#endif
+
+            EnsureRuntime();
+        }
+
+        private void EnsureRuntime()
+        {
+            if (_runtime != null)
+            {
+                return;
+            }
+
+            var settings = CortexSettings.Load();
+            if (settings == null)
+            {
+                CortexLog.Error(Tag, () => "EmotivCortexSettings asset not found. Configure it via Tools > Emotiv Cortex SDK > Configuration.");
+                return;
+            }
+
+            _runtime = new CortexRuntimeManager(settings.ToRuntimeConfig());
+        }
+
+        private void ApplyVirtualHeadsetManagerState()
+        {
+            var manager = GetComponentInChildren<VirtualHeadsetManager>(true);
+            if (manager != null)
+            {
+                manager.enabled = _enableVirtualHeadsetManager;
+            }
+        }
+
+#if UNITY_ANDROID
+        private static string[] GetRequiredPermissions()
+        {
+            if (GetAndroidVersion() >= 31)
+            {
+                return new[] {
+                    "android.permission.ACCESS_FINE_LOCATION",
+                    "android.permission.BLUETOOTH_SCAN",
+                    "android.permission.BLUETOOTH_CONNECT"
+                };
+            }
+
+            return new[] {
+                "android.permission.ACCESS_FINE_LOCATION",
+                "android.permission.BLUETOOTH"
+            };
+        }
+
+        private static bool HasAllPermissions()
+        {
+            foreach (var permission in GetRequiredPermissions())
+            {
+                if (!UnityEngine.Android.Permission.HasUserAuthorizedPermission(permission))
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        private static int GetAndroidVersion()
+        {
+            var osInfo = SystemInfo.operatingSystem;
+            if (osInfo.Contains("Android"))
+            {
+                var apiIndex = osInfo.IndexOf("API-");
+                if (apiIndex != -1)
+                {
+                    var apiLevel = osInfo.Substring(apiIndex + 4).Split(' ')[0];
+                    if (int.TryParse(apiLevel, out var androidVersion))
+                    {
+                        return androidVersion;
+                    }
+                }
+            }
+
+            return 0;
+        }
+
+        private async System.Threading.Tasks.Task<bool> EnsureBluetoothPermissionsAsync()
+        {
+            if (HasAllPermissions())
+            {
+                return true;
+            }
+
+            foreach (var permission in GetRequiredPermissions())
+            {
+                if (!UnityEngine.Android.Permission.HasUserAuthorizedPermission(permission))
+                {
+                    if (!await RequestPermissionAsync(permission, BluetoothPermissionMaxRetryCount))
+                    {
+                        CortexLog.Error(Tag, () => $"Required Android permission denied: {permission}. Cannot initialize Emotiv Cortex runtime.");
+                        return false;
+                    }
+                }
+            }
+
+            return HasAllPermissions();
+        }
+
+        private static async System.Threading.Tasks.Task<bool> RequestPermissionAsync(string permission, int maxRetryCount)
+        {
+            if (UnityEngine.Android.Permission.HasUserAuthorizedPermission(permission))
+            {
+                return true;
+            }
+
+            for (var attempt = 0; attempt <= maxRetryCount; attempt++)
+            {
+                var tcs = new System.Threading.Tasks.TaskCompletionSource<bool>(System.Threading.Tasks.TaskCreationOptions.RunContinuationsAsynchronously);
+                var callbacks = new UnityEngine.Android.PermissionCallbacks();
+
+                callbacks.PermissionGranted += _ => tcs.TrySetResult(true);
+                callbacks.PermissionDenied += _ => tcs.TrySetResult(false);
+                callbacks.PermissionDeniedAndDontAskAgain += _ => tcs.TrySetResult(false);
+
+                UnityEngine.Android.Permission.RequestUserPermission(permission, callbacks);
+
+                if (await tcs.Task)
+                {
+                    return true;
+                }
+
+                if (attempt < maxRetryCount)
+                {
+                    CortexLog.Info(Tag, () => $"Android permission denied: {permission}. Retrying ({attempt + 1}/{maxRetryCount}).");
+                }
+            }
+
+            return false;
+        }
+#endif
+
+        private void BindVirtualHeadsetManager()
+        {
+            if (!_enableVirtualHeadsetManager)
+            {
+                return;
+            }
+            var manager = GetComponentInChildren<VirtualHeadsetManager>(true);
+            if (manager != null)
+            {
+                manager.BindRuntime(CortexRuntime);
+            }
+        }
+
+        /// <summary>
+        /// Ensures a CortexRuntimeBootstrapper instance exists. Creates one at runtime if not found.
+        /// </summary>
+        public static void EnsureBootstrapper()
+        {
+            if (_instance != null)
+            {
+                return;
+            }
+
+            var obj = new GameObject("CortexRuntimeBootstrapper");
+            obj.AddComponent<CortexRuntimeBootstrapper>();
+            CortexLog.Info(Tag, () => "CortexRuntimeBootstrapper created at runtime. Add it to your first scene for a scene-based setup.");
+        }
+        
+    }
+}

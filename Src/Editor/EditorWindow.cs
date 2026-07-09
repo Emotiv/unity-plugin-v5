@@ -3,7 +3,9 @@ using System.IO;
 using Emotiv.Cortex.API.Models;
 using Emotiv.Cortex.Editor.Validation;
 using Emotiv.Cortex.Settings;
+using Emotiv.Cortex.API;
 using UnityEditor;
+using UnityEditor.SceneManagement;
 using UnityEngine;
 
 namespace Emotiv.Cortex.Editor
@@ -35,12 +37,50 @@ namespace Emotiv.Cortex.Editor
 
         private static string AssetsRoot => Path.GetFileName(Application.dataPath);
 
-        [MenuItem("Tools/Emotiv Cortex SDK")]
+        [MenuItem("Tools/Emotiv Cortex SDK/Configuration")]
         public static void ShowWindow()
         {
             var window = GetWindow<EmotivCortexSDKWindow>(false, "Emotiv Cortex SDK", true);
             window.minSize = new Vector2(500, 400);
             window.Show();
+        }
+
+
+
+        [MenuItem("Tools/Emotiv Cortex SDK/Add Bootstrapper to Current Scene")]
+        public static void AddBootstrapperToCurrentScene()
+        {
+            // Check if bootstrapper already exists in the scene
+            var existingBootstrapper = Object.FindObjectOfType<CortexRuntimeBootstrapper>(true);
+            if (existingBootstrapper != null)
+            {
+                EditorUtility.DisplayDialog(
+                    "Cortex Runtime Bootstrapper Already Exists",
+                    "A CortexRuntimeBootstrapper instance already exists in the scene.\n\n" +
+                    "The bootstrapper uses a singleton pattern and persists across scene loads, so only one instance is needed.\n\n" +
+                    "Select the existing instance to modify its settings.",
+                    "OK");
+                Selection.activeGameObject = existingBootstrapper.gameObject;
+                return;
+            }
+
+            // Create the bootstrapper GameObject with components
+            var bootstrapperObject = new GameObject("CortexRuntimeBootstrapper");
+            Undo.RegisterCreatedObjectUndo(bootstrapperObject, "Create Cortex Runtime Bootstrapper");
+            Undo.AddComponent<CortexRuntimeBootstrapper>(bootstrapperObject);
+
+            var managerObject = new GameObject("VirtualHeadsetManager");
+            Undo.RegisterCreatedObjectUndo(managerObject, "Create Virtual Headset Manager");
+            Undo.SetTransformParent(managerObject.transform, bootstrapperObject.transform, "Parent Virtual Headset Manager");
+            Undo.AddComponent<VirtualHeadsetManager>(managerObject);
+
+            Selection.activeGameObject = bootstrapperObject;
+            EditorSceneManager.MarkSceneDirty(bootstrapperObject.scene);
+            EditorUtility.DisplayDialog(
+                "Bootstrapper Added",
+                "CortexRuntimeBootstrapper has been added to your scene.\n\n" +
+                "It will persist across all scene transitions. You can customize its settings in the Inspector.",
+                "OK");
         }
 
         private void OnEnable()
@@ -328,6 +368,8 @@ namespace Emotiv.Cortex.Editor
             EditorGUILayout.LabelField("Help", EditorStyles.boldLabel);
             EditorGUILayout.Space(10);
 
+            EditorGUILayout.LabelField("SDK Setup Steps", EditorStyles.boldLabel);
+            EditorGUILayout.Space(5);
             EditorGUILayout.HelpBox(
                 "1) Enter Client ID and Client Secret in Config tab.\n" +
                 "2) (Optional) Enable Debug Log and set the log level.\n" +
@@ -335,6 +377,34 @@ namespace Emotiv.Cortex.Editor
                 MessageType.Info);
 
             EditorGUILayout.Space(10);
+            EditorGUILayout.LabelField("Cortex Runtime Bootstrapper Setup", EditorStyles.boldLabel);
+            EditorGUILayout.Space(5);
+            EditorGUILayout.HelpBox(
+                "The CortexRuntimeBootstrapper initializes the SDK and automatically persists across all scene loads.\n\n" +
+                "SETUP:\n" +
+                "1. Open your first scene (or any scene where you need the bootstrapper)\n" +
+                "2. Click 'Add Bootstrapper to Current Scene'\n" +
+                "3. The bootstrapper will be added and will automatically persist across all other scenes\n\n" +
+                "CUSTOMIZATION:\n" +
+                "- Select the bootstrapper in the scene and use the Inspector to enable/disable features (e.g., Virtual Headset Manager)",
+                MessageType.Info);
+
+            EditorGUILayout.Space(10);
+            EditorGUILayout.BeginHorizontal();
+            
+            // Disable button if bootstrapper already exists in the scene
+            var existingBootstrapper = Object.FindObjectOfType<CortexRuntimeBootstrapper>(true);
+            using (new EditorGUI.DisabledScope(existingBootstrapper != null))
+            {
+                if (GUILayout.Button("Add Bootstrapper to Current Scene", GUILayout.Height(30)))
+                {
+                    AddBootstrapperToCurrentScene();
+                }
+            }
+            
+            EditorGUILayout.EndHorizontal();
+
+            EditorGUILayout.Space(5);
             if (GUILayout.Button("Cortex API Documentation", GUILayout.Height(30)))
             {
                 Application.OpenURL("https://emotiv.gitbook.io/cortex-api-v5");

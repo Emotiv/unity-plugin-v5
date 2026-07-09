@@ -6,6 +6,7 @@ namespace Emotiv.Cortex.API
     {
         IAuthService Auth { get; }
         IHeadsetService Headset { get; }
+        IVirtualHeadsetService VirtualHeadset { get; }
         ISimpleBCIService SimpleBCI { get; }
         IRecordService Record { get; }
     }

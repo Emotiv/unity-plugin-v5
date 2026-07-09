@@ -40,6 +40,12 @@ namespace Emotiv.Cortex.Services
             InitUniWebview(_config.ClientId);
 #endif
         }
+
+        public bool TryGetInitializedAppAccessInfo(out AppAccessInfo appAccessInfo)
+        {
+            appAccessInfo = _context.AppAccessInfo;
+             return appAccessInfo != null && appAccessInfo.User != null && appAccessInfo.InitDone;
+        }
         
         public async Task<CortexResponse<AppAccessInfo>> GetApiInfoAsync()
         {
