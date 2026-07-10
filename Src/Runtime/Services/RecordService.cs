@@ -124,7 +124,7 @@ namespace Emotiv.Cortex.Services
             }
 
             var result = await _cortexApi.SendRequestResultAsync(
-                method: "headset.createMarker",
+                method: "marker.create",
                 parameters: parameters);
 
             if (!result.IsSuccess)
@@ -155,7 +155,7 @@ namespace Emotiv.Cortex.Services
             var parameters = new JObject
             {
                 ["recordId"] = recordId,
-                ["markerId"] = markerId,
+                ["id"] = markerId,
             };
 
             if (endTime.HasValue)
@@ -169,7 +169,7 @@ namespace Emotiv.Cortex.Services
             }
 
             var result = await _cortexApi.SendRequestResultAsync(
-                method: "headset.updateMarker",
+                method: "marker.update",
                 parameters: parameters);
 
             if (!result.IsSuccess)

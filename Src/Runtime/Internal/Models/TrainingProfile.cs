@@ -16,7 +16,7 @@ namespace Emotiv.Cortex.Internal
         /// <summary>
         /// The id of the profile.
         /// </summary>
-        [JsonProperty("profileId")]
+        [JsonProperty("id")]
         public string ProfileId { get; set; }
 
         /// <summary>

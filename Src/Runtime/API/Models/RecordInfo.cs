@@ -5,7 +5,7 @@ namespace Emotiv.Cortex.API.Models
 {
     public class RecordInfo
     {
-        [JsonProperty("recordId")]
+        [JsonProperty("id")]
         public string RecordId { get; set; }
 
         [JsonProperty("title")]

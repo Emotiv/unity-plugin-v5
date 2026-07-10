@@ -6,9 +6,7 @@ namespace Emotiv.Cortex.Internal
     public static class ApiEventCode
     {
         /// <summary>Headset disconnected event code.</summary>
-        public const int HeadsetDisconnected = 12;
-        /// <summary>Headset list updated event code.</summary>
-        public const int HeadsetListUpdated = 10;
+        public const int HeadsetDisconnected = 10;
 
         /// <summary>EEG data stream event code.</summary>
         public const int EEGReceived = 100;

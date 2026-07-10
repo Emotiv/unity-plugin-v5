@@ -27,7 +27,7 @@ namespace Emotiv.Cortex.API.Models
         public List<string> ActiveActions { get; set; }
 
         /// <summary>
-        /// The detection type: "mentalCommand" or "facialExpression".
+        /// The detection type: "MC" for mental command or "FE" for facial expression.
         /// </summary>
         [JsonProperty("detection")]
         public string Detection { get; set; }

@@ -5,7 +5,7 @@ namespace Emotiv.Cortex.API.Models
 {
     public class MarkerInfo
     {
-        [JsonProperty("markerId")]
+        [JsonProperty("id")]
         public string MarkerId { get; set; }
 
         [JsonProperty("label")]
