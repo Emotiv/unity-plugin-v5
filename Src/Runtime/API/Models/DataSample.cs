@@ -12,7 +12,6 @@ namespace Emotiv.Cortex.API.Models
         public string RecordId { get; }
         public JToken Value { get; }
         public bool IsStop { get; }
-        public JObject Extras { get; }
 
         public Marker(
             string applicationId,
@@ -21,8 +20,7 @@ namespace Emotiv.Cortex.API.Models
             string port,
             string recordId,
             JToken value,
-            bool isStop,
-            JObject extras)
+            bool isStop)
         {
             ApplicationId = applicationId;
             Label = label;
@@ -31,7 +29,6 @@ namespace Emotiv.Cortex.API.Models
             RecordId = recordId;
             Value = value;
             IsStop = isStop;
-            Extras = extras;
         }
     }
 

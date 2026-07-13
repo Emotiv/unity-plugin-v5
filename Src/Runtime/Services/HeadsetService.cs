@@ -409,12 +409,11 @@ namespace Emotiv.Cortex.Services
                     markers.Add(new Marker(
                         applicationId: item["applicationId"]?.Value<string>(),
                         label:         item["label"]?.Value<string>(),
-                        markerId:      item["id"]?.Value<string>(),
+                        markerId:      item["markerId"]?.Value<string>(),
                         port:          item["port"]?.Value<string>(),
-                        recordId:      item["id"]?.Value<string>(),
+                        recordId:      item["recordId"]?.Value<string>(),
                         value:         item["value"],
-                        isStop:        item["isStop"]?.Value<bool>() ?? false,
-                        extras:        item["extras"] as JObject
+                        isStop:        item["isStop"]?.Value<bool>() ?? false
                     ));
                 }
             }
