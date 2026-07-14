@@ -3,35 +3,6 @@ using Newtonsoft.Json.Linq;
 
 namespace Emotiv.Cortex.API.Models
 {
-    public readonly struct Marker
-    {
-        public string ApplicationId { get; }
-        public string Label { get; }
-        public string MarkerId { get; }
-        public string Port { get; }
-        public string RecordId { get; }
-        public JToken Value { get; }
-        public bool IsStop { get; }
-
-        public Marker(
-            string applicationId,
-            string label,
-            string markerId,
-            string port,
-            string recordId,
-            JToken value,
-            bool isStop)
-        {
-            ApplicationId = applicationId;
-            Label = label;
-            MarkerId = markerId;
-            Port = port;
-            RecordId = recordId;
-            Value = value;
-            IsStop = isStop;
-        }
-    }
-
     public abstract class DataSample
     {
         public DataSampleType Type { get; protected set; }
@@ -109,7 +80,7 @@ namespace Emotiv.Cortex.API.Models
         public int Interpolated { get; }
         public int RawCQ { get; }
         public int HardwareMarker { get; }
-        public IReadOnlyList<Marker> Markers { get; }
+        public IReadOnlyList<MarkerInfo> Markers { get; }
 
         public EEGDataSample(
             double timestamp,
@@ -119,7 +90,7 @@ namespace Emotiv.Cortex.API.Models
             int interpolated,
             int rawCQ,
             int hardwareMarker,
-            List<Marker>? markers = null
+            List<MarkerInfo>? markers = null
             )
             : base(DataSampleType.EEG, timestamp, headsetId)
         {
@@ -128,7 +99,7 @@ namespace Emotiv.Cortex.API.Models
             Interpolated = interpolated;
             RawCQ = rawCQ;
             HardwareMarker = hardwareMarker;
-            Markers = (markers ?? new List<Marker>()).AsReadOnly();
+            Markers = (markers ?? new List<MarkerInfo>()).AsReadOnly();
         }
     }
 

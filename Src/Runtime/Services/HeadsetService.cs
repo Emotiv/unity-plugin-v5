@@ -401,20 +401,21 @@ namespace Emotiv.Cortex.Services
             var rawCQ = data["rawCq"]?.Value<int>() ?? 0;
             var hardwareMarker = data["hardwareMarker"]?.Value<int>() ?? 0;
 
-            var markers = new List<Marker>();
+            var markers = new List<MarkerInfo>();
             if (data["markers"] is JArray markersArray)
             {
                 foreach (var item in markersArray.OfType<JObject>())
                 {
-                    markers.Add(new Marker(
-                        applicationId: item["applicationId"]?.Value<string>(),
-                        label:         item["label"]?.Value<string>(),
-                        markerId:      item["markerId"]?.Value<string>(),
-                        port:          item["port"]?.Value<string>(),
-                        recordId:      item["recordId"]?.Value<string>(),
-                        value:         item["value"],
-                        isStop:        item["isStop"]?.Value<bool>() ?? false
-                    ));
+                    var markerInfo = new MarkerInfo
+                    {
+                        MarkerId = item["markerId"]?.Value<string>() ?? string.Empty,
+                        Label = item["label"]?.Value<string>() ?? string.Empty,
+                        Value = item["value"] ?? new JValue(string.Empty),
+                        Port = item["port"]?.Value<string>() ?? string.Empty,
+                        RecordId = item["recordId"]?.Value<string>() ?? string.Empty,
+                        IsStop = item["isStop"]?.Value<bool>() ?? false
+                    };
+                    markers.Add(markerInfo);
                 }
             }
 
