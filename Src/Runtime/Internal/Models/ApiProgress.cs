@@ -1,5 +1,5 @@
 using Newtonsoft.Json;
-
+using Newtonsoft.Json.Linq;
 namespace Emotiv.Cortex.Internal
 {
     public sealed class ApiProgress
@@ -9,6 +9,10 @@ namespace Emotiv.Cortex.Internal
 
         [JsonProperty("message")]
         public string Message { get; set; }
+
+        // data is jobject
+        [JsonProperty("data")]
+        public JObject? Data { get; set; }
 
         public ApiProgress()
         {

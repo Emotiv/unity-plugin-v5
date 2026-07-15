@@ -34,23 +34,12 @@ namespace Emotiv.Cortex.Services
             {
                 case ApiEventCode.HeadsetDisconnected:
                     CortexLog.Info(Tag, () => $"HeadsetDisconnected - Data: {apiEvent.Data?.ToString(Newtonsoft.Json.Formatting.Indented)}");
-                    var disconnectedHeadsetId = apiEvent.Data?["headsetId"]?.ToString();
-                    if (!string.IsNullOrEmpty(disconnectedHeadsetId))
-                    {
-                        _context.RemoveConnectedHeadset(disconnectedHeadsetId);
-                        ClearHeadsetData(disconnectedHeadsetId);
-                        CortexLog.Info(Tag, () => $"Removed headset {disconnectedHeadsetId} from connected headsets");
-                    }
-                    break;
-
-                case ApiEventCode.HeadsetListUpdated:
-                    var headsetsArray = apiEvent.Data?["headsets"] as JArray;
-                    if (headsetsArray != null)
-                    {
-                        var headsets = headsetsArray.ToObject<List<Headset>>();
-                        _context.SetHeadsets(headsets);
-                        CortexLog.Info(Tag, () => $"HeadsetListUpdated - Updated {headsets.Count} headsets");
-                    }
+                    var disconnectedHeadsetId = apiEvent.Data?["id"]?.ToString();
+                    _context.RemoveConnectedHeadset(disconnectedHeadsetId);
+                    ClearHeadsetData(disconnectedHeadsetId);
+                    // parse headset list from event data and update context
+                    var headsets = apiEvent.Data?["headsets"] as JArray;
+                    ParseAndSaveHeadsets(headsets);
                     break;
                 case ApiEventCode.ContactQualityReceived:
                     HandleStreamEvent(apiEvent, DataSampleType.ContactQuality, ParseContactQualitySample);
@@ -91,7 +80,14 @@ namespace Emotiv.Cortex.Services
                 parameters: null,
                 onProgress: progress =>
                 {
-                    CortexLog.Info(Tag, () => $"ScanHeadsetAsync() progress - {progress.Message}");
+                    CortexLog.Info(Tag, () => $"ScanHeadsetAsync() progress message - {progress.Message} - print data if available: {progress.Data?.ToString(Newtonsoft.Json.Formatting.None)}");
+
+                    if (progress.Data != null && progress.Data.ContainsKey("headsets"))
+                    {
+                        CortexLog.Info(Tag, () => $"ScanHeadsetAsync() progress - headsets data: {progress.Data["headsets"]?.ToString(Newtonsoft.Json.Formatting.None)}");
+                        var headsetsArray = progress.Data["headsets"] as JArray;
+                        ParseAndSaveHeadsets(headsetsArray);
+                    }
                 });
 
             if (!result.IsSuccess)
@@ -116,7 +112,7 @@ namespace Emotiv.Cortex.Services
 
             var parameters = new JObject
             {
-                ["headsetId"] = headsetId,
+                ["id"] = headsetId,
             };
 
             if (mappings != null)
@@ -168,11 +164,11 @@ namespace Emotiv.Cortex.Services
 
         public async Task<CortexResponse> DisconnectHeadsetAsync(string headsetId)
         {
-            CortexLog.Info(Tag, () => $"StopWorkingAsync() - headsetId={headsetId}");
+            CortexLog.Info(Tag, () => $"DisconnectHeadsetAsync() - headsetId={headsetId}");
 
             var parameters = new JObject
             {
-                ["headsetId"] = headsetId,
+                ["id"] = headsetId,
                 ["disconnect"] = true, // Force to disconnect the headset. Set to false if you just want to stop the working session but keep the headset connected (if supported by the headset)
             };
 
@@ -182,11 +178,11 @@ namespace Emotiv.Cortex.Services
 
             if (!result.IsSuccess)
             {
-                CortexLog.Info(Tag, () => $"StopWorkingAsync() error - code={result.Error.CortexCode} message={result.Error.Message}");
+                CortexLog.Info(Tag, () => $"DisconnectHeadsetAsync() error - code={result.Error.CortexCode} message={result.Error.Message}");
                 return CortexResponse.Fail(result.Error);
             }
 
-            CortexLog.Info(Tag, () => $"StopWorkingAsync() result - {result.Data?.ToString(Newtonsoft.Json.Formatting.None)}");
+            CortexLog.Info(Tag, () => $"DisconnectHeadsetAsync() result - {result.Data?.ToString(Newtonsoft.Json.Formatting.None)}");
             return CortexResponse.Success();
         }
 
@@ -256,12 +252,12 @@ namespace Emotiv.Cortex.Services
         private bool TryParseStreamSchema(JObject responseData, out StreamSchema schema)
         {
             schema = null;
-            if (responseData == null)
-                return false;
+            // get "headset" object from responseData to extract sensor names for EEG and motion sensors
+            var headsetObj = responseData?["headset"] as JObject;
 
-            var eegSensors = (responseData["eegSensors"] as JArray)
+            var eegSensors = (headsetObj?["sensors"] as JArray)
                 ?.ToObject<List<string>>() ?? new List<string>();
-            var motionSensors = (responseData["motionSensors"] as JArray)
+            var motionSensors = (headsetObj?["motionSensors"] as JArray)
                 ?.ToObject<List<string>>() ?? new List<string>();
 
             if (eegSensors.Count == 0 || motionSensors.Count == 0)
@@ -301,16 +297,16 @@ namespace Emotiv.Cortex.Services
             StreamSampleParser parser)
         {
             if (apiEvent == null) return;
-            var headsetId = apiEvent.HeadsetId;
-            if (string.IsNullOrEmpty(headsetId)) return;
-            var timestamp = apiEvent.Timestamp ?? 0;
             var data = apiEvent.Data;
 
             if (data == null)
             {
-                CortexLog.Warn(Tag, () => $"No data payload for event {apiEvent.Code} on headset {headsetId}");
+                CortexLog.Warn(Tag, () => $"No data payload for event {apiEvent.Code}");
                 return;
             }
+
+            var headsetId = data["headsetId"]?.Value<string>();
+            var timestamp = data["time"]?.Value<double>() ?? 0;
 
             StreamSchema schema;
             lock (_lock)
@@ -405,21 +401,21 @@ namespace Emotiv.Cortex.Services
             var rawCQ = data["rawCq"]?.Value<int>() ?? 0;
             var hardwareMarker = data["hardwareMarker"]?.Value<int>() ?? 0;
 
-            var markers = new List<Marker>();
+            var markers = new List<MarkerInfo>();
             if (data["markers"] is JArray markersArray)
             {
                 foreach (var item in markersArray.OfType<JObject>())
                 {
-                    markers.Add(new Marker(
-                        applicationId: item["applicationId"]?.Value<string>(),
-                        label:         item["label"]?.Value<string>(),
-                        markerId:      item["markerId"]?.Value<string>(),
-                        port:          item["port"]?.Value<string>(),
-                        recordId:      item["recordId"]?.Value<string>(),
-                        value:         item["value"],
-                        isStop:        item["isStop"]?.Value<bool>() ?? false,
-                        extras:        item["extras"] as JObject
-                    ));
+                    var markerInfo = new MarkerInfo
+                    {
+                        MarkerId = item["markerId"]?.Value<string>() ?? string.Empty,
+                        Label = item["label"]?.Value<string>() ?? string.Empty,
+                        Value = item["value"] ?? new JValue(string.Empty),
+                        Port = item["port"]?.Value<string>() ?? string.Empty,
+                        RecordId = item["recordId"]?.Value<string>() ?? string.Empty,
+                        IsStop = item["isStop"]?.Value<bool>() ?? false
+                    };
+                    markers.Add(markerInfo);
                 }
             }
 
@@ -442,7 +438,7 @@ namespace Emotiv.Cortex.Services
             var counter = data["counter"]?.Value<int>() ?? 0;
             var interpolated = data["interpolated"]?.Value<int>() ?? 0;
             
-            var sensorsArray = data["sensors"] as JArray;
+            var sensorsArray = data["motionSensors"] as JArray;
             if (sensorsArray == null || sensorsArray.Count != schema.GetMotionSensorCount())
             {
                 CortexLog.Warn(Tag, () => $"Motion sample sensor count mismatch - expected: {schema.GetMotionSensorCount()}, actual: {sensorsArray?.Count ?? 0}");
@@ -559,6 +555,19 @@ namespace Emotiv.Cortex.Services
                 upperFaceActionPower,
                 lowerFaceAction,
                 lowerFaceActionPower);
+        }
+
+        // Parse the headset list from a JArray and save it to the context
+        private void ParseAndSaveHeadsets(JArray data)
+        {
+            if (data == null)
+            {
+                CortexLog.Warn(Tag, () => "ParseAndSaveHeadsets() - headsets payload is null or invalid");
+                return;
+            }
+
+            var headsets = data.ToObject<List<Headset>>();
+            _context.SetHeadsets(headsets);
         }
 
     }

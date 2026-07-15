@@ -278,7 +278,7 @@ if (!profileResult.IsSuccess)
 Train the neutral baseline (required before training other actions):
 
 ```csharp
-var neutralResult = await Runtime.SimpleBCI.StartTrainingAsync("mentalCommand", "neutral");
+var neutralResult = await Runtime.SimpleBCI.StartTrainingAsync("MC", "neutral");
 if (!neutralResult.IsSuccess)
 {
     Debug.LogError($"Neutral training failed: {neutralResult.Error?.Message}");
@@ -289,11 +289,11 @@ if (!neutralResult.IsSuccess)
 Train a custom action and manually accept or reject the result. Check the response for success and training status:
 
 ```csharp
-var result = await Runtime.SimpleBCI.StartTrainingAsync("mentalCommand", "push", autoAccept: false);
+var result = await Runtime.SimpleBCI.StartTrainingAsync("MC", "push", autoAccept: false);
 if (result.IsSuccess && result.Data?.TrainingSucceeded == true)
 {
-    await Runtime.SimpleBCI.AcceptTrainingAsync("mentalCommand");
-    // or: await Runtime.SimpleBCI.CancelTrainingAsync("mentalCommand");
+    await Runtime.SimpleBCI.AcceptTrainingAsync("MC");
+    // or: await Runtime.SimpleBCI.CancelTrainingAsync("MC");
 }
 else
 {

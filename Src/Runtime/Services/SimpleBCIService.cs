@@ -145,7 +145,7 @@ namespace Emotiv.Cortex.Services
         /// <summary>
         /// Accepts the last training for the specified detection type.
         /// </summary>
-        /// <param name="detection">The detection type: "mentalCommand" or "facialExpression".</param>
+        /// <param name="detection">The detection type: "MC" for mental command or "FE" for facial expression.</param>
         /// <returns>Success or fail with error.</returns>
         public async Task<CortexResponse> AcceptTrainingAsync(string detection)
         {
@@ -173,7 +173,7 @@ namespace Emotiv.Cortex.Services
         /// <summary>
         /// Cancels the training that is in progress, or rejects the last training that was completed and not yet accepted.
         /// </summary>
-        /// <param name="detection">The detection type: "mentalCommand" or "facialExpression".</param>
+        /// <param name="detection">The detection type: "MC" for mental command or "FE" for facial expression.</param>
         /// <returns>Success or fail with error.</returns>
         public async Task<CortexResponse> CancelTrainingAsync(string detection)
         {
@@ -201,7 +201,7 @@ namespace Emotiv.Cortex.Services
         /// <summary>
         /// Deletes all the training for a specific action of the profile.
         /// </summary>
-        /// <param name="detection">The detection type: "mentalCommand" or "facialExpression".</param>
+        /// <param name="detection">The detection type: "MC" for mental command or "FE" for facial expression.</param>
         /// <param name="action">The name of the action to erase (e.g., "push", "pull", "smile").</param>
         /// <returns>Success or fail with error.</returns>
         public async Task<CortexResponse> EraseTrainingAsync(string detection, string action)
@@ -232,7 +232,7 @@ namespace Emotiv.Cortex.Services
         /// Starts training a mental command or facial expression.
         /// Requires a connected headset and a loaded profile.
         /// </summary>
-        /// <param name="detection">The detection type: "mentalCommand" or "facialExpression".</param>
+        /// <param name="detection">The detection type: "MC" for mental command or "FE" for facial expression.</param>
         /// <param name="action">The name of the action to train (e.g., "push", "pull", "smile").</param>
         /// <param name="autoAccept">Optional. Whether to automatically accept the training result if training succeeds. Default is true.</param>
         /// <returns>Success with TrainingResult or fail with error.</returns>
@@ -290,7 +290,7 @@ namespace Emotiv.Cortex.Services
             var parameters = new JObject
             {
                 ["headsetId"] = headsetId,
-                ["profileId"] = profileId
+                ["id"] = profileId
             };
 
             var result = await _cortexApi.SendRequestResultAsync(
