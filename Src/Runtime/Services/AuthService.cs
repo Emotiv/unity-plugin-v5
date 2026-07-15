@@ -17,7 +17,7 @@ namespace Emotiv.Cortex.Services
     {
         private const string Tag = "[AuthService]";
         private const string DefaultCloudServerAddress = "cerebrum.emotivcloud.com";
-        private const string DefaultDesktopRedirectUri = "http://localhost:57070/oauth/callback";
+        private const string DefaultDesktopRedirectUri = "http://localhost:57070/oauth/callback"; // TODO(Someone): Should only use localhost for editor but use redirect uri for standalone build similar to for mobile platforms.
         private static readonly TimeSpan DesktopLoginTimeout = TimeSpan.FromMinutes(5);
 
         public bool IsCortexReady => _context.IsCortexReady;
@@ -144,6 +144,16 @@ namespace Emotiv.Cortex.Services
                 ["clientSecret"] = _config.ClientSecret,
                 ["code"] = code
             };
+            #if UNITY_STANDALONE_OSX || UNITY_EDITOR_OSX
+                // add custom redirectUri parameter for macOS standalone and editor platforms to match the redirectUri used in the authorization request
+                if (string.IsNullOrEmpty(_desktopRedirectUri))
+                {
+                    string message = "Desktop redirect URI is not configured. Please check the EmotivSDKConfig.json.";
+                    CortexLog.Error(Tag, () => message);
+                    return CortexResponse<AppAccessInfo>.Fail(new ApiError(message, -1004));
+                }
+                parameters["redirectUri"] = _desktopRedirectUri;
+            #endif
 
             var result = await _cortexApi.SendRequestResultAsync(
                 method: "loginWithAuthenticationCode",
