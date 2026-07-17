@@ -66,7 +66,9 @@ namespace Emotiv.Cortex.Editor.VirtualHeadsets
                 Serial = source.Serial,
                 Type = source.Type,
                 VirtualHeadsetId = source.VirtualHeadsetId,
-                Cq = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
+                Cq = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase),
+                Pm = new Dictionary<string, VirtualHeadsetPMData>(StringComparer.OrdinalIgnoreCase)
+
             };
 
             if (source.Cq != null)
@@ -74,6 +76,18 @@ namespace Emotiv.Cortex.Editor.VirtualHeadsets
                 foreach (var sensor in source.Cq)
                 {
                     clone.Cq[sensor.Key] = sensor.Value;
+                }
+            }
+
+            if (source.Pm != null)
+            {
+                foreach (var pmData in source.Pm)
+                {
+                    clone.Pm[pmData.Key] = new VirtualHeadsetPMData
+                    {
+                        IsActive = pmData.Value.IsActive,
+                        Score = pmData.Value.Score
+                    };
                 }
             }
 

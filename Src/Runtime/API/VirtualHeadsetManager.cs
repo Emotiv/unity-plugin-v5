@@ -46,6 +46,14 @@ namespace Emotiv.Cortex.API
         private ICortexRuntimeManager _runtime;
         private Coroutine _refreshCoroutine;
         private Task _refreshTask;
+        private bool _featuresRequested;
+
+        private Dictionary<string, List<VirtualHeadsetPMName>> _pmFeatures = new Dictionary<string, List<VirtualHeadsetPMName>>(StringComparer.OrdinalIgnoreCase);
+
+        public Dictionary<string, List<VirtualHeadsetPMName>> GetPMFeatures()
+        {
+            return _pmFeatures;
+        }
 
         public bool HasRuntime => _runtime != null;
 
@@ -108,6 +116,8 @@ namespace Emotiv.Cortex.API
             {
                 return;
             }
+
+            RequestVirtualHeadsetFeaturesOnce();
 
             if (_refreshTask != null && !_refreshTask.IsCompleted)
             {
@@ -172,6 +182,7 @@ namespace Emotiv.Cortex.API
             {
                 if (CanRefreshVirtualHeadsets())
                 {
+                    RequestVirtualHeadsetFeaturesOnce();
                     RefreshVirtualHeadsets();
                 }
 
@@ -186,6 +197,62 @@ namespace Emotiv.Cortex.API
             return HasRuntime
                 && _runtime.Auth != null
                 && _runtime.Auth.TryGetInitializedAppAccessInfo(out _);
+        }
+
+        private void RequestVirtualHeadsetFeaturesOnce()
+        {
+            if (_featuresRequested || !CanRefreshVirtualHeadsets())
+            {
+                return;
+            }
+
+            _featuresRequested = true;
+            _ = RequestVirtualHeadsetFeaturesAsync();
+        }
+
+        private async Task RequestVirtualHeadsetFeaturesAsync()
+        {
+            try
+            {
+                CortexLog.Info(Tag, () => $"Requesting virtual headset features...");
+                var result = await _runtime.VirtualHeadset.GetFeaturesAsync();
+                if (!result.IsSuccess)
+                {
+                    CortexLog.Error(Tag, () => $"Failed to load virtual headset features: {result.Error?.Message}");
+                    return;
+                }
+
+                if (result.Data != null)
+                {
+                    _pmFeatures.Clear();
+                    foreach (var property in result.Data.Properties())
+                    {
+                        var headsetTypeKey = property.Name;
+                        if (property.Value is JArray metricsArray)
+                        {
+                            var metrics = new List<VirtualHeadsetPMName>();
+                            foreach (var metricToken in metricsArray)
+                            {
+                                if (metricToken is JObject metricObject)
+                                {
+                                    var metric = metricObject.ToObject<VirtualHeadsetPMName>();
+                                    if (metric != null)
+                                    {
+                                        metrics.Add(metric);
+                                    }
+                                }
+                            }
+                            _pmFeatures[headsetTypeKey] = metrics;
+                        }
+                    }
+                }
+
+                CortexLog.Info(Tag, () => $"Loaded virtual headset features: {result.Data}");
+            }
+            catch (Exception ex)
+            {
+                CortexLog.Error(Tag, () => $"RequestVirtualHeadsetFeaturesAsync() threw: {ex.Message}");
+            }
         }
 
         private async Task RefreshVirtualHeadsetsAsync()
@@ -357,7 +424,7 @@ namespace Emotiv.Cortex.API
             return payload;
         }
 
-        private static JObject ToDefaultVirtualHeadsetObject(string type, string name)
+        private JObject ToDefaultVirtualHeadsetObject(string type, string name)
         {
             var headsetType = HeadsetUtils.ParseHeadsetTypeCode(type);
             var defaultCqSensors = HeadsetUtils.GetDefaultCqSensors(headsetType);
@@ -366,6 +433,7 @@ namespace Emotiv.Cortex.API
             {
                 cq[sensor] = 4;
             }
+            var pm = ToDefaultVirtualHeadsetPMDataObject(type);
 
             return new JObject
             {
@@ -373,8 +441,34 @@ namespace Emotiv.Cortex.API
                 ["name"] = name ?? string.Empty,
                 ["powerOn"] = false,
                 ["battery"] = 4, // range battery level from 0 to 4
-                ["cq"] = cq
+                ["cq"] = cq,
+                ["pm"] = pm
             };
+        }
+
+        // to default pm data object by headset type
+        private JObject ToDefaultVirtualHeadsetPMDataObject(string type)
+        {
+            // check _pmFeatures for the headset type, if not found, return empty JObject
+            if (string.IsNullOrWhiteSpace(type) || !_pmFeatures.TryGetValue(type, out var pmMetrics))
+            {
+                return new JObject();
+            }
+            var pmData = new JObject();
+
+            foreach (var pmMetric in pmMetrics)
+            {
+                string metricName = pmMetric.Name;
+                VirtualHeadsetPMData pmDataItem = new VirtualHeadsetPMData
+                {
+                    IsActive = true,
+                    Score = 0.5f
+                };
+                JObject pmDataObject = JObject.FromObject(pmDataItem);
+                pmData[metricName] = pmDataObject;
+            }
+
+            return pmData;
         }
 
         private static VirtualHeadset CloneVirtualHeadset(VirtualHeadset source)

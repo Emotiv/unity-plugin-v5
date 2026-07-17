@@ -138,6 +138,23 @@ namespace Emotiv.Cortex.Services
             return CortexResponse.Success();
         }
 
+        public async Task<CortexResponse<JObject>> GetFeaturesAsync()
+        {
+            CortexLog.Info(Tag, () => "GetFeaturesAsync() - Retrieving virtual headset features...");
+
+            var result = await _cortexApi.SendRequestResultAsync(
+                method: "virtualHeadset.getFeatures",
+                parameters: null);
+
+            if (!result.IsSuccess)
+            {
+                CortexLog.Error(Tag, () => $"GetFeaturesAsync() error - code={result.Error.CortexCode} message={result.Error.Message}");
+                return CortexResponse<JObject>.Fail(result.Error);
+            }
+
+            return CortexResponse<JObject>.Success(result.Data);
+        }
+
         public void Dispose()
         {
             if (_disposed)

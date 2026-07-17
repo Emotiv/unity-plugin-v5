@@ -73,5 +73,12 @@ namespace Emotiv.Cortex.API
         /// <param name="id">The uuid of the virtual headset to delete.</param>
         /// <returns>Success or fail result.</returns>
         Task<CortexResponse> DeleteAsync(string id);
+
+        // add function to get virtual headset features which return pm detection for each headset type
+        /// <summary>
+        /// Retrieves the features of the virtual headsets such as performance metrics for all supported headset types.
+        /// </summary>
+        /// <returns>Success or fail result containing the virtual headset features.</returns>
+        Task<CortexResponse<JObject>> GetFeaturesAsync();
     }
 }
