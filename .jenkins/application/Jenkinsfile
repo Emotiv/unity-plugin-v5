@@ -89,9 +89,9 @@ pipeline {
                 allOf {
                     branch 'DOPS-220'
                     anyOf {
-                        triggeredBy cause: "UserIdCause"
-                        triggeredBy cause: "SCMTrigger"
-                        triggeredBy cause: "BuildUpstreamCause"
+                        triggeredBy 'UserIdCause'
+                        triggeredBy 'jenkins.branch.BranchEventCause'
+                        triggeredBy 'BuildUpstreamCause'
                         expression {
                             return isTriggeredByUpstream('cortex-lib-unity-v5/main')
                         }
@@ -124,9 +124,9 @@ pipeline {
                 allOf {
                     branch 'release/**'
                     anyOf {
-                        triggeredBy cause: "UserIdCause"
-                        triggeredBy cause: "SCMTrigger"
-                        triggeredBy cause: "BuildUpstreamCause"
+                        triggeredBy 'UserIdCause'
+                        triggeredBy 'jenkins.branch.BranchEventCause'
+                        triggeredBy 'BuildUpstreamCause'
                         expression {
                             return isTriggeredByUpstream('cortex-lib-unity-v5/release')
                         }
