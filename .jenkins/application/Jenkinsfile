@@ -1,4 +1,4 @@
-@Library('shared_jenkins_pipeline') _
+@Library('shared_jenkins_pipeline@DOPS-220') _
 
 import org.emotiv.unity.UnityBuildv5
 
@@ -9,7 +9,7 @@ def get_app_version() {
 }
 
 def get_cortex_job_build(is_build_product) {
-    def cortex_parent_job = 'Cortex-Lib-Mobile-Unity'
+    def cortex_parent_job = 'Cortex-Lib-Unity-V5'
     if(!is_build_product)
     {
         def job_name = 'main'
@@ -39,6 +39,7 @@ def build_unity_plugin(builder, package_version, is_build_product = false) {
     }
     builder.copy_cortex_lib_android(cortex_info[0], cortex_info[1], cortex_lib_name)
     builder.copy_cortex_lib_ios(cortex_info[0], cortex_info[1]) 
+    builder.copy_cortex_lib_macos(cortex_info[0], cortex_info[1])
     builder.build_unity_plugin('./Src', 'unity-plugin-v5-package-build', package_version, is_build_product)
 }
 
@@ -62,7 +63,7 @@ pipeline {
         parallelsAlwaysFailFast() 
     }
     triggers {
-        upstream(upstreamProjects: """Cortex-Lib-Mobile-Unity/api-v5, Cortex-Lib-Mobile-Unity/release%2F${env.RELEASE_VERSION}""",
+        upstream(upstreamProjects: """Cortex-Lib-Unity-V5/main, Cortex-Lib-Unity-V5/release%2F${env.RELEASE_VERSION}""",
         threshold: hudson.model.Result.SUCCESS)
     }
 
@@ -72,9 +73,6 @@ pipeline {
     }
     stages {
         stage('Build unity plugin develop version') {
-            when {
-                branch 'main'
-            }
             environment {
                 build_type = "Debug"
             }
@@ -82,6 +80,18 @@ pipeline {
                 node {
                     label 'mac_m2'
                     customWorkspace env.custom_workspace
+                }
+            }
+            when {
+                beforeAgent true
+                allOf {
+                    branch 'DOPS-220'
+                    anyOf {
+                        triggeredBy cause: "UserIdCause"
+                        expression {
+                            return isTriggeredByUpstream('cortex-lib-unity-v5/main')
+                        }
+                    }
                 }
             }
             steps {
@@ -115,7 +125,7 @@ pipeline {
                     anyOf {
                         triggeredBy cause: "UserIdCause"
                         expression {
-                            return isTriggeredByUpstream('cortex-lib-mobile-unity/release')
+                            return isTriggeredByUpstream('cortex-lib-unity-v5/release')
                         }
                     }
                 }
