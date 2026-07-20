@@ -66,15 +66,6 @@ pipeline {
         UNITY_PATH_MAC = "/Applications/Unity/Hub/Editor/6000.0.58f2/Unity.app/Contents/MacOS/Unity"
     }
     stages {
-        stage('Debug causes') {
-            steps {
-                script {
-                    echo "ALL CAUSES: ${currentBuild.getBuildCauses()}"
-                    def upstream = currentBuild.getBuildCauses('hudson.model.Cause$UpstreamCause')
-                    echo "UPSTREAM: ${upstream}"
-                }
-            }
-        }
         stage('Build unity plugin develop version') {
             environment {
                 build_type = "Debug"
@@ -100,13 +91,6 @@ pipeline {
                 }
             }
             steps {
-                script {
-                    echo "DEBUG: branch = ${env.BRANCH_NAME}"
-                    def allCauses = currentBuild.getBuildCauses()
-                    allCauses.each { cause ->
-                        echo "DEBUG: cause class = ${cause._class}"
-                    }
-                }
                 echo 'Building code from branch ' + env.BRANCH_NAME
                 script {
                     build_unity_plugin(app_unity, "1.1.1-dev")
@@ -133,7 +117,7 @@ pipeline {
                     branch 'release/**'
                     anyOf {
                         triggeredBy 'UserIdCause'
-                        triggeredBy 'jenkins.branch.BranchEventCause'
+                        triggeredBy 'BranchEventCause'
                         triggeredBy 'BuildUpstreamCause'
                         expression {
                             return isTriggeredByUpstream('cortex-lib-unity-v5/release')
