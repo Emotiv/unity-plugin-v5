@@ -56,6 +56,7 @@ pipeline {
         parallelsAlwaysFailFast() 
     }
     triggers {
+        githubPush()
         upstream(upstreamProjects: """Cortex-Lib-Unity-V5/main, Cortex-Lib-Unity-V5/release%2F${env.RELEASE_VERSION}""",
         threshold: hudson.model.Result.SUCCESS)
     }
