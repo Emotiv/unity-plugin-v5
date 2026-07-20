@@ -81,6 +81,8 @@ pipeline {
                     branch 'DOPS-220'
                     anyOf {
                         triggeredBy cause: "UserIdCause"
+                        triggeredBy cause: "SCMTrigger"
+                        triggeredBy cause: "BuildUpstreamCause"
                         expression {
                             return isTriggeredByUpstream('cortex-lib-unity-v5/main')
                         }
@@ -114,6 +116,8 @@ pipeline {
                     branch 'release/**'
                     anyOf {
                         triggeredBy cause: "UserIdCause"
+                        triggeredBy cause: "SCMTrigger"
+                        triggeredBy cause: "BuildUpstreamCause"
                         expression {
                             return isTriggeredByUpstream('cortex-lib-unity-v5/release')
                         }
@@ -132,6 +136,15 @@ pipeline {
                     archiveArtifacts artifacts: '**/*.tgz', 
                     followSymlinks: false,
                     fingerprint: true
+                }
+            }
+        }
+        stage('Send Notification') {
+            agent any
+            options { skipDefaultCheckout() }
+            steps {
+                script {
+                    googlechatNotification()
                 }
             }
         }
