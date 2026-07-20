@@ -22,7 +22,8 @@ namespace Emotiv.Cortex.API.Models
             Pm = new Dictionary<string, VirtualHeadsetPMData>(StringComparer.OrdinalIgnoreCase);
         }
 
-        [JsonProperty("battery")]        public int Battery { get; set; }
+        [JsonProperty("battery")]        
+        public int Battery { get; set; }
         
         [JsonProperty("cq")]
         public Dictionary<string, int> Cq { get; set; }

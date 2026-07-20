@@ -212,46 +212,35 @@ namespace Emotiv.Cortex.API
 
         private async Task RequestVirtualHeadsetFeaturesAsync()
         {
-            try
+            CortexLog.Info(Tag, () => $"Requesting virtual headset features...");
+            var result = await _runtime.VirtualHeadset.GetFeaturesAsync();
+            if (!result.IsSuccess)
             {
-                CortexLog.Info(Tag, () => $"Requesting virtual headset features...");
-                var result = await _runtime.VirtualHeadset.GetFeaturesAsync();
-                if (!result.IsSuccess)
-                {
-                    CortexLog.Error(Tag, () => $"Failed to load virtual headset features: {result.Error?.Message}");
-                    return;
-                }
+                CortexLog.Error(Tag, () => $"Failed to load virtual headset features: {result.Error?.Message}");
+                _featuresRequested = false;
+                return;
+            }
 
-                if (result.Data != null)
+            _pmFeatures.Clear();
+            foreach (var property in result.Data.Properties())
+            {
+                var headsetTypeKey = property.Name;
+                if (property.Value is JArray metricsArray)
                 {
-                    _pmFeatures.Clear();
-                    foreach (var property in result.Data.Properties())
+                    var metrics = new List<VirtualHeadsetPMName>();
+                    foreach (var metricToken in metricsArray)
                     {
-                        var headsetTypeKey = property.Name;
-                        if (property.Value is JArray metricsArray)
+                        if (metricToken is JObject metricObject)
                         {
-                            var metrics = new List<VirtualHeadsetPMName>();
-                            foreach (var metricToken in metricsArray)
+                            var metric = metricObject.ToObject<VirtualHeadsetPMName>();
+                            if (metric != null)
                             {
-                                if (metricToken is JObject metricObject)
-                                {
-                                    var metric = metricObject.ToObject<VirtualHeadsetPMName>();
-                                    if (metric != null)
-                                    {
-                                        metrics.Add(metric);
-                                    }
-                                }
+                                metrics.Add(metric);
                             }
-                            _pmFeatures[headsetTypeKey] = metrics;
                         }
                     }
+                    _pmFeatures[headsetTypeKey] = metrics;
                 }
-
-                CortexLog.Info(Tag, () => $"Loaded virtual headset features: {result.Data}");
-            }
-            catch (Exception ex)
-            {
-                CortexLog.Error(Tag, () => $"RequestVirtualHeadsetFeaturesAsync() threw: {ex.Message}");
             }
         }
 
