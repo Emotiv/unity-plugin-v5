@@ -36,9 +36,7 @@ def build_unity_plugin(builder, package_version, is_build_product = false) {
     {
         cortex_lib_name = "EmotivCortexLib-debug"
     }
-    builder.copy_cortex_lib_android(cortex_info[0], cortex_info[1], cortex_lib_name)
-    builder.copy_cortex_lib_ios(cortex_info[0], cortex_info[1]) 
-    builder.copy_cortex_lib_macos(cortex_info[0], cortex_info[1])
+    builder.copy_cortex_lib(cortex_info[0], cortex_info[1], cortex_lib_name)
     builder.build_unity_plugin('./Src', 'unity-plugin-v5-package-build', package_version, is_build_product)
 }
 
