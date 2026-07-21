@@ -65,7 +65,7 @@ pipeline {
         UNITY_PATH_MAC = "/Applications/Unity/Hub/Editor/6000.0.58f2/Unity.app/Contents/MacOS/Unity"
     }
     stages {
-        stage('Build unity plugin develop version') {
+        stage('Build unity plugin develop version test') {
             environment {
                 build_type = "Debug"
             }
