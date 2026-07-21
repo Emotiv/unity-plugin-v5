@@ -1,4 +1,4 @@
-@Library('shared_jenkins_pipeline@DOPS-220') _
+@Library('shared_jenkins_pipeline') _
 import org.emotiv.unity.UnityBuildv5
 
 def app_unity = new UnityBuildv5(this)
@@ -79,7 +79,7 @@ pipeline {
             when {
                 beforeAgent true
                 allOf {
-                    branch 'DOPS-220'
+                    branch 'main'
                     anyOf {
                         triggeredBy 'UserIdCause'
                         triggeredBy 'BranchEventCause'
