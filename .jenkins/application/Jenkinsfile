@@ -78,7 +78,7 @@ pipeline {
             when {
                 beforeAgent true
                 allOf {
-                    branch 'main'
+                    branch 'DOPS-220-build'
                     anyOf {
                         triggeredBy 'UserIdCause'
                         triggeredBy 'BranchEventCause'
