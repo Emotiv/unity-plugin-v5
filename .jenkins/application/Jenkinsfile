@@ -56,7 +56,6 @@ pipeline {
         parallelsAlwaysFailFast() 
     }
     triggers {
-        githubPush()
         upstream(upstreamProjects: """Cortex-Lib-Unity-V5/main, Cortex-Lib-Unity-V5/release%2F${env.RELEASE_VERSION}""",
         threshold: hudson.model.Result.SUCCESS)
     }
@@ -79,7 +78,7 @@ pipeline {
             when {
                 beforeAgent true
                 allOf {
-                    branch 'main'
+                    branch 'DOPS-220'
                     anyOf {
                         triggeredBy 'UserIdCause'
                         triggeredBy 'BranchEventCause'
