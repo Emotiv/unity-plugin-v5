@@ -107,8 +107,6 @@ namespace Emotiv.Cortex.API.Models
         {
             DisplayedName = string.Empty;
             Name = string.Empty;
-            ApiName = string.Empty;
-            ShortDisplayedName = string.Empty;
         }
 
         [JsonProperty("displayedName")]
@@ -116,13 +114,6 @@ namespace Emotiv.Cortex.API.Models
 
         [JsonProperty("name")]
         public string Name { get; set; }
-        // apiname
-        [JsonProperty("apiName")]
-        public string ApiName { get; set; }
-
-        // shortDisplayedName
-        [JsonProperty("shortDisplayedName")]
-        public string ShortDisplayedName { get; set; }
 
     }
 }
