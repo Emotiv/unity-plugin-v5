@@ -19,9 +19,10 @@ namespace Emotiv.Cortex.API.Models
             Serial = string.Empty;
             Type = string.Empty;
             VirtualHeadsetId = string.Empty;
+            Pm = new Dictionary<string, VirtualHeadsetPMData>(StringComparer.OrdinalIgnoreCase);
         }
 
-        [JsonProperty("battery")]
+        [JsonProperty("battery")]        
         public int Battery { get; set; }
         
         [JsonProperty("cq")]
@@ -38,9 +39,11 @@ namespace Emotiv.Cortex.API.Models
 
         [JsonProperty("serial")]
         public string Serial { get; set; }
-
         [JsonProperty("type")]
         public string Type { get; set; }
+
+        [JsonProperty("pm")]
+        public Dictionary<string, VirtualHeadsetPMData> Pm { get; set; }
 
         [JsonProperty("id")]
         public string VirtualHeadsetId { get; set; }
@@ -81,5 +84,36 @@ namespace Emotiv.Cortex.API.Models
 
         [JsonProperty("power")]
         public float Power { get; set; }
+    }
+
+    public sealed class VirtualHeadsetPMData
+    {
+        public VirtualHeadsetPMData()
+        {
+            IsActive = true;
+            Score = 0.5f;
+        }
+
+        [JsonProperty("isActive")]
+        public bool IsActive { get; set; }
+
+        [JsonProperty("score")]
+        public float? Score { get; set; }
+    }
+
+    public sealed class VirtualHeadsetPMName
+    {
+        public VirtualHeadsetPMName()
+        {
+            DisplayedName = string.Empty;
+            Name = string.Empty;
+        }
+
+        [JsonProperty("displayedName")]
+        public string DisplayedName { get; set; }
+
+        [JsonProperty("name")]
+        public string Name { get; set; }
+
     }
 }

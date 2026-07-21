@@ -143,7 +143,7 @@ namespace Emotiv.Cortex.Editor.VirtualHeadsets
             DrawReadOnlyInfoField("Headset Type", GetHeadsetDisplayName(VirtualHeadsetEditorUtils.GetHeadsetType(headset)));
             DrawReadOnlyInfoField("S/N:", string.IsNullOrWhiteSpace(headset.Serial) ? "-" : headset.Serial);
             state.Draft.Name = DrawLimitedTextField("Headset Name", state.Draft.Name, MaxCreateNameLength);
-            DrawEditableConfig(state.Draft);
+            DrawEditableConfig(manager, state.Draft);
 
             EditorGUILayout.Space(8);
             EditorGUILayout.BeginHorizontal();
@@ -260,7 +260,8 @@ namespace Emotiv.Cortex.Editor.VirtualHeadsets
                 Serial = string.Empty,
                 Type = HeadsetUtils.GetTypeCode(type),
                 VirtualHeadsetId = string.Empty,
-                Cq = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
+                Cq = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase),
+                Pm = new Dictionary<string, VirtualHeadsetPMData>(StringComparer.OrdinalIgnoreCase)
             };
 
             VirtualHeadsetEditorUtils.NormalizeConfigForType(config, type);
@@ -287,7 +288,7 @@ namespace Emotiv.Cortex.Editor.VirtualHeadsets
             return SupportedTypes[Mathf.Clamp(newIndex, 0, SupportedTypes.Length - 1)];
         }
 
-        private static void DrawEditableConfig(VirtualHeadset config)
+        private void DrawEditableConfig(VirtualHeadsetManager manager, VirtualHeadset config)
         {
             if (config == null)
             {
@@ -305,6 +306,10 @@ namespace Emotiv.Cortex.Editor.VirtualHeadsets
             EditorGUILayout.LabelField("Mental Command", EditorStyles.boldLabel);
             DrawMentalCommandFields(config);
             config.Mc.Power = EditorGUILayout.Slider("Power", config.Mc.Power, 0f, 1f);
+
+            EditorGUILayout.Space(6);
+            EditorGUILayout.LabelField("Performance Metrics", EditorStyles.boldLabel);
+            DrawPerformanceMetricsFields(manager, config);
         }
 
         private static void DrawMentalCommandFields(VirtualHeadset config)
@@ -374,6 +379,66 @@ namespace Emotiv.Cortex.Editor.VirtualHeadsets
                 }
 
                 config.Cq[sensorName] = EditorGUILayout.IntSlider(sensorName, sensor, 0, 4);
+            }
+        }
+
+        private void DrawPerformanceMetricsFields(VirtualHeadsetManager manager, VirtualHeadset config)
+        {
+            if (manager == null || config == null)
+            {
+                return;
+            }
+
+            if (config.Pm == null)
+            {
+                config.Pm = new Dictionary<string, VirtualHeadsetPMData>(StringComparer.OrdinalIgnoreCase);
+            }
+
+            var pmFeatures = manager.GetPMFeatures();
+            if (pmFeatures == null || pmFeatures.Count == 0)
+            {
+                EditorGUILayout.HelpBox("Performance metrics not loaded yet. Wait for features to load.", MessageType.Info);
+                return;
+            }
+
+            var headsetType = VirtualHeadsetEditorUtils.GetHeadsetType(config);
+            var typeCode = HeadsetUtils.GetTypeCode(headsetType);
+
+            if (string.IsNullOrWhiteSpace(typeCode) || !pmFeatures.TryGetValue(typeCode, out var metrics) || metrics.Count == 0)
+            {
+                EditorGUILayout.HelpBox("No performance metrics available for this headset type.", MessageType.Info);
+                return;
+            }
+
+            // Draw each metric
+            foreach (var metric in metrics)
+            {
+                if (string.IsNullOrWhiteSpace(metric.Name))
+                {
+                    continue;
+                }
+
+                // Get existing PM data or create new with defaults
+                var pmData = config.Pm.TryGetValue(metric.Name, out var existing) ? existing : new VirtualHeadsetPMData();
+
+                EditorGUILayout.BeginVertical("box");
+                
+                // Metric name with switch for active/inactive
+                pmData.IsActive = EditorGUILayout.ToggleLeft(metric.DisplayedName ?? metric.Name, pmData.IsActive);
+
+                // Score slider - disabled when metric is inactive
+                EditorGUI.BeginDisabledGroup(!pmData.IsActive);
+                EditorGUI.indentLevel++;
+                var scoreValue = pmData.Score ?? 0.5f;
+                scoreValue = EditorGUILayout.Slider("Score", scoreValue, 0f, 1f);
+                pmData.Score = scoreValue;
+                EditorGUI.indentLevel--;
+                EditorGUI.EndDisabledGroup();
+
+                EditorGUILayout.EndVertical();
+
+                // Always write back to dictionary to ensure changes persist
+                config.Pm[metric.Name] = pmData;
             }
         }
 
