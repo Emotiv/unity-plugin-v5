@@ -95,6 +95,13 @@ namespace Emotiv.Cortex.Services
                 return CortexResponse.Fail(result.Error);
             }
 
+            // Parse and save headsets from the final result data
+            if (result.Data != null && result.Data.ContainsKey("headsets"))
+            {
+                var headsetsArray = result.Data["headsets"] as JArray;
+                ParseAndSaveHeadsets(headsetsArray);
+            }
+
             return CortexResponse.Success();
         }
 

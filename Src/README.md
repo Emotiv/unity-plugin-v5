@@ -1,6 +1,10 @@
 # Emotiv Cortex SDK
 
-A Unity package for building Unity applications that work with Emotiv headsets. This SDK provides easy APIs for authentication, headset connection, real-time data streaming, and BCI training workflows, supporting both Android and iOS platforms.
+A Unity package for building Unity applications that work with Emotiv headsets. This SDK provides easy APIs for authentication, headset connection, real-time data streaming, and BCI training workflows.
+
+**Supported Platforms:**
+- **Mobile**: Android and iOS (real headsets only)
+- **Desktop**: macOS as standalone application or in the Unity Editor
 
 ---
 
@@ -77,42 +81,7 @@ Click **Validate All** to check the SDK configuration and platform requirements.
 
 **iOS** requires no additional setup — the post-build step handles `Info.plist` automatically.
 
-### Step 2: Grant Bluetooth Permission
-
-**Android**
-
-Request the required permissions at runtime before calling any SDK APIs. The permissions differ by Android API level:
-
-```csharp
-// Android API >= 31 (Android 12+)
-string[] permissions = new[]
-{
-    "android.permission.ACCESS_FINE_LOCATION",
-    "android.permission.BLUETOOTH_SCAN",
-    "android.permission.BLUETOOTH_CONNECT"
-};
-
-// Android API < 31
-// string[] permissions = new[]
-// {
-//     "android.permission.ACCESS_FINE_LOCATION",
-//     "android.permission.BLUETOOTH"
-// };
-
-foreach (var permission in permissions)
-{
-    if (!UnityEngine.Android.Permission.HasUserAuthorizedPermission(permission))
-        UnityEngine.Android.Permission.RequestUserPermission(permission);
-}
-```
-
-**iOS**
-
-`NSBluetoothAlwaysUsageDescription` is added to `Info.plist` automatically by the iOS post-build step ([CortexPostBuildProcessor.cs](Editor/PostProcessBuild/CortexPostBuildProcessor.cs)). No manual update is required.
-
----
-
-### Step 3: Add the Bootstrapper
+### Step 2: Add the Bootstrapper
 
 [`CortexRuntimeBootstrapper`](Runtime/API/CortexRuntimeBootstrapper.cs) owns the SDK runtime and keeps it alive across scene transitions. Use **Tools > Emotiv Cortex SDK > Add Bootstrapper to Current Scene** to add it to your scene from the editor.
 
@@ -128,7 +97,9 @@ Service roles:
 
 The bootstrapper is scene-based. Add it to your first scene, then access `CortexRuntimeBootstrapper.CortexRuntime` from other scripts once the scene loads.
 
-> **Note:** Handle Bluetooth permission requests in **Step 2: Grant Bluetooth Permission**.
+> **Note about Bluetooth Permissions**: 
+> - **Android**: Bluetooth permissions are automatically requested by the bootstrapper when the runtime initializes. No manual permission code is required.
+> - **iOS**: No additional permission setup is needed — the post-build step handles everything.
 
 ```csharp
 using Emotiv.Cortex.API;
@@ -155,12 +126,19 @@ Use `CortexRuntimeBootstrapper.CortexRuntime` as your shared runtime instance.
 
 ---
 
-### Step 4: Authentication & Authorization
+### Step 3: Authentication & Authorization
 
-[`AuthService`](Runtime/API/Interfaces/IAuthService.cs) will manage authentication and authorization. The flow is as follows:
+[`AuthService`](Runtime/API/Interfaces/IAuthService.cs) manages authentication and authorization. The authentication flow differs by platform:
+
+**Authentication Flow:**
 1. Check the user's login state using `GetApiInfoAsync()`.
 2. If the user is logged in but the app is not authorized, call `InitAsync()`.
-3. If the user is not logged in, call `LoginAsync()` to open an embedded webview for login and redirect back to the application.
+3. If the user is not logged in, call `LoginAsync()` to open the login screen.
+
+**Platform-Specific Login Behavior:**
+
+- **Mobile (Android/iOS)**: A webview opens inside your app. After successful login, you are automatically redirected back to the application.
+- **macOS (Editor and Standalone)**: The system browser opens for login. After successful login, the authentication code is automatically caught by your application and processed. However, the application does not automatically come to the foreground—you may need to manually switch back to Unity or your standalone app. We will improve this to automatically redirect in a future version.
 
 Below is the key logic:
 
@@ -204,21 +182,11 @@ public sealed class GameController : MonoBehaviour
 
 ---
 
-### Step 5: Scan & Connect Headset
+### Step 4: Scan & Connect Headset
 
-After authorization, you can use a real Emotiv headset or the Virtual Headset Simulator for development. The simulator is configured from the Inspector at runtime, and you must enable **Virtual Headset Manager** on [`CortexRuntimeBootstrapper`](Runtime/API/CortexRuntimeBootstrapper.cs) first.
+After authorization, you can connect to a headset. If you don't have a physical headset, you can set up a virtual headset for testing on macOS Editor.
 
-![Virtual Headset Manager](./Images~/virtual-headsets-manager.png)
-
-The simulator supports MN8, Insight v1.0, and Insight v2.0 on macOS first. Windows support is still in development.
-
-When you create a virtual headset, it uses the selected headset type and name, starts with `powerOn` off, and sets contact quality to 4 for all sensors. Once created, you can update battery level, contact quality, mental command action, and power, or turn it on/off and delete it from the list.
-
-When a virtual headset is on, it is returned by [`GetHeadsets()`](Runtime/API/Interfaces/IHeadsetService.cs) on `HeadsetService`.
-
-To use an Emotiv headset, follow these steps to scan for available devices, connect to one, and start receiving data streams.
-
-1. **Start a Bluetooth Scan**:
+1. **Start Scanning**:
    > Starts scanning for headsets. The scan runs for about 20 seconds and will return result when finished. You can call this API again to restart scanning.
    ```csharp
    await Runtime.Headset.ScanHeadsetAsync();
@@ -236,7 +204,7 @@ To use an Emotiv headset, follow these steps to scan for available devices, conn
    ```
 
 3. **Connect to a Headset and Subscribe Data**:
-   > Connects to a headset, creates a working session, and subscribes to the selected input data streams using the API.
+   > Connects to a headset, creates a working session, and subscribes to the selected input data streams using the API. Both virtual and real headsets use the same API.
    ```csharp
    var result = await Runtime.Headset.ConnectHeadsetAsync(
        headsets[0].Id,
@@ -252,6 +220,53 @@ To use an Emotiv headset, follow these steps to scan for available devices, conn
        Debug.Log("Headset connected successfully.");
    }
    ```
+
+---
+
+#### Setting Up a Virtual Headset (macOS Editor Only)
+
+If you don't have a physical headset, you can use the Virtual Headset Simulator to develop and test your application. Once powered on, a virtual headset behaves exactly like a real headset.
+
+**Step 1: Enable Virtual Headset Manager**
+
+1. Select your `CortexRuntimeBootstrapper` GameObject in the scene.
+2. In the Inspector, find the **Virtual Headset Manager** component.
+3. Check the **Enable Virtual Headset Manager** checkbox to activate the simulator.
+
+![Virtual Headset Manager](./Images~/virtual-headsets-manager.png)
+
+**Step 2: Create a Virtual Headset**
+
+1. In the Virtual Headset Manager Inspector, click **Add Virtual Headset**.
+2. Select the headset type:
+   - **MN8**
+   - **Insight** (choose version 1.0 or 2.0)
+3. Enter a name for your virtual headset (e.g., "DevHeadset").
+4. Click **Create**.
+
+The virtual headset is now created but **powered off**. All sensors start with contact quality set to 4.
+
+**Step 3: Turn On the Virtual Headset**
+
+1. In the Virtual Headset Manager Inspector, locate your newly created virtual headset in the list.
+2. Click the **Power On** button.
+
+Once powered on, your virtual headset will appear in the headset list returned by [`GetHeadsets()`](Runtime/API/Interfaces/IHeadsetService.cs) and can be scanned and connected using the steps above.
+
+**Step 4: Configure Virtual Headset Metrics (Optional)**
+
+With the virtual headset powered on, you can simulate different conditions and performance metrics:
+
+1. **Battery Level**: Adjust the battery percentage (0–100%).
+2. **Contact Quality**: Set contact quality for individual sensors (0–100).
+3. **Mental Command**: Simulate mental command actions (e.g., "push", "pull") and power levels.
+4. **Performance Metrics**: Configure each performance metric by:
+   - Enabling or disabling individual metrics (active/inactive toggle)
+   - Setting the score or value for each metric
+
+After making changes, click **Save** to apply them. These changes will immediately be reflected in the data streams subscribed from your virtual headset.
+
+**Example**: If you subscribe to `DataSampleType.PerformanceMetrics` and `DataSampleType.MentalCommand`, you will see the simulated values in your `TakeLatestSample()` calls.
 
 ---
 
