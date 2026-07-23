@@ -105,13 +105,14 @@ namespace Emotiv.Cortex.Internal
 
             try
             {
+                CortexLog.Error(Tag, () => "OnStartedStatic: create() returned null");
                 var clientHandle = IntPtr.Zero;
-                CortexLog.Info(Tag, () => $"Calling NativeCreateClient with callback: {mInstance._responseCallback != null}");
                 NativeCreateClient(mInstance._responseCallback!, ref clientHandle);
                 mInstance._clientHandle = clientHandle;
 
                 if (mInstance._clientHandle == IntPtr.Zero)
                 {
+                    CortexLog.Error(Tag, () => "OnStartedStatic: create() returned null");
                     mInstance.SetStarted(false);
                     return;
                 }
@@ -191,6 +192,7 @@ namespace Emotiv.Cortex.Internal
             }
             catch (Exception ex)
             {
+                CortexLog.Error(Tag, () => $"{nameof(Init)} threw: {ex.Message}");
                 SetStarted(false);
                 if (ReferenceEquals(mInstance, this))
                 {
@@ -206,6 +208,7 @@ namespace Emotiv.Cortex.Internal
 
             if (_clientHandle == IntPtr.Zero)
             {
+                CortexLog.Warn(Tag, () => $"{nameof(Send)} Client not ready yet (lib not started).");
                 return;
             }
 
@@ -232,7 +235,7 @@ namespace Emotiv.Cortex.Internal
 
         public void Close()
         {
-
+            CortexLog.Info(Tag, () => $"{nameof(Close)}");
             _isDisposed = true;
             mInstance = null;
 
