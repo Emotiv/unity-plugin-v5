@@ -10,6 +10,7 @@ namespace Emotiv.Cortex.Internal
     public partial class CortexConnectionBase
     {
         private const string Lib = "EmotivCortexLib";
+        private static bool _platformLoaded;
 
         [DllImport(Lib, EntryPoint = "cortexLib_start", CallingConvention = CallingConvention.Cdecl)] private static extern void cortexLib_start(StartedCallback handler);
         [DllImport(Lib, EntryPoint = "cortexLib_stop", CallingConvention = CallingConvention.Cdecl)] private static extern void cortexLib_stop();
@@ -21,6 +22,8 @@ namespace Emotiv.Cortex.Internal
 
         static partial void EnsurePlatformLoaded()
         {
+            if (_platformLoaded) return;
+
             var searchPaths = new System.Collections.Generic.List<string>();
             
             // Try to resolve package path via UnityEditor reflection
@@ -93,6 +96,7 @@ namespace Emotiv.Cortex.Internal
                     IntPtr handle = LoadLibrary(fullPath);
                     if (handle != IntPtr.Zero)
                     {
+                        _platformLoaded = true;
                         found = true;
                         break;
                     }
