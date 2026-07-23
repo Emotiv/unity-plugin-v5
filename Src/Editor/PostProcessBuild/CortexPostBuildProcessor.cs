@@ -81,35 +81,42 @@ public class CortexPostBuildProcessor
     /// <param name="target">Build target (StandaloneWindows or StandaloneWindows64)</param>
     private static void HandleWindowsPostBuild(string pathToBuiltProject)
     {
-        // Locate DLL source. This works both when the SDK is installed as a UPM
-        // package and when it is embedded directly in the project.
-        string sourceDllPath = null;
+        // pathToBuiltProject may be the .exe path or its directory depending on Unity version
+        string buildDir = Directory.Exists(pathToBuiltProject)
+            ? pathToBuiltProject
+            : Path.GetDirectoryName(pathToBuiltProject);
+
+        // Locate the lib/ source directory containing all native DLLs
+        string sourceLibDir = null;
         var packageInfo = UnityEditor.PackageManager.PackageInfo.FindForAssembly(typeof(CortexPostBuildProcessor).Assembly);
         if (packageInfo != null)
         {
-            sourceDllPath = Path.Combine(packageInfo.resolvedPath, "Runtime", "Internal", "Core", "Windows", "EmbeddedLib", "lib", "EmotivCortexLib.dll");
+            sourceLibDir = Path.Combine(packageInfo.resolvedPath, "Runtime", "Internal", "Core", "Windows", "EmbeddedLib", "lib");
         }
         else
         {
             string projectRoot = Path.GetDirectoryName(UnityEngine.Application.dataPath);
-            sourceDllPath = Path.Combine(projectRoot, "Packages", "com.emotiv.cortex", "Runtime", "Internal", "Core", "Windows", "EmbeddedLib", "lib", "EmotivCortexLib.dll");
+            sourceLibDir = Path.Combine(projectRoot, "Packages", "com.emotiv.cortex", "Runtime", "Internal", "Core", "Windows", "EmbeddedLib", "lib");
         }
 
-        if (!File.Exists(sourceDllPath))
+        if (!Directory.Exists(sourceLibDir))
         {
-            UnityEngine.Debug.LogError($"[CortexPostBuild] ERROR: Failed to locate DLL at: {sourceDllPath}");
+            UnityEngine.Debug.LogError($"[CortexPostBuild] ERROR: Failed to locate native lib directory at: {sourceLibDir}");
             return;
         }
 
-        // Copy DLL to the build directory (same level as executable)
-        string destDllPath = Path.Combine(pathToBuiltProject, "EmotivCortexLib.dll");
-        try
+        // Copy all DLLs (EmotivCortexLib + Qt6 dependencies) to the build directory
+        foreach (var srcPath in Directory.GetFiles(sourceLibDir, "*.dll"))
         {
-            File.Copy(sourceDllPath, destDllPath, overwrite: true);
-        }
-        catch (Exception ex)
-        {
-            UnityEngine.Debug.LogError($"[CortexPostBuild] ERROR: Failed to copy DLL: {ex.Message}");
+            string destPath = Path.Combine(buildDir, Path.GetFileName(srcPath));
+            try
+            {
+                File.Copy(srcPath, destPath, overwrite: true);
+            }
+            catch (Exception ex)
+            {
+                UnityEngine.Debug.LogError($"[CortexPostBuild] ERROR: Failed to copy {Path.GetFileName(srcPath)}: {ex.Message}");
+            }
         }
     }
 
