@@ -54,7 +54,7 @@ public class CortexPostBuildProcessor
         {
             case BuildTarget.StandaloneWindows:
             case BuildTarget.StandaloneWindows64:
-                HandleWindowsPostBuild(pathToBuiltProject, target);
+                HandleWindowsPostBuild(pathToBuiltProject);
                 break;
             case BuildTarget.StandaloneOSX:
 #if UNITY_EDITOR_OSX
@@ -79,11 +79,8 @@ public class CortexPostBuildProcessor
     /// </summary>
     /// <param name="pathToBuiltProject">Path to built Windows executable directory</param>
     /// <param name="target">Build target (StandaloneWindows or StandaloneWindows64)</param>
-    private static void HandleWindowsPostBuild(string pathToBuiltProject, BuildTarget target)
+    private static void HandleWindowsPostBuild(string pathToBuiltProject)
     {
-        string arch = target == BuildTarget.StandaloneWindows ? "x86" : "x86_64";
-        UnityEngine.Debug.Log($"[CortexPostBuild] Handling Windows {arch} post-build...");
-
         // Locate DLL source. This works both when the SDK is installed as a UPM
         // package and when it is embedded directly in the project.
         string sourceDllPath = null;
@@ -109,7 +106,6 @@ public class CortexPostBuildProcessor
         try
         {
             File.Copy(sourceDllPath, destDllPath, overwrite: true);
-            UnityEngine.Debug.Log($"[CortexPostBuild] SUCCESS: Copied {sourceDllPath} to {destDllPath}");
         }
         catch (Exception ex)
         {
