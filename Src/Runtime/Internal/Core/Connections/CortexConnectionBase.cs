@@ -99,50 +99,28 @@ namespace Emotiv.Cortex.Internal
 
         [MonoPInvokeCallback(typeof(StartedCallback))]
         private static void OnStartedStatic()
-        {
-            CortexLog.Info(Tag, () => "OnStartedStatic called");
-            
-            if (mInstance == null)
-            {
-                CortexLog.Error(Tag, () => "OnStartedStatic: mInstance is null");
-                return;
-            }
-            
-            if (mInstance._isDisposed)
-            {
-                CortexLog.Error(Tag, () => "OnStartedStatic: mInstance is disposed");
-                return;
-            }
-            
-            if (mInstance.IsStarted)
-            {
-                CortexLog.Warn(Tag, () => "OnStartedStatic: already started");
-                return;
-            }
+        {            
+            if (mInstance == null || mInstance._isDisposed) return;
+            if (mInstance.IsStarted) return;
 
             try
             {
-                CortexLog.Info(Tag, () => "OnStartedStatic: creating CortexClient");
-
                 var clientHandle = IntPtr.Zero;
                 CortexLog.Info(Tag, () => $"Calling NativeCreateClient with callback: {mInstance._responseCallback != null}");
                 NativeCreateClient(mInstance._responseCallback!, ref clientHandle);
                 mInstance._clientHandle = clientHandle;
-                CortexLog.Info(Tag, () => $"NativeCreateClient returned handle: {mInstance._clientHandle}");
 
                 if (mInstance._clientHandle == IntPtr.Zero)
                 {
-                    CortexLog.Error(Tag, () => "OnStartedStatic: NativeCreateClient returned zero handle");
                     mInstance.SetStarted(false);
                     return;
                 }
                 
-                CortexLog.Info(Tag, () => "OnStartedStatic: client created successfully, setting Started=true");
                 mInstance.SetStarted(true);
             }
             catch (Exception ex)
             {
-                CortexLog.Error(Tag, () => $"OnStartedStatic threw: {ex.GetType().Name}: {ex.Message}");
+                CortexLog.Error(Tag, () => $"OnStartedStatic threw: {ex.Message}");
             }
         }
 
@@ -185,7 +163,6 @@ namespace Emotiv.Cortex.Internal
 
         public bool Init()
         {
-            CortexLog.Info(Tag, () => $"{nameof(Init)} starting...");
             ResetStarted();
             _isDisposed = false;
             _clientHandle = IntPtr.Zero;
@@ -193,18 +170,15 @@ namespace Emotiv.Cortex.Internal
 
             try
             {
-                CortexLog.Info(Tag, () => "Creating callbacks...");
                 _startedCallback = new StartedCallback(OnStartedStatic);
                 _responseCallback = new ResponseCallback(OnResponseStatic);
                 _logCallback = new LogCallback(OnLogStatic);
 
-                CortexLog.Info(Tag, () => "Ensuring platform loaded...");
                 EnsurePlatformLoaded();
 
                 try
                 {
                     int levelForNative = (int)_logLevel;
-                    CortexLog.Info(Tag, () => $"Setting native log handler with level: {_logLevel}");
                     NativeSetLogHandler(levelForNative, _logCallback);
                 }
                 catch (Exception ex) when (ex is DllNotFoundException || ex is EntryPointNotFoundException)
@@ -212,14 +186,11 @@ namespace Emotiv.Cortex.Internal
                     CortexLog.Warn(Tag, () => $"NativeSetLogHandler unavailable: {ex.GetType().Name}: {ex.Message}");
                 }
 
-                CortexLog.Info(Tag, () => "Calling NativeStart...");
                 NativeStart(_startedCallback);
-                CortexLog.Info(Tag, () => $"{nameof(Init)} completed successfully");
                 return true;
             }
             catch (Exception ex)
             {
-                CortexLog.Error(Tag, () => $"{nameof(Init)} threw: {ex.GetType().Name}: {ex.Message}");
                 SetStarted(false);
                 if (ReferenceEquals(mInstance, this))
                 {
@@ -235,7 +206,6 @@ namespace Emotiv.Cortex.Internal
 
             if (_clientHandle == IntPtr.Zero)
             {
-                CortexLog.Warn(Tag, () => $"{nameof(Send)} Client not ready yet (lib not started).");
                 return;
             }
 
@@ -262,7 +232,6 @@ namespace Emotiv.Cortex.Internal
 
         public void Close()
         {
-            CortexLog.Info(Tag, () => $"{nameof(Close)}");
 
             _isDisposed = true;
             mInstance = null;

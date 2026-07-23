@@ -114,7 +114,7 @@ namespace Emotiv.Cortex.Internal
                                         stillPending.Add(depPath);
                                 }
                                 if (stillPending.Count == pending.Count)
-                                    break; // không tiến triển thêm
+                                    break;
                                 pending = stillPending;
                             }
                             
