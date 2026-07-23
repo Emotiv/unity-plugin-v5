@@ -52,6 +52,10 @@ public class CortexPostBuildProcessor
 
         switch (target)
         {
+            case BuildTarget.StandaloneWindows:
+            case BuildTarget.StandaloneWindows64:
+                HandleWindowsPostBuild(pathToBuiltProject, target);
+                break;
             case BuildTarget.StandaloneOSX:
 #if UNITY_EDITOR_OSX
                 HandleMacOSPostBuild(pathToBuiltProject);
@@ -68,7 +72,52 @@ public class CortexPostBuildProcessor
     }
 
     /// <summary>
-    /// macOS Standalone post-build handler.
+    /// Windows Standalone post-build handler.
+    ///
+    /// This method runs after Unity creates the Windows build. It copies the native
+    /// EmotivCortexLib.dll into the build directory so the P/Invoke calls can find it at runtime.
+    /// </summary>
+    /// <param name="pathToBuiltProject">Path to built Windows executable directory</param>
+    /// <param name="target">Build target (StandaloneWindows or StandaloneWindows64)</param>
+    private static void HandleWindowsPostBuild(string pathToBuiltProject, BuildTarget target)
+    {
+        string arch = target == BuildTarget.StandaloneWindows ? "x86" : "x86_64";
+        UnityEngine.Debug.Log($"[CortexPostBuild] Handling Windows {arch} post-build...");
+
+        // Locate DLL source. This works both when the SDK is installed as a UPM
+        // package and when it is embedded directly in the project.
+        string sourceDllPath = null;
+        var packageInfo = UnityEditor.PackageManager.PackageInfo.FindForAssembly(typeof(CortexPostBuildProcessor).Assembly);
+        if (packageInfo != null)
+        {
+            sourceDllPath = Path.Combine(packageInfo.resolvedPath, "Runtime", "Internal", "Core", "Windows", "EmbeddedLib", "lib", "EmotivCortexLib.dll");
+        }
+        else
+        {
+            string projectRoot = Path.GetDirectoryName(UnityEngine.Application.dataPath);
+            sourceDllPath = Path.Combine(projectRoot, "Packages", "com.emotiv.cortex", "Runtime", "Internal", "Core", "Windows", "EmbeddedLib", "lib", "EmotivCortexLib.dll");
+        }
+
+        if (!File.Exists(sourceDllPath))
+        {
+            UnityEngine.Debug.LogError($"[CortexPostBuild] ERROR: Failed to locate DLL at: {sourceDllPath}");
+            return;
+        }
+
+        // Copy DLL to the build directory (same level as executable)
+        string destDllPath = Path.Combine(pathToBuiltProject, "EmotivCortexLib.dll");
+        try
+        {
+            File.Copy(sourceDllPath, destDllPath, overwrite: true);
+            UnityEngine.Debug.Log($"[CortexPostBuild] SUCCESS: Copied {sourceDllPath} to {destDllPath}");
+        }
+        catch (Exception ex)
+        {
+            UnityEngine.Debug.LogError($"[CortexPostBuild] ERROR: Failed to copy DLL: {ex.Message}");
+        }
+    }
+
+    /// <summary>
     ///
     /// This method runs after Unity creates the macOS .app bundle. It copies the
     /// Emotiv native framework into Contents/Frameworks, copies bundled Qt frameworks and
