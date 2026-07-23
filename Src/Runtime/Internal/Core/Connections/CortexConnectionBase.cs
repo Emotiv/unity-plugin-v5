@@ -99,13 +99,14 @@ namespace Emotiv.Cortex.Internal
 
         [MonoPInvokeCallback(typeof(StartedCallback))]
         private static void OnStartedStatic()
-        {            
+        {
             if (mInstance == null || mInstance._isDisposed) return;
             if (mInstance.IsStarted) return;
 
             try
             {
-                CortexLog.Error(Tag, () => "OnStartedStatic: create() returned null");
+                CortexLog.Info(Tag, () => "OnStartedStatic creating CortexClient");
+
                 var clientHandle = IntPtr.Zero;
                 NativeCreateClient(mInstance._responseCallback!, ref clientHandle);
                 mInstance._clientHandle = clientHandle;
@@ -116,7 +117,6 @@ namespace Emotiv.Cortex.Internal
                     mInstance.SetStarted(false);
                     return;
                 }
-                
                 mInstance.SetStarted(true);
             }
             catch (Exception ex)
@@ -236,6 +236,7 @@ namespace Emotiv.Cortex.Internal
         public void Close()
         {
             CortexLog.Info(Tag, () => $"{nameof(Close)}");
+
             _isDisposed = true;
             mInstance = null;
 
