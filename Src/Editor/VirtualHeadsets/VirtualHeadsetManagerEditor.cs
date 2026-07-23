@@ -150,7 +150,10 @@ namespace Emotiv.Cortex.Editor.VirtualHeadsets
             GUILayout.FlexibleSpace();
             if (GUILayout.Button("Save", GUILayout.Width(100)))
             {
-                manager.UpdateVirtualHeadset(headset.VirtualHeadsetId, VirtualHeadsetEditorUtils.CloneConfig(state.Draft));
+                var configToSave = VirtualHeadsetEditorUtils.CloneConfig(state.Draft);
+                // Preserve the current PowerOn state - should only be changed via Turn On/Off buttons
+                configToSave.PowerOn = headset.PowerOn;
+                manager.UpdateVirtualHeadset(headset.VirtualHeadsetId, configToSave);
             }
 
             if (GUILayout.Button("Reset", GUILayout.Width(100)))
