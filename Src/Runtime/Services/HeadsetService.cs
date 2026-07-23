@@ -96,9 +96,8 @@ namespace Emotiv.Cortex.Services
             }
 
             // Parse and save headsets from the final result data
-            if (result.Data != null && result.Data.ContainsKey("headsets"))
+            if (result.Data?["headsets"] is JArray headsetsArray)
             {
-                var headsetsArray = result.Data["headsets"] as JArray;
                 ParseAndSaveHeadsets(headsetsArray);
             }
 

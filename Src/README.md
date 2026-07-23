@@ -187,7 +187,7 @@ public sealed class GameController : MonoBehaviour
 After authorization, you can connect to a headset. If you don't have a physical headset, you can set up a virtual headset for testing on macOS Editor.
 
 1. **Start Scanning**:
-   > Starts scanning for headsets. The scan runs for about 20 seconds and will return result when finished. You can call this API again to restart scanning.
+   > Starts scanning for headsets. The scan runs for about 20 seconds and will return a result when finished. You can call this API again to restart scanning.
    ```csharp
    await Runtime.Headset.ScanHeadsetAsync();
    ```
