@@ -257,8 +257,8 @@ Once powered on, your virtual headset will appear in the headset list returned b
 
 With the virtual headset powered on, you can simulate different conditions and performance metrics:
 
-1. **Battery Level**: Adjust the battery percentage (0–100%).
-2. **Contact Quality**: Set contact quality for individual sensors (0–100).
+1. **Battery Level**: Choose one of the supported battery levels (20%, 40%, 60%, 80%, 100%).
+2. **Contact Quality**: Set contact quality for individual sensors (0–4).
 3. **Mental Command**: Simulate mental command actions (e.g., "push", "pull") and power levels.
 4. **Performance Metrics**: Configure each performance metric by:
    - Enabling or disabling individual metrics (active/inactive toggle)
