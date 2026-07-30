@@ -105,18 +105,32 @@ public class CortexPostBuildProcessor
             return;
         }
 
-        // Copy all DLLs (EmotivCortexLib + Qt6 dependencies) to the build directory
-        foreach (var srcPath in Directory.GetFiles(sourceLibDir, "*.dll"))
+        // Copy all DLLs and Qt plugin subdirectories (tls/, platforms/, etc.) to the build
+        // directory, preserving relative paths so QT_PLUGIN_PATH = buildDir resolves them.
+        CopyDirectoryRecursive(sourceLibDir, buildDir);
+    }
+
+    private static void CopyDirectoryRecursive(string sourceDir, string destDir)
+    {
+        Directory.CreateDirectory(destDir);
+
+        foreach (var srcFile in Directory.GetFiles(sourceDir))
         {
-            string destPath = Path.Combine(buildDir, Path.GetFileName(srcPath));
+            string destFile = Path.Combine(destDir, Path.GetFileName(srcFile));
             try
             {
-                File.Copy(srcPath, destPath, overwrite: true);
+                File.Copy(srcFile, destFile, overwrite: true);
             }
             catch (Exception ex)
             {
-                UnityEngine.Debug.LogError($"[CortexPostBuild] ERROR: Failed to copy {Path.GetFileName(srcPath)}: {ex.Message}");
+                UnityEngine.Debug.LogError($"[CortexPostBuild] ERROR: Failed to copy {Path.GetFileName(srcFile)}: {ex.Message}");
             }
+        }
+
+        foreach (var srcSubDir in Directory.GetDirectories(sourceDir))
+        {
+            string destSubDir = Path.Combine(destDir, Path.GetFileName(srcSubDir));
+            CopyDirectoryRecursive(srcSubDir, destSubDir);
         }
     }
 
