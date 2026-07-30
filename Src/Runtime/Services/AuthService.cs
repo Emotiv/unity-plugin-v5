@@ -17,7 +17,7 @@ namespace Emotiv.Cortex.Services
     {
         private const string Tag = "[AuthService]";
         private const string DefaultCloudServerAddress = "cerebrum.emotivcloud.com";
-        private const string DefaultDesktopRedirectUri = "http://localhost:57070/oauth/callback"; // TODO(Someone): Should only use localhost for editor but use redirect uri for standalone build similar to for mobile platforms.
+        private const string DefaultDesktopRedirectUri = "http://localhost:57070/oauth/callback";
         private static readonly TimeSpan DesktopLoginTimeout = TimeSpan.FromMinutes(5);
 
         public bool IsCortexReady => _context.IsCortexReady;
@@ -114,7 +114,8 @@ namespace Emotiv.Cortex.Services
                 }
             );
             return await tcs.Task;
-#elif UNITY_EDITOR_OSX || UNITY_STANDALONE_OSX
+#elif UNITY_EDITOR || UNITY_STANDALONE_OSX || UNITY_STANDALONE_WIN
+            CortexLog.Info(Tag, () => "[LoginWindows] LoginAsync() called on desktop platform. Calling LoginWithDesktopBrowserAsync...");
             return await LoginWithDesktopBrowserAsync();
 #else
             throw new NotSupportedException("Login is only supported on Android, iOS, macOS Standalone and macOS Editor platforms");
@@ -142,24 +143,15 @@ namespace Emotiv.Cortex.Services
             {
                 ["clientId"] = _config.ClientId,
                 ["clientSecret"] = _config.ClientSecret,
-                ["code"] = code
+                ["code"] = code,
+                ["redirectUri"] = _desktopRedirectUri
             };
-#if UNITY_EDITOR_OSX || UNITY_STANDALONE_OSX
-            if (!TryValidateDesktopRedirectUri())
-            {
-                string message = $"Invalid desktop redirect URI: {_desktopRedirectUri}. Please check the SDK configuration.";
-                CortexLog.Error(Tag, () => message);
-                return CortexResponse<AppAccessInfo>.Fail(new ApiError(message, -1000));
-            }
-
-            parameters["redirectUri"] = _desktopRedirectUri;
-#endif
 
             var result = await _cortexApi.SendRequestResultAsync(
                 method: "loginWithAuthenticationCode",
                 parameters: parameters,
                 onProgress: null);
-            
+
             if (!result.IsSuccess)
             {
                 return CortexResponse<AppAccessInfo>.Fail(result.Error);
@@ -168,18 +160,18 @@ namespace Emotiv.Cortex.Services
             return await InitAsync();
         }
 
-#if UNITY_EDITOR_OSX || UNITY_STANDALONE_OSX
+#if UNITY_EDITOR || UNITY_STANDALONE_OSX || UNITY_STANDALONE_WIN
         private async Task<CortexResponse<AppAccessInfo>> LoginWithDesktopBrowserAsync()
         {
-            if (!TryValidateDesktopRedirectUri())
+            CortexLog.Info(Tag, () => "[LoginWindows] Step 1: Validating redirect URI...");
+            string listenerPrefix = BuildDesktopListenerPrefix(_desktopRedirectUri);
+            string callbackPath = BuildDesktopCallbackPath(_desktopRedirectUri);
+            if (string.IsNullOrEmpty(listenerPrefix) || string.IsNullOrEmpty(callbackPath))
             {
                 string message = $"Invalid desktop redirect URI: {_desktopRedirectUri}. Please check the SDK configuration.";
                 CortexLog.Error(Tag, () => message);
                 return CortexResponse<AppAccessInfo>.Fail(new ApiError(message, -1000));
             }
-
-            string listenerPrefix = BuildDesktopListenerPrefix(_desktopRedirectUri);
-            string callbackPath = BuildDesktopCallbackPath(_desktopRedirectUri);
             string state = GenerateState();
             string authorizationUrl = BuildAuthorizationUrl(_config.ClientId, _desktopRedirectUri, state);
 
@@ -190,6 +182,7 @@ namespace Emotiv.Cortex.Services
 
                 try
                 {
+                    CortexLog.Info(Tag, () => $"[LoginWindows] Step 2: Starting local OAuth listener on {listenerPrefix}");
                     listener.Prefixes.Add(listenerPrefix);
                     listener.Start();
                     callbackTask = WaitForDesktopAuthorizationCodeAsync(listener, callbackPath, state, cts.Token);
@@ -201,14 +194,18 @@ namespace Emotiv.Cortex.Services
                         new ApiError($"Failed to start local OAuth callback listener: {ex.Message}", -1001));
                 }
 
-                CortexLog.Info(Tag, () => "Opening OAuth authorization URL in the system browser.");
+                CortexLog.Info(Tag, () => $"[LoginWindows] Step 3: Opening browser → {authorizationUrl}");
                 Application.OpenURL(authorizationUrl);
 
+                CortexLog.Info(Tag, () => $"[LoginWindows] Step 4: Waiting for OAuth callback (timeout: {DesktopLoginTimeout.TotalSeconds:0}s)...");
                 try
                 {
                     string authCode = await callbackTask;
-                    CortexLog.Info(Tag, () => "Desktop browser authorization succeeded. Starting login with auth code.");
-                    return await LoginWithAuthenticationCodeAsync(authCode);
+                    CortexLog.Info(Tag, () => "[LoginWindows] Step 5: Callback received. Calling loginWithAuthenticationCode...");
+                    var result = await LoginWithAuthenticationCodeAsync(authCode);
+                    if (result.IsSuccess)
+                        CortexLog.Info(Tag, () => "[LoginWindows] Step 6: Login complete.");
+                    return result;
                 }
                 catch (OperationCanceledException)
                 {
@@ -476,13 +473,6 @@ namespace Emotiv.Cortex.Services
             }
 
             return "";
-        }
-
-        private bool TryValidateDesktopRedirectUri()
-        {
-            string listenerPrefix = BuildDesktopListenerPrefix(_desktopRedirectUri);
-            string callbackPath = BuildDesktopCallbackPath(_desktopRedirectUri);
-            return !string.IsNullOrEmpty(listenerPrefix) && !string.IsNullOrEmpty(callbackPath);
         }
 
         private static string NormalizeCallbackPath(string path)

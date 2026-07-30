@@ -35,6 +35,11 @@ namespace Emotiv.Cortex.Internal
 
                 try
                 {
+                    // Set QT_PLUGIN_PATH so Qt's plugin loader finds TLS/platform plugins
+                    // in their subdirectories (e.g. lib/tls/, lib/platforms/) before any
+                    // Qt DLL initializes.
+                    Environment.SetEnvironmentVariable("QT_PLUGIN_PATH", Path.GetDirectoryName(fullPath));
+
                     PreloadDependencies(Path.GetDirectoryName(fullPath), dllName);
 
                     if (LoadLibrary(fullPath) != IntPtr.Zero)
