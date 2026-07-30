@@ -156,12 +156,6 @@ namespace Emotiv.Cortex.Editor.VirtualHeadsets
                 manager.UpdateVirtualHeadset(headset.VirtualHeadsetId, configToSave);
             }
 
-            if (GUILayout.Button("Reset", GUILayout.Width(100)))
-            {
-                state.Draft = VirtualHeadsetEditorUtils.CloneConfig(manager.GetConfig(headset.VirtualHeadsetId) ?? state.Draft);
-                VirtualHeadsetEditorUtils.NormalizeConfigForType(state.Draft, VirtualHeadsetEditorUtils.GetHeadsetType(state.Draft));
-            }
-
             if (headset.PowerOn)
             {
                 if (GUILayout.Button("Turn Off", GUILayout.Width(100)))

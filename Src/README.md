@@ -242,7 +242,7 @@ If you don't have a physical headset, you can use the Virtual Headset Simulator 
    - **MN8**
    - **Insight** (choose version 1.0 or 2.0)
 3. Enter a name for your virtual headset (e.g., "DevHeadset").
-4. Click **Create**.
+4. Click **Create Virtual Headset**.
 
 The virtual headset is now created but **powered off**. All sensors start with contact quality set to 4.
 
