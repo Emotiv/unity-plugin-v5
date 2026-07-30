@@ -53,7 +53,6 @@ namespace Emotiv.Cortex.Services
                 method: "api.info",
                 parameters: null,
                 onProgress: null);
-
             if (!result.IsSuccess)
             {
                 return CortexResponse<AppAccessInfo>.Fail(result.Error);
@@ -196,8 +195,8 @@ namespace Emotiv.Cortex.Services
                 try
                 {
                     string authCode = await callbackTask;
-                    var result = await LoginWithAuthenticationCodeAsync(authCode);
-                    return result;
+                    CortexLog.Info(Tag, () => "Desktop browser authorization succeeded. Starting login with auth code.");
+                    return await LoginWithAuthenticationCodeAsync(authCode);
                 }
                 catch (OperationCanceledException)
                 {
@@ -467,6 +466,13 @@ namespace Emotiv.Cortex.Services
             return "";
         }
 
+                private bool TryValidateDesktopRedirectUri()
+        {
+            string listenerPrefix = BuildDesktopListenerPrefix(_desktopRedirectUri);
+            string callbackPath = BuildDesktopCallbackPath(_desktopRedirectUri);
+            return !string.IsNullOrEmpty(listenerPrefix) && !string.IsNullOrEmpty(callbackPath);
+        }
+        
         private static string NormalizeCallbackPath(string path)
         {
             string normalizedPath = string.IsNullOrEmpty(path) ? "/" : path.TrimEnd('/');
