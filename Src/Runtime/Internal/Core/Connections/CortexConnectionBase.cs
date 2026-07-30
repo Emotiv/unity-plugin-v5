@@ -105,7 +105,7 @@ namespace Emotiv.Cortex.Internal
 
             try
             {
-                CortexLog.Info(Tag, () => "OnStartedStatic  creating CortexClient");
+                CortexLog.Info(Tag, () => "OnStartedStatic creating CortexClient");
 
                 var clientHandle = IntPtr.Zero;
                 NativeCreateClient(mInstance._responseCallback!, ref clientHandle);

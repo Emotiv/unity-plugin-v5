@@ -18,7 +18,7 @@ namespace Emotiv.Cortex.Internal
 #elif UNITY_STANDALONE_OSX || UNITY_EDITOR_OSX
             return new MacOSCortexConnection(logLevel);
 #elif UNITY_EDITOR_WIN || UNITY_STANDALONE_WIN
-            return new MockDesktopCortexClient(); // TODO TODO(Someone): Implement Windows Cortex client
+            return new WindowCortexConnection(logLevel);
 #else
             throw new PlatformNotSupportedException(
                 "No Cortex client available for this platform/build symbols.");
