@@ -17,7 +17,7 @@ namespace Emotiv.Cortex.Services
     {
         private const string Tag = "[AuthService]";
         private const string DefaultCloudServerAddress = "cerebrum.emotivcloud.com";
-        private const string DefaultDesktopRedirectUri = "http://localhost:57070/oauth/callback";
+        private const string DefaultDesktopRedirectUri = "http://localhost:57070/oauth/callback"; // TODO(Someone): Should only use localhost for editor but use redirect uri for standalone build similar to for mobile platforms.
         private static readonly TimeSpan DesktopLoginTimeout = TimeSpan.FromMinutes(5);
 
         public bool IsCortexReady => _context.IsCortexReady;
@@ -115,7 +115,6 @@ namespace Emotiv.Cortex.Services
             );
             return await tcs.Task;
 #elif UNITY_EDITOR || UNITY_STANDALONE_OSX || UNITY_STANDALONE_WIN
-            CortexLog.Info(Tag, () => "[LoginWindows] LoginAsync() called on desktop platform. Calling LoginWithDesktopBrowserAsync...");
             return await LoginWithDesktopBrowserAsync();
 #else
             throw new NotSupportedException("Login is only supported on Android, iOS, macOS Standalone and macOS Editor platforms");
@@ -163,7 +162,6 @@ namespace Emotiv.Cortex.Services
 #if UNITY_EDITOR || UNITY_STANDALONE_OSX || UNITY_STANDALONE_WIN
         private async Task<CortexResponse<AppAccessInfo>> LoginWithDesktopBrowserAsync()
         {
-            CortexLog.Info(Tag, () => "[LoginWindows] Step 1: Validating redirect URI...");
             string listenerPrefix = BuildDesktopListenerPrefix(_desktopRedirectUri);
             string callbackPath = BuildDesktopCallbackPath(_desktopRedirectUri);
             if (string.IsNullOrEmpty(listenerPrefix) || string.IsNullOrEmpty(callbackPath))
@@ -182,7 +180,6 @@ namespace Emotiv.Cortex.Services
 
                 try
                 {
-                    CortexLog.Info(Tag, () => $"[LoginWindows] Step 2: Starting local OAuth listener on {listenerPrefix}");
                     listener.Prefixes.Add(listenerPrefix);
                     listener.Start();
                     callbackTask = WaitForDesktopAuthorizationCodeAsync(listener, callbackPath, state, cts.Token);
@@ -194,17 +191,12 @@ namespace Emotiv.Cortex.Services
                         new ApiError($"Failed to start local OAuth callback listener: {ex.Message}", -1001));
                 }
 
-                CortexLog.Info(Tag, () => $"[LoginWindows] Step 3: Opening browser → {authorizationUrl}");
                 Application.OpenURL(authorizationUrl);
 
-                CortexLog.Info(Tag, () => $"[LoginWindows] Step 4: Waiting for OAuth callback (timeout: {DesktopLoginTimeout.TotalSeconds:0}s)...");
                 try
                 {
                     string authCode = await callbackTask;
-                    CortexLog.Info(Tag, () => "[LoginWindows] Step 5: Callback received. Calling loginWithAuthenticationCode...");
                     var result = await LoginWithAuthenticationCodeAsync(authCode);
-                    if (result.IsSuccess)
-                        CortexLog.Info(Tag, () => "[LoginWindows] Step 6: Login complete.");
                     return result;
                 }
                 catch (OperationCanceledException)
