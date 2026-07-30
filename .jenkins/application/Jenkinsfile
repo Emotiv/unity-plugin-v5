@@ -56,10 +56,13 @@ pipeline {
         parallelsAlwaysFailFast() 
     }
     triggers {
-        upstream(upstreamProjects: """Cortex-Lib-Unity-V5/main, Cortex-Lib-Unity-V5/release%2F${env.RELEASE_VERSION}""",
-        threshold: hudson.model.Result.SUCCESS)
+        upstream(
+            upstreamProjects: (env.BRANCH_NAME == 'main')
+                ? 'Cortex-Lib-Unity-V5/main'
+                : "Cortex-Lib-Unity-V5/${env.BRANCH_NAME.replace('/', '%2F')}",
+            threshold: hudson.model.Result.SUCCESS
+        )
     }
-
     environment {
         custom_workspace = "workspace/emotiv-unity-plugin-v5"
         UNITY_PATH_MAC = "/Applications/Unity/Hub/Editor/6000.0.58f2/Unity.app/Contents/MacOS/Unity"
@@ -82,7 +85,6 @@ pipeline {
                     anyOf {
                         triggeredBy 'UserIdCause'
                         triggeredBy 'BranchEventCause'
-                        triggeredBy 'BuildUpstreamCause'
                         expression {
                             return isTriggeredByUpstream('cortex-lib-unity-v5/main')
                         }
@@ -117,7 +119,6 @@ pipeline {
                     anyOf {
                         triggeredBy 'UserIdCause'
                         triggeredBy 'BranchEventCause'
-                        triggeredBy 'BuildUpstreamCause'
                         expression {
                             return isTriggeredByUpstream('cortex-lib-unity-v5/release')
                         }
