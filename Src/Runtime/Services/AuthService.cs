@@ -160,14 +160,15 @@ namespace Emotiv.Cortex.Services
 #if UNITY_EDITOR || UNITY_STANDALONE_OSX || UNITY_STANDALONE_WIN
         private async Task<CortexResponse<AppAccessInfo>> LoginWithDesktopBrowserAsync()
         {
-            string listenerPrefix = BuildDesktopListenerPrefix(_desktopRedirectUri);
-            string callbackPath = BuildDesktopCallbackPath(_desktopRedirectUri);
-            if (string.IsNullOrEmpty(listenerPrefix) || string.IsNullOrEmpty(callbackPath))
+        if (!TryValidateDesktopRedirectUri())
             {
                 string message = $"Invalid desktop redirect URI: {_desktopRedirectUri}. Please check the SDK configuration.";
                 CortexLog.Error(Tag, () => message);
                 return CortexResponse<AppAccessInfo>.Fail(new ApiError(message, -1000));
             }
+
+            string listenerPrefix = BuildDesktopListenerPrefix(_desktopRedirectUri);
+            string callbackPath = BuildDesktopCallbackPath(_desktopRedirectUri);
             string state = GenerateState();
             string authorizationUrl = BuildAuthorizationUrl(_config.ClientId, _desktopRedirectUri, state);
 
