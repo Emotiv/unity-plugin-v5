@@ -149,7 +149,6 @@ namespace Emotiv.Cortex.Services
                 method: "loginWithAuthenticationCode",
                 parameters: parameters,
                 onProgress: null);
-
             if (!result.IsSuccess)
             {
                 return CortexResponse<AppAccessInfo>.Fail(result.Error);
@@ -466,13 +465,13 @@ namespace Emotiv.Cortex.Services
             return "";
         }
 
-                private bool TryValidateDesktopRedirectUri()
+        private bool TryValidateDesktopRedirectUri()
         {
             string listenerPrefix = BuildDesktopListenerPrefix(_desktopRedirectUri);
             string callbackPath = BuildDesktopCallbackPath(_desktopRedirectUri);
             return !string.IsNullOrEmpty(listenerPrefix) && !string.IsNullOrEmpty(callbackPath);
         }
-        
+
         private static string NormalizeCallbackPath(string path)
         {
             string normalizedPath = string.IsNullOrEmpty(path) ? "/" : path.TrimEnd('/');
