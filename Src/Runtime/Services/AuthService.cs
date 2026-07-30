@@ -160,7 +160,7 @@ namespace Emotiv.Cortex.Services
 #if UNITY_EDITOR || UNITY_STANDALONE_OSX || UNITY_STANDALONE_WIN
         private async Task<CortexResponse<AppAccessInfo>> LoginWithDesktopBrowserAsync()
         {
-        if (!TryValidateDesktopRedirectUri())
+            if (!TryValidateDesktopRedirectUri())
             {
                 string message = $"Invalid desktop redirect URI: {_desktopRedirectUri}. Please check the SDK configuration.";
                 CortexLog.Error(Tag, () => message);
