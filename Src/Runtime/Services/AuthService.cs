@@ -144,7 +144,16 @@ namespace Emotiv.Cortex.Services
                 ["code"] = code,
                 ["redirectUri"] = _desktopRedirectUri
             };
+        #if UNITY_EDITOR_OSX || UNITY_STANDALONE_OSX
+            if (!TryValidateDesktopRedirectUri())
+            {
+                string message = $"Invalid desktop redirect URI: {_desktopRedirectUri}. Please check the SDK configuration.";
+                CortexLog.Error(Tag, () => message);
+                return CortexResponse<AppAccessInfo>.Fail(new ApiError(message, -1000));
+            }
 
+            parameters["redirectUri"] = _desktopRedirectUri;
+        #endif
             var result = await _cortexApi.SendRequestResultAsync(
                 method: "loginWithAuthenticationCode",
                 parameters: parameters,
@@ -190,6 +199,7 @@ namespace Emotiv.Cortex.Services
                         new ApiError($"Failed to start local OAuth callback listener: {ex.Message}", -1001));
                 }
 
+                CortexLog.Info(Tag, () => "Opening OAuth authorization URL in the system browser.");
                 Application.OpenURL(authorizationUrl);
 
                 try
