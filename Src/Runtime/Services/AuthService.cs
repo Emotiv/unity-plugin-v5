@@ -143,8 +143,9 @@ namespace Emotiv.Cortex.Services
                 ["clientSecret"] = _config.ClientSecret,
                 ["code"] = code,
                 ["redirectUri"] = _desktopRedirectUri
+                
             };
-        #if UNITY_EDITOR_OSX || UNITY_STANDALONE_OSX
+#if UNITY_EDITOR_OSX || UNITY_STANDALONE_OSX
             if (!TryValidateDesktopRedirectUri())
             {
                 string message = $"Invalid desktop redirect URI: {_desktopRedirectUri}. Please check the SDK configuration.";
@@ -153,11 +154,12 @@ namespace Emotiv.Cortex.Services
             }
 
             parameters["redirectUri"] = _desktopRedirectUri;
-        #endif
+#endif
             var result = await _cortexApi.SendRequestResultAsync(
                 method: "loginWithAuthenticationCode",
                 parameters: parameters,
                 onProgress: null);
+
             if (!result.IsSuccess)
             {
                 return CortexResponse<AppAccessInfo>.Fail(result.Error);
