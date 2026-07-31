@@ -35,17 +35,35 @@ namespace Emotiv.Cortex.Internal
 
                 try
                 {
-                    // Set QT_PLUGIN_PATH so Qt's plugin loader finds TLS/platform plugins
-                    // in their subdirectories (e.g. lib/tls/, lib/platforms/) before any
-                    // Qt DLL initializes.
-                    Environment.SetEnvironmentVariable("QT_PLUGIN_PATH", Path.GetDirectoryName(fullPath));
+                    // Prepend this lib directory to QT_PLUGIN_PATH so Qt's plugin loader finds
+                    // TLS/platform plugins (e.g. lib/tls/, lib/platforms/) before any Qt DLL
+                    // initializes, while preserving any pre-existing host value.
+                    string libDir = Path.GetDirectoryName(fullPath);
+                    string existingPluginPath = Environment.GetEnvironmentVariable("QT_PLUGIN_PATH") ?? string.Empty;
+                    bool pluginPathChanged = false;
+                    if (!existingPluginPath.Split(Path.PathSeparator).Contains(libDir, StringComparer.OrdinalIgnoreCase))
+                    {
+                        string newPluginPath = string.IsNullOrEmpty(existingPluginPath)
+                            ? libDir
+                            : libDir + Path.PathSeparator + existingPluginPath;
+                        Environment.SetEnvironmentVariable("QT_PLUGIN_PATH", newPluginPath);
+                        pluginPathChanged = true;
+                    }
 
-                    PreloadDependencies(Path.GetDirectoryName(fullPath), dllName);
+                    PreloadDependencies(libDir, dllName);
 
                     if (LoadLibrary(fullPath) != IntPtr.Zero)
                     {
                         _platformLoaded = true;
                         return;
+                    }
+
+                    // Loading failed — restore QT_PLUGIN_PATH to its original value so this
+                    // lib directory does not linger for unrelated Qt components.
+                    if (pluginPathChanged)
+                    {
+                        Environment.SetEnvironmentVariable("QT_PLUGIN_PATH",
+                            string.IsNullOrEmpty(existingPluginPath) ? null : existingPluginPath);
                     }
 
                     int errorCode = Marshal.GetLastWin32Error();
