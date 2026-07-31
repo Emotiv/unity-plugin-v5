@@ -40,14 +40,6 @@ def build_unity_plugin(builder, package_version, is_build_product = false) {
     builder.build_unity_plugin('./Src', 'unity-plugin-v5-package-build', package_version, is_build_product)
 }
 
-def isTriggeredByUpstream(name) {
-    def upstreamPrj = currentBuild.getBuildCauses().upstreamProject[0]
-    if (upstreamPrj == null) {
-        return false
-    }
-    return upstreamPrj.toLowerCase().contains(name)
-}
-
 pipeline {
     agent none
     options { 
@@ -84,10 +76,8 @@ pipeline {
                     branch 'main'
                     anyOf {
                         triggeredBy 'UserIdCause'
+                        triggeredBy 'UpstreamCause'
                         triggeredBy 'BranchEventCause'
-                        expression {
-                            return isTriggeredByUpstream('cortex-lib-unity-v5/main')
-                        }
                     }
                 }
             }
@@ -115,13 +105,11 @@ pipeline {
             when {
                 beforeAgent true
                 allOf {
-                    branch 'test/**'
+                    branch 'feature/test/**'
                     anyOf {
                         triggeredBy 'UserIdCause'
+                        triggeredBy 'UpstreamCause'
                         triggeredBy 'BranchEventCause'
-                        expression {
-                            return isTriggeredByUpstream('cortex-lib-unity-v5/test')
-                        }
                     }
                 }
             }
