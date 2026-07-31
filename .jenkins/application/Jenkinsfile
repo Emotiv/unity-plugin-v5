@@ -115,12 +115,12 @@ pipeline {
             when {
                 beforeAgent true
                 allOf {
-                    branch 'release/**'
+                    branch 'test/**'
                     anyOf {
                         triggeredBy 'UserIdCause'
                         triggeredBy 'BranchEventCause'
                         expression {
-                            return isTriggeredByUpstream('cortex-lib-unity-v5/release')
+                            return isTriggeredByUpstream('cortex-lib-unity-v5/test')
                         }
                     }
                 }
