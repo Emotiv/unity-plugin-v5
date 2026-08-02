@@ -142,10 +142,9 @@ namespace Emotiv.Cortex.Services
                 ["clientId"] = _config.ClientId,
                 ["clientSecret"] = _config.ClientSecret,
                 ["code"] = code,
-                ["redirectUri"] = _desktopRedirectUri
-                
+
             };
-#if UNITY_EDITOR_OSX || UNITY_STANDALONE_OSX
+#if UNITY_EDITOR_OSX || UNITY_STANDALONE_OSX || UNITY_EDITOR_WIN || UNITY_STANDALONE_WIN
             if (!TryValidateDesktopRedirectUri())
             {
                 string message = $"Invalid desktop redirect URI: {_desktopRedirectUri}. Please check the SDK configuration.";
