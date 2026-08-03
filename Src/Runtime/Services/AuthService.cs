@@ -61,6 +61,13 @@ namespace Emotiv.Cortex.Services
             var appAccessInfo = result.Data!.ToObject<AppAccessInfo>();
 
             CortexLog.Info(Tag, () => $"GetApiInfoAsync() - API info retrieved successfully. Application: {appAccessInfo.Application?.ApplicationId}, User: {appAccessInfo.User?.EmotivId}, License: {appAccessInfo.License?.LicenseId}, InitDone: {appAccessInfo.InitDone}");
+
+            if (appAccessInfo.User != null && !string.Equals(appAccessInfo.User.LoggedInClientId, _config.ClientId, StringComparison.Ordinal))
+            {
+                CortexLog.Warn(Tag, () => $"GetApiInfoAsync() - Logged in client ID ({appAccessInfo.User.LoggedInClientId}) differs from configured client ID ({_config.ClientId}). Logging out.");
+                return await LogoutAsync();
+            }
+
             _context.SetAppAccessInfo(appAccessInfo);
             return CortexResponse<AppAccessInfo>.Success(appAccessInfo);
         }

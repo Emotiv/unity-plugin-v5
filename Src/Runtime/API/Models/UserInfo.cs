@@ -21,6 +21,9 @@ namespace Emotiv.Cortex.API.Models
 
         [JsonProperty("lastLoginTime")]
         public string LastLoginTime { get; set; }
+        [JsonProperty("loggedInClientId")]
+        public string LoggedInClientId { get; set; }
+
 
         public UserInfo()
         {
@@ -29,6 +32,7 @@ namespace Emotiv.Cortex.API.Models
             LastName = string.Empty;
             EulaUrl = string.Empty;
             LastLoginTime = string.Empty;
+            LoggedInClientId = string.Empty;
         }
     }
 }
