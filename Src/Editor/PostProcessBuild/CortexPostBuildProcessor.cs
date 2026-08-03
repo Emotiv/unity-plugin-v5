@@ -48,11 +48,8 @@ public class CortexPostBuildProcessor
 #if UNITY_EDITOR_WIN
     private static void SetEditorQtPluginPath()
     {
-        var packageInfo = UnityEditor.PackageManager.PackageInfo.FindForAssembly(typeof(CortexPostBuildProcessor).Assembly);
-        if (packageInfo == null) return;
-
-        string libDir = Path.Combine(packageInfo.resolvedPath, "Runtime", "Internal", "Core", "Windows", "EmbeddedLib", "lib");
-        if (!Directory.Exists(libDir)) return;
+        string libDir = FindEmbeddedLibDir();
+        if (libDir == null) return;
 
         string existing = Environment.GetEnvironmentVariable("QT_PLUGIN_PATH") ?? string.Empty;
         if (existing.IndexOf(libDir, StringComparison.OrdinalIgnoreCase) < 0)
@@ -65,6 +62,26 @@ public class CortexPostBuildProcessor
         // loaded via P/Invoke. In Editor mode the package lib dir is not on the Windows DLL
         // search path, so dependencies must be loaded explicitly.
         PreloadDependencies(libDir, "EmotivCortexLib.dll");
+    }
+
+    private static string FindEmbeddedLibDir()
+    {
+        // Use AssetDatabase to locate EmotivCortexLib.dll regardless of how the package
+        // is installed (embedded, local file, registry, PackageCache).
+        string[] guids = UnityEditor.AssetDatabase.FindAssets("EmotivCortexLib");
+        foreach (string guid in guids)
+        {
+            string assetPath = UnityEditor.AssetDatabase.GUIDToAssetPath(guid);
+            if (assetPath.EndsWith("EmotivCortexLib.dll", StringComparison.OrdinalIgnoreCase))
+            {
+                string fullPath = Path.GetFullPath(
+                    Path.Combine(UnityEngine.Application.dataPath, "..", assetPath));
+                string dir = Path.GetDirectoryName(fullPath);
+                if (Directory.Exists(dir))
+                    return dir;
+            }
+        }
+        return null;
     }
 
     private static void PreloadDependencies(string libDir, string skipDll)
