@@ -73,7 +73,7 @@ pipeline {
             when {
                 beforeAgent true
                 allOf {
-                    branch 'main'
+                    branch 'DOPS-230'
                     anyOf {
                         triggeredBy 'UserIdCause'
                         triggeredBy 'UpstreamCause'
