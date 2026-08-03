@@ -66,17 +66,17 @@ namespace Emotiv.Cortex.Internal
             catch { }
 
             if (!string.IsNullOrEmpty(packageResolvedPath))
-                yield return Path.Combine(packageResolvedPath, "Runtime", "Internal", "Core", "Windows", "EmbeddedLib", "lib");
+                yield return Path.Combine(packageResolvedPath, "Runtime", "Internal", "Core", "Windows", "EmotivCortexLib");
 
             // Library/PackageCache scan (handles version hashes)
             string packageCacheDir = Path.Combine(UnityEngine.Application.dataPath, "..", "Library", "PackageCache");
             if (Directory.Exists(packageCacheDir))
             {
                 foreach (var dir in Directory.GetDirectories(packageCacheDir, "com.emotiv.cortex*"))
-                    yield return Path.Combine(dir, "Runtime", "Internal", "Core", "Windows", "EmbeddedLib", "lib");
+                    yield return Path.Combine(dir, "Runtime", "Internal", "Core", "Windows", "EmotivCortexLib");
             }
 
-            yield return Path.Combine(UnityEngine.Application.dataPath, "..", "Packages", "com.emotiv.cortex", "Runtime", "Internal", "Core", "Windows", "EmbeddedLib", "lib");
+            yield return Path.Combine(UnityEngine.Application.dataPath, "..", "Packages", "com.emotiv.cortex", "Runtime", "Internal", "Core", "Windows", "EmotivCortexLib");
             yield return Path.GetDirectoryName(System.Diagnostics.Process.GetCurrentProcess().MainModule?.FileName ?? "");
             yield return Environment.CurrentDirectory;
         }

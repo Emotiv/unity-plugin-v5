@@ -167,12 +167,12 @@ public class CortexPostBuildProcessor
         var packageInfo = UnityEditor.PackageManager.PackageInfo.FindForAssembly(typeof(CortexPostBuildProcessor).Assembly);
         if (packageInfo != null)
         {
-            sourceLibDir = Path.Combine(packageInfo.resolvedPath, "Runtime", "Internal", "Core", "Windows", "EmbeddedLib", "lib");
+            sourceLibDir = Path.Combine(packageInfo.resolvedPath, "Runtime", "Internal", "Core", "Windows", "EmotivCortexLib");
         }
         else
         {
             string projectRoot = Path.GetDirectoryName(UnityEngine.Application.dataPath);
-            sourceLibDir = Path.Combine(projectRoot, "Packages", "com.emotiv.cortex", "Runtime", "Internal", "Core", "Windows", "EmbeddedLib", "lib");
+            sourceLibDir = Path.Combine(projectRoot, "Packages", "com.emotiv.cortex", "Runtime", "Internal", "Core", "Windows", "EmotivCortexLib");
         }
 
         if (!Directory.Exists(sourceLibDir))
