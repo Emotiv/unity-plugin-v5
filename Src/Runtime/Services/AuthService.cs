@@ -53,7 +53,6 @@ namespace Emotiv.Cortex.Services
                 method: "api.info",
                 parameters: null,
                 onProgress: null);
-
             if (!result.IsSuccess)
             {
                 return CortexResponse<AppAccessInfo>.Fail(result.Error);
@@ -114,7 +113,7 @@ namespace Emotiv.Cortex.Services
                 }
             );
             return await tcs.Task;
-#elif UNITY_EDITOR_OSX || UNITY_STANDALONE_OSX
+#elif UNITY_EDITOR || UNITY_STANDALONE_OSX || UNITY_STANDALONE_WIN
             return await LoginWithDesktopBrowserAsync();
 #else
             throw new NotSupportedException("Login is only supported on Android, iOS, macOS Standalone and macOS Editor platforms");
@@ -142,9 +141,10 @@ namespace Emotiv.Cortex.Services
             {
                 ["clientId"] = _config.ClientId,
                 ["clientSecret"] = _config.ClientSecret,
-                ["code"] = code
+                ["code"] = code,
+
             };
-#if UNITY_EDITOR_OSX || UNITY_STANDALONE_OSX
+#if UNITY_EDITOR_OSX || UNITY_STANDALONE_OSX || UNITY_EDITOR_WIN || UNITY_STANDALONE_WIN
             if (!TryValidateDesktopRedirectUri())
             {
                 string message = $"Invalid desktop redirect URI: {_desktopRedirectUri}. Please check the SDK configuration.";
@@ -154,12 +154,11 @@ namespace Emotiv.Cortex.Services
 
             parameters["redirectUri"] = _desktopRedirectUri;
 #endif
-
             var result = await _cortexApi.SendRequestResultAsync(
                 method: "loginWithAuthenticationCode",
                 parameters: parameters,
                 onProgress: null);
-            
+
             if (!result.IsSuccess)
             {
                 return CortexResponse<AppAccessInfo>.Fail(result.Error);
@@ -168,7 +167,7 @@ namespace Emotiv.Cortex.Services
             return await InitAsync();
         }
 
-#if UNITY_EDITOR_OSX || UNITY_STANDALONE_OSX
+#if UNITY_EDITOR || UNITY_STANDALONE_OSX || UNITY_STANDALONE_WIN
         private async Task<CortexResponse<AppAccessInfo>> LoginWithDesktopBrowserAsync()
         {
             if (!TryValidateDesktopRedirectUri())

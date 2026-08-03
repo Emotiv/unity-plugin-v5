@@ -1,6 +1,9 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Diagnostics;
+using System.Linq;
+using System.Runtime.InteropServices;
 using UnityEditor;
 using UnityEditor.Callbacks;
 
@@ -26,9 +29,82 @@ using UnityEditor.iOS.Xcode.Extensions;
 /// This class is compiled only inside the Unity Editor. It does not run inside a built
 /// player or inside the Unity macOS Editor runtime.
 /// </summary>
+[InitializeOnLoad]
 public class CortexPostBuildProcessor
 {
     private const string MacFrameworkName = "EmotivCortexLib.framework";
+
+    /// <summary>
+    /// Sets QT_PLUGIN_PATH for Editor play mode so Qt's plugin loader finds TLS/platform
+    /// plugins in their subdirectories before any Qt DLL initializes.
+    /// </summary>
+    static CortexPostBuildProcessor()
+    {
+#if UNITY_EDITOR_WIN
+        SetEditorQtPluginPath();
+#endif
+    }
+
+#if UNITY_EDITOR_WIN
+    private static void SetEditorQtPluginPath()
+    {
+        string libDir = FindEmbeddedLibDir();
+        if (libDir == null) return;
+
+        string existing = Environment.GetEnvironmentVariable("QT_PLUGIN_PATH") ?? string.Empty;
+        if (existing.IndexOf(libDir, StringComparison.OrdinalIgnoreCase) < 0)
+        {
+            string newValue = string.IsNullOrEmpty(existing) ? libDir : libDir + Path.PathSeparator + existing;
+            Environment.SetEnvironmentVariable("QT_PLUGIN_PATH", newValue);
+        }
+
+        // Preload all Qt dependency DLLs into the process before EmotivCortexLib.dll is
+        // loaded via P/Invoke. In Editor mode the package lib dir is not on the Windows DLL
+        // search path, so dependencies must be loaded explicitly.
+        PreloadDependencies(libDir, "EmotivCortexLib.dll");
+    }
+
+    private static string FindEmbeddedLibDir()
+    {
+        // Use AssetDatabase to locate EmotivCortexLib.dll regardless of how the package
+        // is installed (embedded, local file, registry, PackageCache).
+        string[] guids = UnityEditor.AssetDatabase.FindAssets("EmotivCortexLib");
+        foreach (string guid in guids)
+        {
+            string assetPath = UnityEditor.AssetDatabase.GUIDToAssetPath(guid);
+            if (assetPath.EndsWith("EmotivCortexLib.dll", StringComparison.OrdinalIgnoreCase))
+            {
+                string fullPath = Path.GetFullPath(
+                    Path.Combine(UnityEngine.Application.dataPath, "..", assetPath));
+                string dir = Path.GetDirectoryName(fullPath);
+                if (Directory.Exists(dir))
+                    return dir;
+            }
+        }
+        return null;
+    }
+
+    private static void PreloadDependencies(string libDir, string skipDll)
+    {
+        if (string.IsNullOrEmpty(libDir) || !Directory.Exists(libDir)) return;
+
+        var pending = new List<string>(Directory.GetFiles(libDir, "*.dll")
+            .Where(p => !string.Equals(Path.GetFileName(p), skipDll, StringComparison.OrdinalIgnoreCase)));
+
+        while (pending.Count > 0)
+        {
+            var failed = pending.Where(p => LoadLibrary(p) == IntPtr.Zero).ToList();
+            if (failed.Count == pending.Count) break;
+            pending = failed;
+        }
+
+        if (pending.Count > 0)
+            UnityEngine.Debug.LogWarning($"[CortexPostBuild] Some dependency DLLs could not be pre-loaded: {string.Join(", ", pending.Select(Path.GetFileName))}");
+    }
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern IntPtr LoadLibrary(string path);
+#endif
 
 #if UNITY_EDITOR
     /// <summary>
@@ -91,12 +167,12 @@ public class CortexPostBuildProcessor
         var packageInfo = UnityEditor.PackageManager.PackageInfo.FindForAssembly(typeof(CortexPostBuildProcessor).Assembly);
         if (packageInfo != null)
         {
-            sourceLibDir = Path.Combine(packageInfo.resolvedPath, "Runtime", "Internal", "Core", "Windows", "EmbeddedLib", "lib");
+            sourceLibDir = Path.Combine(packageInfo.resolvedPath, "Runtime", "Internal", "Core", "Windows", "EmotivCortexLib");
         }
         else
         {
             string projectRoot = Path.GetDirectoryName(UnityEngine.Application.dataPath);
-            sourceLibDir = Path.Combine(projectRoot, "Packages", "com.emotiv.cortex", "Runtime", "Internal", "Core", "Windows", "EmbeddedLib", "lib");
+            sourceLibDir = Path.Combine(projectRoot, "Packages", "com.emotiv.cortex", "Runtime", "Internal", "Core", "Windows", "EmotivCortexLib");
         }
 
         if (!Directory.Exists(sourceLibDir))
@@ -105,18 +181,49 @@ public class CortexPostBuildProcessor
             return;
         }
 
-        // Copy all DLLs (EmotivCortexLib + Qt6 dependencies) to the build directory
-        foreach (var srcPath in Directory.GetFiles(sourceLibDir, "*.dll"))
+        // Copy all DLLs and Qt plugin subdirectories (tls/, platforms/, etc.) to the build
+        // directory, preserving relative paths so QT_PLUGIN_PATH = buildDir resolves them.
+        CopyDirectoryRecursive(sourceLibDir, buildDir);
+
+        // Write qt.conf so Qt finds plugin subdirectories (tls/, platforms/, etc.)
+        // relative to buildDir without requiring QT_PLUGIN_PATH at runtime.
+        WriteQtConf(buildDir);
+    }
+
+    private static void WriteQtConf(string buildDir)
+    {
+        string qtConfPath = Path.Combine(buildDir, "qt.conf");
+        try
         {
-            string destPath = Path.Combine(buildDir, Path.GetFileName(srcPath));
+            File.WriteAllText(qtConfPath, "[Paths]\nPlugins = .\n");
+        }
+        catch (Exception ex)
+        {
+            UnityEngine.Debug.LogError($"[CortexPostBuild] ERROR: Failed to write qt.conf: {ex.Message}");
+        }
+    }
+
+    private static void CopyDirectoryRecursive(string sourceDir, string destDir)
+    {
+        Directory.CreateDirectory(destDir);
+
+        foreach (var srcFile in Directory.GetFiles(sourceDir))
+        {
+            string destFile = Path.Combine(destDir, Path.GetFileName(srcFile));
             try
             {
-                File.Copy(srcPath, destPath, overwrite: true);
+                File.Copy(srcFile, destFile, overwrite: true);
             }
             catch (Exception ex)
             {
-                UnityEngine.Debug.LogError($"[CortexPostBuild] ERROR: Failed to copy {Path.GetFileName(srcPath)}: {ex.Message}");
+                UnityEngine.Debug.LogError($"[CortexPostBuild] ERROR: Failed to copy {Path.GetFileName(srcFile)}: {ex.Message}");
             }
+        }
+
+        foreach (var srcSubDir in Directory.GetDirectories(sourceDir))
+        {
+            string destSubDir = Path.Combine(destDir, Path.GetFileName(srcSubDir));
+            CopyDirectoryRecursive(srcSubDir, destSubDir);
         }
     }
 

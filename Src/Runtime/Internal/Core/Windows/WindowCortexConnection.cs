@@ -1,7 +1,6 @@
 #if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
 using System;
 using System.IO;
-using System.Linq;
 using System.Runtime.InteropServices;
 using Emotiv.Cortex.API.Models;
 
@@ -35,8 +34,6 @@ namespace Emotiv.Cortex.Internal
 
                 try
                 {
-                    PreloadDependencies(Path.GetDirectoryName(fullPath), dllName);
-
                     if (LoadLibrary(fullPath) != IntPtr.Zero)
                     {
                         _platformLoaded = true;
@@ -69,38 +66,19 @@ namespace Emotiv.Cortex.Internal
             catch { }
 
             if (!string.IsNullOrEmpty(packageResolvedPath))
-                yield return Path.Combine(packageResolvedPath, "Runtime", "Internal", "Core", "Windows", "EmbeddedLib", "lib");
+                yield return Path.Combine(packageResolvedPath, "Runtime", "Internal", "Core", "Windows", "EmotivCortexLib");
 
             // Library/PackageCache scan (handles version hashes)
             string packageCacheDir = Path.Combine(UnityEngine.Application.dataPath, "..", "Library", "PackageCache");
             if (Directory.Exists(packageCacheDir))
             {
                 foreach (var dir in Directory.GetDirectories(packageCacheDir, "com.emotiv.cortex*"))
-                    yield return Path.Combine(dir, "Runtime", "Internal", "Core", "Windows", "EmbeddedLib", "lib");
+                    yield return Path.Combine(dir, "Runtime", "Internal", "Core", "Windows", "EmotivCortexLib");
             }
 
-            yield return Path.Combine(UnityEngine.Application.dataPath, "..", "Packages", "com.emotiv.cortex", "Runtime", "Internal", "Core", "Windows", "EmbeddedLib", "lib");
+            yield return Path.Combine(UnityEngine.Application.dataPath, "..", "Packages", "com.emotiv.cortex", "Runtime", "Internal", "Core", "Windows", "EmotivCortexLib");
             yield return Path.GetDirectoryName(System.Diagnostics.Process.GetCurrentProcess().MainModule?.FileName ?? "");
             yield return Environment.CurrentDirectory;
-        }
-
-        private static void PreloadDependencies(string libDir, string skipDll)
-        {
-            if (string.IsNullOrEmpty(libDir) || !Directory.Exists(libDir)) return;
-
-            var pending = Directory.GetFiles(libDir, "*.dll")
-                .Where(p => !string.Equals(Path.GetFileName(p), skipDll, StringComparison.OrdinalIgnoreCase))
-                .ToList();
-
-            while (pending.Count > 0)
-            {
-                var failed = pending.Where(p => LoadLibrary(p) == IntPtr.Zero).ToList();
-                if (failed.Count == pending.Count) break;
-                pending = failed;
-            }
-
-            if (pending.Count > 0)
-                CortexLog.Info("[CortexConnectionBase.Windows]", () => $"Some dependency DLLs could not be pre-loaded: {string.Join(", ", pending.Select(Path.GetFileName))}");
         }
 
         [DllImport("kernel32.dll", SetLastError = true)]
