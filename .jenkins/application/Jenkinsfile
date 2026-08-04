@@ -73,7 +73,7 @@ pipeline {
             when {
                 beforeAgent true
                 allOf {
-                    branch 'main'
+                    branch 'COR-6344-test'
                     anyOf {
                         triggeredBy 'UserIdCause'
                         triggeredBy 'UpstreamCause'
