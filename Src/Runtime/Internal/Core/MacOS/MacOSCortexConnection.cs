@@ -1,4 +1,4 @@
-#if UNITY_STANDALONE_OSX || (UNITY_EDITOR_OSX && !UNITY_IOS && !UNITY_ANDROID)
+#if UNITY_STANDALONE_OSX || (UNITY_EDITOR_OSX && !UNITY_STANDALONE_WIN && !UNITY_IOS && !UNITY_ANDROID)
 using System;
 using System.IO;
 using System.Runtime.InteropServices;

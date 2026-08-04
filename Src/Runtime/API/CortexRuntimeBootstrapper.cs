@@ -35,6 +35,9 @@ namespace Emotiv.Cortex.API
         private CortexRuntimeManager _runtime;
 
         [SerializeField]
+        private CortexSettings _settings;
+
+        [SerializeField]
         private bool _enableVirtualHeadsetManager = false;
 
         [SerializeField, Min(0)]
@@ -131,7 +134,7 @@ namespace Emotiv.Cortex.API
                 return;
             }
 
-            var settings = CortexSettings.Load();
+            var settings = _settings != null ? _settings : CortexSettings.Load();
             if (settings == null)
             {
                 CortexLog.Error(Tag, () => "EmotivCortexSettings asset not found. Configure it via Tools > Emotiv Cortex SDK > Configuration.");
