@@ -15,7 +15,11 @@ namespace Emotiv.Cortex.Internal
             return new AndroidCortexConnection(logLevel);
 #elif UNITY_IOS
             return new IOSCortexConnection(logLevel);
-#elif UNITY_STANDALONE_OSX || UNITY_EDITOR_OSX
+#elif UNITY_EDITOR_OSX && UNITY_STANDALONE_WIN
+            throw new PlatformNotSupportedException(
+                "Building for Windows Standalone is not supported when running in the macOS Editor. " +
+                "Please build from a Windows machine or use a Windows Editor.");
+#elif UNITY_STANDALONE_OSX || (UNITY_EDITOR_OSX && !UNITY_STANDALONE_WIN)
             return new MacOSCortexConnection(logLevel);
 #elif UNITY_EDITOR_WIN || UNITY_STANDALONE_WIN
             return new WindowCortexConnection(logLevel);
