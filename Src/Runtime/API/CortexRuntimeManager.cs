@@ -46,12 +46,23 @@ namespace Emotiv.Cortex.API
             _cortexApi = new CortexApi();
 
             _cortexApi.CortexStarted += OnCortexConnectionStarted;
+            _cortexApi.ApiEventReceived += OnApiEventReceived;
+        }
+
+        private void OnApiEventReceived(object sender, ApiEvent apiEvent)
+        {
+            if (apiEvent.Code != ApiEventCode.CortexReady)
+            {
+                return;
+            }
+
+            bool isReady = apiEvent.Data?["success"]?.ToObject<bool>() == true;
+            _context.SetCortexReady(isReady);
         }
         
         private void OnCortexConnectionStarted(object sender, bool isConnected)
         {
             _cortexApi.CortexStarted -= OnCortexConnectionStarted;
-            _context.SetCortexReady(isConnected);
             if (!isConnected)
             {
                 CortexLog.Error(Tag, () => "Failed to connect to Cortex.");
@@ -77,6 +88,7 @@ namespace Emotiv.Cortex.API
         public void Dispose()
         {
             _cortexApi.CortexStarted -= OnCortexConnectionStarted;
+            _cortexApi.ApiEventReceived -= OnApiEventReceived;
             _headset?.Dispose();
             _headset = null;
             _virtualHeadset?.Dispose();

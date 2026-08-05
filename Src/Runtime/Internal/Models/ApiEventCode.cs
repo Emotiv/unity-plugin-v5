@@ -5,6 +5,9 @@ namespace Emotiv.Cortex.Internal
     /// </summary>
     public static class ApiEventCode
     {
+        /// <summary>Cortex service ready event code.</summary>
+        public const int CortexReady = 1;
+
         /// <summary>Headset disconnected event code.</summary>
         public const int HeadsetDisconnected = 10;
 
