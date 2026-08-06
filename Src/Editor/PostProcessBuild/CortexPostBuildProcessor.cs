@@ -20,11 +20,16 @@ using UnityEditor.iOS.Xcode.Extensions;
 ///   automatic signing through environment variables for CI/CD.
 /// - macOS Standalone: prepares the built .app bundle, copies the native framework and
 ///   plugins, and leaves final code signing to the host application or CI/CD pipeline.
+/// - Windows Standalone: copies the native DLL and Qt plugin subdirectories into the build
+///   output directory; requires no host-OS-specific tooling, so it runs from any Editor host.
+/// - Android: no post-build step here; the .aar's own manifest/native libs are merged
+///   automatically by Unity's Gradle build.
 ///
 /// macOS Standalone post-processing uses macOS-only tools such as ditto, xattr,
 /// chmod, and install_name_tool. For that reason, the bundle-fixup step should be run
 /// from the Unity Editor on a macOS machine, even if the final app is intended for
-/// distribution elsewhere.
+/// distribution elsewhere. Building the macOS Standalone target from a non-macOS Editor
+/// host will produce a .app missing the native framework (warning logged, build not failed).
 ///
 /// This class is compiled only inside the Unity Editor. It does not run inside a built
 /// player or inside the Unity macOS Editor runtime.
@@ -40,12 +45,12 @@ public class CortexPostBuildProcessor
     /// </summary>
     static CortexPostBuildProcessor()
     {
-#if UNITY_EDITOR_WIN
+#if UNITY_EDITOR_WIN && UNITY_STANDALONE_WIN
         SetEditorQtPluginPath();
 #endif
     }
 
-#if UNITY_EDITOR_WIN
+#if UNITY_EDITOR_WIN && UNITY_STANDALONE_WIN
     private static void SetEditorQtPluginPath()
     {
         string libDir = FindEmbeddedLibDir();
