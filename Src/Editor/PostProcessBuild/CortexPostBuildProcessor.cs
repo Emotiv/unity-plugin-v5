@@ -110,9 +110,9 @@ public class CortexPostBuildProcessor
     ///   UNITY_STANDALONE_OSX && UNITY_EDITOR_OSX — copy framework, fix rpaths, strip quarantine
     ///   UNITY_IOS                                — Xcode project post-process (frameworks, plist, signing)
     ///
-    /// Not handled (no action taken): UNITY_STANDALONE_OSX && !UNITY_EDITOR_OSX (framework
-    /// cannot be embedded without a macOS host — see class doc), UNITY_ANDROID (Gradle merges
-    /// the .aar automatically), and all other targets (Linux, WebGL, consoles, etc.).
+    /// Not handled (no action taken): UNITY_STANDALONE_OSX on non-macOS Editor hosts (framework
+    /// embedding requires macOS tooling), UNITY_ANDROID (Gradle merges the .aar automatically),
+    /// and all other targets (Linux, WebGL, consoles, etc.).
     ///
     /// CI/CD integration:
     /// - iOS: set IS_AUTO_SIGNING=true to let the SDK configure CODE_SIGN_STYLE and, when
