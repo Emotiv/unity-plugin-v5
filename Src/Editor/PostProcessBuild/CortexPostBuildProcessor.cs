@@ -14,17 +14,8 @@ using UnityEditor.iOS.Xcode.Extensions;
 
 /// <summary>
 /// Editor-only post-build hooks for the Emotiv Cortex SDK.
-///
-/// Supported targets:
-/// - iOS: updates the generated Xcode project, adds the native frameworks, and can enable
-///   automatic signing through environment variables for CI/CD.
-/// - macOS Standalone: prepares the built .app bundle, copies the native framework and
-///   plugins, and leaves final code signing to the host application or CI/CD pipeline.
-///
-/// macOS Standalone post-processing uses macOS-only tools such as ditto, xattr,
-/// chmod, and install_name_tool. For that reason, the bundle-fixup step should be run
-/// from the Unity Editor on a macOS machine, even if the final app is intended for
-/// distribution elsewhere.
+/// See the "Supported cases" list above <see cref="OnPostProcessBuild"/> for the exact set
+/// of platform symbols handled and what each one does.
 ///
 /// This class is compiled only inside the Unity Editor. It does not run inside a built
 /// player or inside the Unity macOS Editor runtime.
@@ -40,12 +31,12 @@ public class CortexPostBuildProcessor
     /// </summary>
     static CortexPostBuildProcessor()
     {
-#if UNITY_EDITOR_WIN
+#if UNITY_EDITOR_WIN && UNITY_STANDALONE_WIN
         SetEditorQtPluginPath();
 #endif
     }
 
-#if UNITY_EDITOR_WIN
+#if UNITY_EDITOR_WIN && UNITY_STANDALONE_WIN
     private static void SetEditorQtPluginPath()
     {
         string libDir = FindEmbeddedLibDir();
@@ -106,12 +97,22 @@ public class CortexPostBuildProcessor
     private static extern IntPtr LoadLibrary(string path);
 #endif
 
-#if UNITY_EDITOR
     /// <summary>
-    /// Unity post-build entry point.
+    /// Unity post-build entry point. Dispatches by platform symbol (not by the runtime
+    /// <paramref name="target"/> value), mirroring CortexClientFactory's fixed rule. This is
+    /// safe because Unity recompiles with the matching UNITY_* symbols whenever the active
+    /// Build Target changes, so the symbol active at compile time always matches
+    /// <paramref name="target"/> when this callback fires. Unlike the factory, none of these
+    /// cases need "!UNITY_EDITOR" since this callback only ever runs inside the Editor.
     ///
-    /// Unity calls this method after a build completes in the Editor. The method then
-    /// dispatches to the platform-specific handler based on <paramref name="target" />.
+    /// Supported cases (fixed):
+    ///   UNITY_STANDALONE_WIN                     — copy native DLL + Qt plugins (any Editor host)
+    ///   UNITY_STANDALONE_OSX && UNITY_EDITOR_OSX — copy framework, fix rpaths, strip quarantine
+    ///   UNITY_IOS                                — Xcode project post-process (frameworks, plist, signing)
+    ///
+    /// Not handled (no action taken): UNITY_STANDALONE_OSX on non-macOS Editor hosts (framework
+    /// embedding requires macOS tooling), UNITY_ANDROID (Gradle merges the .aar automatically),
+    /// and all other targets (Linux, WebGL, consoles, etc.).
     ///
     /// CI/CD integration:
     /// - iOS: set IS_AUTO_SIGNING=true to let the SDK configure CODE_SIGN_STYLE and, when
@@ -119,32 +120,20 @@ public class CortexPostBuildProcessor
     /// - macOS Standalone: the SDK prepares the bundle only; sign the final .app in the
     ///   host application pipeline or in your CI/CD job after Unity finishes building.
     /// </summary>
-    /// <param name="target">Build target platform</param>
+    /// <param name="target">Build target platform (used for logging; dispatch uses platform symbols)</param>
     /// <param name="pathToBuiltProject">Path to built project</param>
     [PostProcessBuild(1)]
     public static void OnPostProcessBuild(BuildTarget target, string pathToBuiltProject)
     {
         UnityEngine.Debug.LogWarning($"[CortexPostBuild] Pipeline triggered by Editor for Target: {target} at path: {pathToBuiltProject}");
 
-        switch (target)
-        {
-            case BuildTarget.StandaloneWindows:
-            case BuildTarget.StandaloneWindows64:
-                HandleWindowsPostBuild(pathToBuiltProject);
-                break;
-            case BuildTarget.StandaloneOSX:
-#if UNITY_EDITOR_OSX
-                HandleMacOSPostBuild(pathToBuiltProject);
-#else
-                UnityEngine.Debug.LogWarning("[CortexPostBuild] StandaloneOSX post-build steps require Unity Editor on macOS. Skipping macOS bundle processing.");
+#if UNITY_STANDALONE_WIN
+        HandleWindowsPostBuild(pathToBuiltProject);
+#elif UNITY_STANDALONE_OSX && UNITY_EDITOR_OSX
+        HandleMacOSPostBuild(pathToBuiltProject);
+#elif UNITY_IOS
+        HandleiOSPostBuild(pathToBuiltProject);
 #endif
-                break;
-#if UNITY_IOS
-            case BuildTarget.iOS:
-                HandleiOSPostBuild(pathToBuiltProject);
-                break;
-#endif
-        }
     }
 
     /// <summary>
@@ -359,8 +348,6 @@ public class CortexPostBuildProcessor
     {
         return !string.IsNullOrEmpty(pathToBuiltProject) && !pathToBuiltProject.EndsWith(".app", StringComparison.OrdinalIgnoreCase);
     }
-
-#endif
 
 #if UNITY_IOS
     /// <summary>

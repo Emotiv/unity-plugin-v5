@@ -113,10 +113,10 @@ namespace Emotiv.Cortex.Services
                 }
             );
             return await tcs.Task;
-#elif UNITY_EDITOR || UNITY_STANDALONE_OSX || UNITY_STANDALONE_WIN
+#elif (UNITY_STANDALONE_OSX && !UNITY_EDITOR) || (UNITY_EDITOR_OSX && UNITY_STANDALONE_OSX) || (UNITY_STANDALONE_WIN && !UNITY_EDITOR) || (UNITY_EDITOR_WIN && UNITY_STANDALONE_WIN)
             return await LoginWithDesktopBrowserAsync();
 #else
-            throw new NotSupportedException("Login is only supported on Android, iOS, macOS Standalone and macOS Editor platforms");
+            throw new NotSupportedException("Login is only supported on Android, iOS (device), macOS Standalone/Editor, and Windows Standalone/Editor (matching Build Target) platforms");
 #endif
         }
 
@@ -144,7 +144,7 @@ namespace Emotiv.Cortex.Services
                 ["code"] = code,
 
             };
-#if UNITY_EDITOR_OSX || UNITY_STANDALONE_OSX || UNITY_EDITOR_WIN || UNITY_STANDALONE_WIN
+#if (UNITY_STANDALONE_OSX && !UNITY_EDITOR) || (UNITY_EDITOR_OSX && UNITY_STANDALONE_OSX) || (UNITY_STANDALONE_WIN && !UNITY_EDITOR) || (UNITY_EDITOR_WIN && UNITY_STANDALONE_WIN)
             if (!TryValidateDesktopRedirectUri())
             {
                 string message = $"Invalid desktop redirect URI: {_desktopRedirectUri}. Please check the SDK configuration.";
@@ -167,7 +167,7 @@ namespace Emotiv.Cortex.Services
             return await InitAsync();
         }
 
-#if UNITY_EDITOR || UNITY_STANDALONE_OSX || UNITY_STANDALONE_WIN
+#if (UNITY_STANDALONE_OSX && !UNITY_EDITOR) || (UNITY_EDITOR_OSX && UNITY_STANDALONE_OSX) || (UNITY_STANDALONE_WIN && !UNITY_EDITOR) || (UNITY_EDITOR_WIN && UNITY_STANDALONE_WIN)
         private async Task<CortexResponse<AppAccessInfo>> LoginWithDesktopBrowserAsync()
         {
             if (!TryValidateDesktopRedirectUri())

@@ -112,7 +112,7 @@ namespace Emotiv.Cortex.API
                 return;
             }
 
-#if UNITY_ANDROID
+#if UNITY_ANDROID && !UNITY_EDITOR
             if (!await EnsureBluetoothPermissionsAsync())
             {
                 CortexLog.Error(Tag, () => "Bluetooth permissions not granted. Cannot initialize Emotiv Cortex runtime.");
@@ -134,6 +134,8 @@ namespace Emotiv.Cortex.API
                 return;
             }
 
+            EnsureSupportedPlatform();
+
             var settings = _settings != null ? _settings : CortexSettings.Load();
             if (settings == null)
             {
@@ -142,6 +144,17 @@ namespace Emotiv.Cortex.API
             }
 
             _runtime = new CortexRuntimeManager(settings.ToRuntimeConfig());
+        }
+
+        private static void EnsureSupportedPlatform()
+        {
+#if (UNITY_IOS && !UNITY_EDITOR) || (UNITY_ANDROID && !UNITY_EDITOR) || (UNITY_STANDALONE_OSX && !UNITY_EDITOR) || (UNITY_EDITOR_OSX && UNITY_STANDALONE_OSX) || (UNITY_STANDALONE_WIN && !UNITY_EDITOR) || (UNITY_EDITOR_WIN && UNITY_STANDALONE_WIN)
+            return;
+#else
+            throw new PlatformNotSupportedException(
+                "Emotiv Cortex SDK is only supported on iOS (device), Android (device), " +
+                "macOS Standalone/Editor, and Windows Standalone/Editor (matching Build Target) platforms.");
+#endif
         }
 
         private void ApplyVirtualHeadsetManagerState()
@@ -153,7 +166,7 @@ namespace Emotiv.Cortex.API
             }
         }
 
-#if UNITY_ANDROID
+#if UNITY_ANDROID && !UNITY_EDITOR
         private static string[] GetRequiredPermissions()
         {
             if (GetAndroidVersion() >= 31)
