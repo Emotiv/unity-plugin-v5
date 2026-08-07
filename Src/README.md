@@ -4,7 +4,7 @@ A Unity package for building Unity applications that work with Emotiv headsets. 
 
 **Supported Platforms:**
 - **Mobile**: Android and iOS (real headsets only)
-- **Desktop**: macOS as standalone application or in the Unity Editor
+- **Desktop**: macOS and Windows as standalone application or in the Unity Editor (Editor must run on the matching OS, e.g. macOS Editor on a macOS machine, Windows Editor on a Windows machine)
 
 ---
 
@@ -87,6 +87,8 @@ Click **Validate All** to check the SDK configuration and platform requirements.
 
 ![Add Cortex Runtime Bootstrapper](./Images~/add-cortex-runtime-bootstrapper.png)
 
+> After clicking **Save Configuration** in Step 1.4, the `EmotivCortexSettings.asset` is created in the `Assets/Settings` folder. After adding the bootstrapper, select the `CortexRuntimeBootstrapper` GameObject and assign this asset to the **Settings** field in the Inspector (shown above).
+
 Service roles:
 
 - [`CortexRuntimeManager`](Runtime/API/ICortexRuntimeManager.cs): root runtime container for all Cortex services.
@@ -138,7 +140,7 @@ Use `CortexRuntimeBootstrapper.CortexRuntime` as your shared runtime instance.
 **Platform-Specific Login Behavior:**
 
 - **Mobile (Android/iOS)**: A webview opens inside your app. After successful login, you are automatically redirected back to the application.
-- **macOS (Editor and Standalone)**: The system browser opens for login. After successful login, the authentication code is automatically caught by your application and processed. However, the application does not automatically come to the foreground—you may need to manually switch back to Unity or your standalone app. We will improve this to automatically redirect in a future version.
+- **macOS and Windows (Editor and Standalone)**: The system browser opens for login. After successful login, the authentication code is automatically caught by your application and processed. However, the application does not automatically come to the foreground—you may need to manually switch back to Unity or your standalone app. We will improve this to automatically redirect in a future version.
 
 Below is the key logic:
 
@@ -223,7 +225,7 @@ After authorization, you can connect to a headset. If you don't have a physical 
 
 ---
 
-#### Setting Up a Virtual Headset (macOS Editor Only)
+#### Setting Up a Virtual Headset (macOS and Windows Editor Only)
 
 If you don't have a physical headset, you can use the Virtual Headset Simulator to develop and test your application. Once powered on, a virtual headset behaves exactly like a real headset.
 
