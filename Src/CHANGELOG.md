@@ -1,6 +1,20 @@
 # Changelog
 
 
+## [5.0.2]
+
+### Features
+
+- Support for Windows standalone and editor
+
+## [5.0.1]
+
+### Features
+
+- Support for macOS standalone and editor
+- Support Virtual Headset feature for macOS editor
+- Update validation pre-built and add `CortexRuntimeBootstrapper` to scene from Editor
+
 ## [5.0.0]
 
 ### Features
