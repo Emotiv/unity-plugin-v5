@@ -391,7 +391,7 @@ public class CortexPostBuildProcessor
         }
 
         string iosFrameworksBasePath = "Frameworks/com.emotiv.cortex/Runtime/Internal/Core/Ios";
-        string[] xcframeworkNames = new string[] { "EmotivCortexLib.xcframework", "AmplitudeSwift.xcframework", "AnalyticsConnector.xcframework" };
+        string[] xcframeworkNames = new string[] { "EmotivCortexLib.xcframework"};
 
         // Add the native iOS frameworks to both Unity targets so the exported Xcode
         // project links them correctly.
