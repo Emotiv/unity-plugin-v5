@@ -6,6 +6,7 @@ using System.Linq;
 using System.Runtime.InteropServices;
 using UnityEditor;
 using UnityEditor.Callbacks;
+using Emotiv.Cortex.Internal;
 
 #if UNITY_IOS
 using UnityEditor.iOS.Xcode;
@@ -90,7 +91,7 @@ public class CortexPostBuildProcessor
         }
 
         if (pending.Count > 0)
-            UnityEngine.Debug.LogWarning($"[CortexPostBuild] Some dependency DLLs could not be pre-loaded: {string.Join(", ", pending.Select(Path.GetFileName))}");
+            CortexLog.Warn(() => $"Some dependency DLLs could not be pre-loaded: {string.Join(", ", pending.Select(Path.GetFileName))}");
     }
 
     [DllImport("kernel32.dll", SetLastError = true)]
@@ -125,7 +126,7 @@ public class CortexPostBuildProcessor
     [PostProcessBuild(1)]
     public static void OnPostProcessBuild(BuildTarget target, string pathToBuiltProject)
     {
-        UnityEngine.Debug.LogWarning($"[CortexPostBuild] Pipeline triggered by Editor for Target: {target} at path: {pathToBuiltProject}");
+        CortexLog.Warn(() => $"Pipeline triggered by Editor for Target: {target} at path: {pathToBuiltProject}");
 
 #if UNITY_STANDALONE_WIN
         HandleWindowsPostBuild(pathToBuiltProject);
@@ -166,7 +167,7 @@ public class CortexPostBuildProcessor
 
         if (!Directory.Exists(sourceLibDir))
         {
-            UnityEngine.Debug.LogError($"[CortexPostBuild] ERROR: Failed to locate native lib directory at: {sourceLibDir}");
+            CortexLog.Error(() => $"ERROR: Failed to locate native lib directory at: {sourceLibDir}");
             return;
         }
 
@@ -188,7 +189,7 @@ public class CortexPostBuildProcessor
         }
         catch (Exception ex)
         {
-            UnityEngine.Debug.LogError($"[CortexPostBuild] ERROR: Failed to write qt.conf: {ex.Message}");
+            CortexLog.Error(() => $"ERROR: Failed to write qt.conf: {ex.Message}");
         }
     }
 
@@ -205,7 +206,7 @@ public class CortexPostBuildProcessor
             }
             catch (Exception ex)
             {
-                UnityEngine.Debug.LogError($"[CortexPostBuild] ERROR: Failed to copy {Path.GetFileName(srcFile)}: {ex.Message}");
+                CortexLog.Error(() => $"ERROR: Failed to copy {Path.GetFileName(srcFile)}: {ex.Message}");
             }
         }
 
@@ -240,12 +241,12 @@ public class CortexPostBuildProcessor
     private static void HandleMacOSPostBuild(string pathToBuiltProject)
     {
 #if !UNITY_EDITOR_OSX
-        UnityEngine.Debug.Log("[CortexPostBuild] MacOS post-build handler is only supported on macOS Editor. Skipping.");
+        CortexLog.Info(() => "MacOS post-build handler is only supported on macOS Editor. Skipping.");
         return;
 #else
         if (IsXcodeProjectExport(pathToBuiltProject))
         {
-            throw new NotSupportedException($"[CortexPostBuild] macOS Xcode project export is not yet supported. Use the macOS Standalone (.app) build target instead. Path: {pathToBuiltProject}");
+            throw new NotSupportedException($"{CortexLog.PluginTag} macOS Xcode project export is not yet supported. Use the macOS Standalone (.app) build target instead. Path: {pathToBuiltProject}");
         }
 
         string frameworksDir = Path.Combine(pathToBuiltProject, "Contents", "Frameworks");
@@ -267,7 +268,7 @@ public class CortexPostBuildProcessor
 
         if (!Directory.Exists(sourceFrameworkPath))
         {
-            UnityEngine.Debug.LogError($"[CortexPostBuild] ERROR: Failed to locate framework source at: {sourceFrameworkPath}");
+            CortexLog.Error(() => $"ERROR: Failed to locate framework source at: {sourceFrameworkPath}");
             return;
         }
 
@@ -286,7 +287,7 @@ public class CortexPostBuildProcessor
                 string destFw = Path.Combine(frameworksDir, Path.GetFileName(srcFw));
                 if (Directory.Exists(destFw)) Directory.Delete(destFw, true);
                 RunDirectCommand("/usr/bin/ditto", $"\"{srcFw}\" \"{destFw}\"");
-                UnityEngine.Debug.Log($"[CortexPostBuild] Copied embedded framework: {destFw}");
+                CortexLog.Info(() => $"Copied embedded framework: {destFw}");
             }
         }
 
@@ -301,7 +302,7 @@ public class CortexPostBuildProcessor
                 string destPlugin = Path.Combine(destPluginsDir, Path.GetFileName(srcPluginDir));
                 if (Directory.Exists(destPlugin)) Directory.Delete(destPlugin, true);
                 RunDirectCommand("/usr/bin/ditto", $"\"{srcPluginDir}\" \"{destPlugin}\"");
-                UnityEngine.Debug.Log($"[CortexPostBuild] Copied embedded plugin: {destPlugin}");
+                CortexLog.Info(() => $"Copied embedded plugin: {destPlugin}");
             }
         }
 
@@ -314,7 +315,7 @@ public class CortexPostBuildProcessor
 
         if (File.Exists(frameworkBinary))
         {
-            UnityEngine.Debug.Log($"[CortexPostBuild] Unlocking extended attributes and preparing binary: {frameworkBinary}");
+            CortexLog.Info(() => $"Unlocking extended attributes and preparing binary: {frameworkBinary}");
 
             // Remove quarantine attributes from the built app bundle so macOS can execute
             // the copied native binaries without blocking them.
@@ -333,11 +334,11 @@ public class CortexPostBuildProcessor
             RunDirectCommand("/usr/bin/install_name_tool", $"-add_rpath \"@executable_path/../Frameworks\" \"{frameworkBinary}\"");
             RunDirectCommand("/usr/bin/install_name_tool", $"-add_rpath \"@executable_path/../PlugIns\" \"{frameworkBinary}\"");
 
-            UnityEngine.Debug.Log($"[CortexPostBuild] SUCCESS: macOS build post-processing completed successfully!");
+            CortexLog.Info(() => "SUCCESS: macOS build post-processing completed successfully!");
         }
         else
         {
-            UnityEngine.Debug.LogError($"[CortexPostBuild] ERROR: Failed to locate framework binary after copy. Expected one of: {Path.Combine(destFrameworkPath, "Contents", "MacOS", "EmotivCortexLib")}, {Path.Combine(destFrameworkPath, "Versions", "Current", "EmotivCortexLib")}, {Path.Combine(destFrameworkPath, "Versions", "A", "EmotivCortexLib")}, {Path.Combine(destFrameworkPath, "EmotivCortexLib")}");
+            CortexLog.Error(() => $"ERROR: Failed to locate framework binary after copy. Expected one of: {Path.Combine(destFrameworkPath, "Contents", "MacOS", "EmotivCortexLib")}, {Path.Combine(destFrameworkPath, "Versions", "Current", "EmotivCortexLib")}, {Path.Combine(destFrameworkPath, "Versions", "A", "EmotivCortexLib")}, {Path.Combine(destFrameworkPath, "EmotivCortexLib")}");
             return;
         }
 #endif
@@ -385,9 +386,9 @@ public class CortexPostBuildProcessor
             {
                 pbxProject.SetBuildProperty(targetGuid, "DEVELOPMENT_TEAM", developmentTeam);
                 pbxProject.SetBuildProperty(unityFrameworkTargetGuid, "DEVELOPMENT_TEAM", developmentTeam);
-                UnityEngine.Debug.Log($"[CortexPostBuild] Set DEVELOPMENT_TEAM to: {developmentTeam}");
+                CortexLog.Info(() => $"Set DEVELOPMENT_TEAM to: {developmentTeam}");
             }
-            UnityEngine.Debug.Log("[CortexPostBuild] Auto signing enabled via IS_AUTO_SIGNING environment variable");
+            CortexLog.Info(() => "Auto signing enabled via IS_AUTO_SIGNING environment variable");
         }
 
         string iosFrameworksBasePath = "Frameworks/com.emotiv.cortex/Runtime/Internal/Core/Ios";
@@ -402,7 +403,7 @@ public class CortexPostBuildProcessor
             pbxProject.AddFileToBuild(targetGuid, fileGuid);
             pbxProject.AddFileToBuild(unityFrameworkTargetGuid, fileGuid);
             PBXProjectExtensions.AddFileToEmbedFrameworks(pbxProject, targetGuid, fileGuid);
-            UnityEngine.Debug.Log($"[CortexPostBuild] Added framework to Xcode project: {xcfwName}");
+            CortexLog.Info(() => $"Added framework to Xcode project: {xcfwName}");
         }
 
         pbxProject.AddBuildProperty(targetGuid, "FRAMEWORK_SEARCH_PATHS", "$(PROJECT_DIR)/Frameworks");
@@ -421,7 +422,7 @@ public class CortexPostBuildProcessor
             "This application requires Bluetooth access to connect to Emotiv headsets and receive real-time brain activity data.");
         rootDict.SetBoolean("ITSAppUsesNonExemptEncryption", false);
         plist.WriteToFile(plistPath);
-        UnityEngine.Debug.Log("[CortexPostBuild] Updated Info.plist with Bluetooth and encryption configuration");
+        CortexLog.Info(() => "Updated Info.plist with Bluetooth and encryption configuration");
     }
 #endif
 
@@ -477,12 +478,12 @@ public class CortexPostBuildProcessor
         {
             if (!process.Start())
             {
-                throw new InvalidOperationException($"[CortexPostBuild] Failed to start command: {cmd} {args}");
+                throw new InvalidOperationException($"{CortexLog.PluginTag} Failed to start command: {cmd} {args}");
             }
         }
         catch (Exception ex)
         {
-            throw new InvalidOperationException($"[CortexPostBuild] Failed to start command: {cmd} {args}", ex);
+            throw new InvalidOperationException($"{CortexLog.PluginTag} Failed to start command: {cmd} {args}", ex);
         }
 
         string standardOutput = process.StandardOutput.ReadToEnd();
@@ -491,19 +492,19 @@ public class CortexPostBuildProcessor
 
         if (process.ExitCode != 0)
         {
-            string message = $"[CortexPostBuild] Command failed with exit code {process.ExitCode}: {cmd} {args}";
+            string message = $"Command failed with exit code {process.ExitCode}: {cmd} {args}";
             if (!string.IsNullOrEmpty(standardError))
             {
                 message += $"\nstderr:\n{standardError.TrimEnd()}";
             }
 
-            UnityEngine.Debug.LogError(message);
-            throw new InvalidOperationException(message);
+            CortexLog.Error(() => message);
+            throw new InvalidOperationException($"{CortexLog.PluginTag} {message}");
         }
 
         if (!string.IsNullOrEmpty(standardError))
         {
-            UnityEngine.Debug.LogWarning($"[CortexPostBuild] {cmd} stderr:\n{standardError.TrimEnd()}");
+            CortexLog.Warn(() => $"{cmd} stderr:\n{standardError.TrimEnd()}");
         }
     }
 }

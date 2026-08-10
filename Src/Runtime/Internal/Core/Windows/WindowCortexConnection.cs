@@ -41,15 +41,15 @@ namespace Emotiv.Cortex.Internal
                     }
 
                     int errorCode = Marshal.GetLastWin32Error();
-                    CortexLog.Error("[CortexConnectionBase.Windows]", () => $"LoadLibrary returned null for: {fullPath}. Windows error code: {errorCode}.");
+                    CortexLog.Error(() => $"LoadLibrary returned null for: {fullPath}. Windows error code: {errorCode}.");
                 }
                 catch (Exception ex)
                 {
-                    CortexLog.Error("[CortexConnectionBase.Windows]", () => $"Failed to load DLL: {ex.GetType().Name}: {ex.Message}");
+                    CortexLog.Error(() => $"Failed to load DLL: {ex.GetType().Name}: {ex.Message}");
                 }
             }
 
-            CortexLog.Error("[CortexConnectionBase.Windows]", () => "EmotivCortexLib.dll not found in any search path or failed to load. Check: 1) DLL file exists, 2) All DLL dependencies present (run 'dumpbin /dependents EmotivCortexLib.dll' in Visual Studio prompt), 3) File permissions.");
+            CortexLog.Error(() => "EmotivCortexLib.dll not found in any search path or failed to load. Check: 1) DLL file exists, 2) All DLL dependencies present (run 'dumpbin /dependents EmotivCortexLib.dll' in Visual Studio prompt), 3) File permissions.");
         }
 
         private static System.Collections.Generic.IEnumerable<string> GetDllSearchPaths()

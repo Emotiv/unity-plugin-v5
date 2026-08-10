@@ -14,7 +14,6 @@ namespace Emotiv.Cortex.Services
     /// </summary>
     internal class SimpleBCIService : ISimpleBCIService
     {
-        private const string Tag = "[SimpleBCIService]";
         private readonly CortexRuntimeContext _context;
         private readonly CortexApi _cortexApi;
         private string _loadedProfileId = String.Empty;
@@ -48,11 +47,11 @@ namespace Emotiv.Cortex.Services
 
             if (!result.IsSuccess)
             {
-                CortexLog.Info(Tag, () => $"LoadProfileAsync() bciProfile.list error - code={result.Error.CortexCode} message={result.Error.Message}");
+                CortexLog.Info(() => $"LoadProfileAsync() bciProfile.list error - code={result.Error.CortexCode} message={result.Error.Message}");
                 return CortexResponse.Fail(result.Error);
             }
 
-            CortexLog.Info(Tag, () => $"LoadProfileAsync() bciProfile.list success - result.Data: {result.Data?.ToString(Newtonsoft.Json.Formatting.Indented)}");
+            CortexLog.Info(() => $"LoadProfileAsync() bciProfile.list success - result.Data: {result.Data?.ToString(Newtonsoft.Json.Formatting.Indented)}");
 
             // Convert profiles array to List<TrainingProfile>
             var profilesArray = result.Data?["profiles"] as JArray;
@@ -63,13 +62,13 @@ namespace Emotiv.Cortex.Services
 
             if (existingProfile != null)
             {
-                CortexLog.Info(Tag, () => $"LoadProfileAsync() - Found existing profile: {profileName}");
+                CortexLog.Info(() => $"LoadProfileAsync() - Found existing profile: {profileName}");
                 // Load the existing profile
                 return await LoadTrainingProfileAsync(headsetId, existingProfile.ProfileId);
             }
             else
             {
-                CortexLog.Info(Tag, () => $"LoadProfileAsync() - No profile found with name {profileName}, creating new profile");
+                CortexLog.Info(() => $"LoadProfileAsync() - No profile found with name {profileName}, creating new profile");
                 
                 // Call bciProfile.create API
                 var createParameters = new JObject
@@ -84,12 +83,12 @@ namespace Emotiv.Cortex.Services
 
                 if (!createResult.IsSuccess)
                 {
-                    CortexLog.Info(Tag, () => $"LoadProfileAsync() bciProfile.create error - code={createResult.Error.CortexCode} message={createResult.Error.Message}");
+                    CortexLog.Info(() => $"LoadProfileAsync() bciProfile.create error - code={createResult.Error.CortexCode} message={createResult.Error.Message}");
                     return CortexResponse.Fail(createResult.Error);
                 }
 
                 var createdProfile = createResult.Data?.ToObject<TrainingProfile>();
-                CortexLog.Info(Tag, () => $"LoadProfileAsync() bciProfile.create success - profile: {createdProfile?.ProfileId}");
+                CortexLog.Info(() => $"LoadProfileAsync() bciProfile.create success - profile: {createdProfile?.ProfileId}");
 
                 // Load the newly created profile
                 return await LoadTrainingProfileAsync(headsetId, createdProfile?.ProfileId);
@@ -132,10 +131,10 @@ namespace Emotiv.Cortex.Services
 
             if (!result.IsSuccess)
             {
-                CortexLog.Info(Tag, () => $"ConfigureMentalCommandAsync() bci.configureMentalCommand error - code={result.Error.CortexCode} message={result.Error.Message}");
+                CortexLog.Info(() => $"ConfigureMentalCommandAsync() bci.configureMentalCommand error - code={result.Error.CortexCode} message={result.Error.Message}");
                 return CortexResponse<MentalCommandInfo>.Fail(result.Error);
             }
-            CortexLog.Info(Tag, () => $"ConfigureMentalCommandAsync() bci.configureMentalCommand success for headsetId: {_connectedHeadsetId}");
+            CortexLog.Info(() => $"ConfigureMentalCommandAsync() bci.configureMentalCommand success for headsetId: {_connectedHeadsetId}");
 
             // Fetch and update the mental command info in context
             var mentalCommandInfoResponse = await GetMentalCommandInfoAsync();
@@ -162,11 +161,11 @@ namespace Emotiv.Cortex.Services
 
             if (!result.IsSuccess)
             {
-                CortexLog.Info(Tag, () => $"AcceptTrainingAsync() bci.acceptTraining error - code={result.Error.CortexCode} message={result.Error.Message}");
+                CortexLog.Info(() => $"AcceptTrainingAsync() bci.acceptTraining error - code={result.Error.CortexCode} message={result.Error.Message}");
                 return CortexResponse.Fail(result.Error);
             }
 
-            CortexLog.Info(Tag, () => $"AcceptTrainingAsync() bci.acceptTraining success for detection: {detection}");
+            CortexLog.Info(() => $"AcceptTrainingAsync() bci.acceptTraining success for detection: {detection}");
             return CortexResponse.Success();
         }
 
@@ -190,11 +189,11 @@ namespace Emotiv.Cortex.Services
 
             if (!result.IsSuccess)
             {
-                CortexLog.Info(Tag, () => $"CancelTrainingAsync() bci.cancelTraining error - code={result.Error.CortexCode} message={result.Error.Message}");
+                CortexLog.Info(() => $"CancelTrainingAsync() bci.cancelTraining error - code={result.Error.CortexCode} message={result.Error.Message}");
                 return CortexResponse.Fail(result.Error);
             }
 
-            CortexLog.Info(Tag, () => $"CancelTrainingAsync() bci.cancelTraining success for detection: {detection}");
+            CortexLog.Info(() => $"CancelTrainingAsync() bci.cancelTraining success for detection: {detection}");
             return CortexResponse.Success();
         }
 
@@ -220,11 +219,11 @@ namespace Emotiv.Cortex.Services
 
             if (!result.IsSuccess)
             {
-                CortexLog.Info(Tag, () => $"EraseTrainingAsync() bci.eraseTrainingData error - code={result.Error.CortexCode} message={result.Error.Message}");
+                CortexLog.Info(() => $"EraseTrainingAsync() bci.eraseTrainingData error - code={result.Error.CortexCode} message={result.Error.Message}");
                 return CortexResponse.Fail(result.Error);
             }
 
-            CortexLog.Info(Tag, () => $"EraseTrainingAsync() bci.eraseTrainingData success for detection: {detection}, action: {action}");
+            CortexLog.Info(() => $"EraseTrainingAsync() bci.eraseTrainingData success for detection: {detection}, action: {action}");
             return CortexResponse.Success();
         }
 
@@ -251,7 +250,7 @@ namespace Emotiv.Cortex.Services
 
             if (!result.IsSuccess)
             {
-                CortexLog.Info(Tag, () => $"StartTrainingAsync() bci.startTraining error - code={result.Error.CortexCode} message={result.Error.Message}");
+                CortexLog.Info(() => $"StartTrainingAsync() bci.startTraining error - code={result.Error.CortexCode} message={result.Error.Message}");
                 return CortexResponse<TrainingResult>.Fail(result.Error);
             }
 
@@ -265,11 +264,11 @@ namespace Emotiv.Cortex.Services
                     var acceptResult = await AcceptTrainingAsync(detection);
                     if (!acceptResult.IsSuccess)
                     {
-                        CortexLog.Warn(Tag, () => $"StartTrainingAsync() auto-accept failed for action: {action}");
+                        CortexLog.Warn(() => $"StartTrainingAsync() auto-accept failed for action: {action}");
                         return CortexResponse<TrainingResult>.Fail(acceptResult.Error);
                     }
                     trainingResult.IsCompleted = true;
-                    CortexLog.Info(Tag, () => $"StartTrainingAsync() auto-accept successful for action: {action}");
+                    CortexLog.Info(() => $"StartTrainingAsync() auto-accept successful for action: {action}");
                 }
                 
             }
@@ -299,18 +298,18 @@ namespace Emotiv.Cortex.Services
 
             if (!result.IsSuccess)
             {
-                CortexLog.Info(Tag, () => $"LoadTrainingProfileAsync() bci.loadProfile error - code={result.Error.CortexCode} message={result.Error.Message}");
+                CortexLog.Info(() => $"LoadTrainingProfileAsync() bci.loadProfile error - code={result.Error.CortexCode} message={result.Error.Message}");
                 return CortexResponse.Fail(result.Error);
             }
 
             _loadedProfileId = profileId;
-            CortexLog.Info(Tag, () => $"LoadTrainingProfileAsync() bci.loadProfile success - profileId: {profileId}");
+            CortexLog.Info(() => $"LoadTrainingProfileAsync() bci.loadProfile success - profileId: {profileId}");
 
             var mentalCommandInfoResponse = await GetMentalCommandInfoAsync();
             if (mentalCommandInfoResponse.IsSuccess)
             {
                 _context.SetMentalCommandInfo(headsetId, mentalCommandInfoResponse.Data);
-                CortexLog.Info(Tag, () => $"LoadTrainingProfileAsync() saved MentalCommandInfo for headsetId: {headsetId}");
+                CortexLog.Info(() => $"LoadTrainingProfileAsync() saved MentalCommandInfo for headsetId: {headsetId}");
             }
 
             return CortexResponse.Success();
@@ -357,13 +356,13 @@ namespace Emotiv.Cortex.Services
 
             if (!result.IsSuccess)
             {
-                CortexLog.Info(Tag, () => $"GetMentalCommandInfoAsync() bci.mentalCommandInfo error - code={result.Error.CortexCode} message={result.Error.Message}");
+                CortexLog.Info(() => $"GetMentalCommandInfoAsync() bci.mentalCommandInfo error - code={result.Error.CortexCode} message={result.Error.Message}");
                 return CortexResponse<MentalCommandInfo>.Fail(result.Error);
             }
 
             var mentalCommandInfo = result.Data?.ToObject<MentalCommandInfo>();
             _context.SetMentalCommandInfo(_connectedHeadsetId, mentalCommandInfo);
-            CortexLog.Info(Tag, () => $"GetMentalCommandInfoAsync() bci.mentalCommandInfo success - result: {string.Join(", ", mentalCommandInfo.PossibleActions)}"); // TODO (someone): should remove before release, just for testing if deserialization works
+            CortexLog.Info(() => $"GetMentalCommandInfoAsync() bci.mentalCommandInfo success - result: {string.Join(", ", mentalCommandInfo.PossibleActions)}"); // TODO (someone): should remove before release, just for testing if deserialization works
             return CortexResponse<MentalCommandInfo>.Success(mentalCommandInfo);
         }
     }

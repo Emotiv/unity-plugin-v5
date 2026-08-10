@@ -1,11 +1,10 @@
 #if (UNITY_ANDROID || UNITY_IOS) && !UNITY_EDITOR
 using UnityEngine;
 using System;
+using Emotiv.Cortex.Internal;
 
 public class UniWebViewManager : MonoBehaviour
 {
-    private static readonly string LogTag = "[UniWebViewManager]"; // Log tag for consistency
-
     private static UniWebViewManager _instance;
     public static UniWebViewManager Instance
     {
@@ -36,11 +35,11 @@ public class UniWebViewManager : MonoBehaviour
     {
         if (string.IsNullOrEmpty(_authUrl) || string.IsNullOrEmpty(_urlScheme))
         {
-            Debug.LogError($"{LogTag} Init must be called with valid authUrl and urlScheme before starting authorization.");
+            CortexLog.Error(() => "Init must be called with valid authUrl and urlScheme before starting authorization.");
             return;
         }
 
-        Debug.Log($"{LogTag} Starting authorization using UniWebViewAuthenticationSession...");
+        CortexLog.Info(() => "Starting authorization using UniWebViewAuthenticationSession...");
 
         authSession = UniWebViewAuthenticationSession.Create(_authUrl, _urlScheme);
         
@@ -48,7 +47,7 @@ public class UniWebViewManager : MonoBehaviour
         {
             if (!string.IsNullOrEmpty(result))
             {
-                Debug.Log($"{LogTag} Auth finished. Callback URL: {result}");
+                CortexLog.Info(() => $"Auth finished. Callback URL: {result}");
 
                 string code = ExtractCodeFromUri(result);
                 if (!string.IsNullOrEmpty(code))
@@ -68,7 +67,7 @@ public class UniWebViewManager : MonoBehaviour
 
         authSession.OnAuthenticationErrorReceived += (session, errorCode, errorMessage) =>
         {
-            Debug.LogError($"{LogTag} Authentication Error: {errorCode} - {errorMessage}");
+            CortexLog.Error(() => $"Authentication Error: {errorCode} - {errorMessage}");
             onError?.Invoke(errorCode, errorMessage);
         };
 
@@ -91,7 +90,7 @@ public class UniWebViewManager : MonoBehaviour
         }
         catch (Exception e)
         {
-            Debug.LogError($"{LogTag} Failed to extract code from URI: {e.Message}");
+            CortexLog.Error(() => $"Failed to extract code from URI: {e.Message}");
         }
 
         return null;
@@ -101,13 +100,13 @@ public class UniWebViewManager : MonoBehaviour
     {
         if (string.IsNullOrEmpty(url))
         {
-            Debug.LogError($"{LogTag} URL cannot be null or empty.");
+            CortexLog.Error(() => "URL cannot be null or empty.");
             return;
         }
 
         safeBrowsing = UniWebViewSafeBrowsing.Create(url);
         safeBrowsing.OnSafeBrowsingFinished += (browsing) => { 
-            Debug.Log("UniWebViewSafeBrowsing closed.");
+            CortexLog.Info(() => "UniWebViewSafeBrowsing closed.");
             onClosed?.Invoke(true);
         };
 

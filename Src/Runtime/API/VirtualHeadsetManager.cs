@@ -39,7 +39,6 @@ namespace Emotiv.Cortex.API
         [SerializeField]
         private float _refreshIntervalSeconds = 5f;
 
-        private const string Tag = "[VirtualHeadsetManager]";
 
         private readonly List<VirtualHeadset> _headsets = new List<VirtualHeadset>();
         private readonly Dictionary<string, VirtualHeadset> _headsetById = new Dictionary<string, VirtualHeadset>(StringComparer.OrdinalIgnoreCase);
@@ -121,7 +120,7 @@ namespace Emotiv.Cortex.API
 
             if (_refreshTask != null && !_refreshTask.IsCompleted)
             {
-                CortexLog.Info(Tag, () => "RefreshVirtualHeadsets() is already in progress.");
+                CortexLog.Info(() => "RefreshVirtualHeadsets() is already in progress.");
                 return;
             }
 
@@ -159,7 +158,7 @@ namespace Emotiv.Cortex.API
             {
                 return;
             }
-            CortexLog.Info(Tag, () => "Starting refresh loop.");
+            CortexLog.Info(() => "Starting refresh loop.");
 
             _refreshCoroutine = StartCoroutine(RefreshLoopAsync());
         }
@@ -170,7 +169,7 @@ namespace Emotiv.Cortex.API
             {
                 return;
             }
-            CortexLog.Info(Tag, () => "Stopping refresh loop.");
+            CortexLog.Info(() => "Stopping refresh loop.");
 
             StopCoroutine(_refreshCoroutine);
             _refreshCoroutine = null;
@@ -212,11 +211,11 @@ namespace Emotiv.Cortex.API
 
         private async Task RequestVirtualHeadsetFeaturesAsync()
         {
-            CortexLog.Info(Tag, () => $"Requesting virtual headset features...");
+            CortexLog.Info(() => $"Requesting virtual headset features...");
             var result = await _runtime.VirtualHeadset.GetFeaturesAsync();
             if (!result.IsSuccess)
             {
-                CortexLog.Error(Tag, () => $"Failed to load virtual headset features: {result.Error?.Message}");
+                CortexLog.Error(() => $"Failed to load virtual headset features: {result.Error?.Message}");
                 _featuresRequested = false;
                 return;
             }
@@ -256,7 +255,7 @@ namespace Emotiv.Cortex.API
                 var result = await _runtime.VirtualHeadset.GetVirtualHeadsetsAsync();
                 if (!result.IsSuccess)
                 {
-                    CortexLog.Error(Tag, () => $"Failed to refresh virtual headsets: {result.Error?.Message}");
+                    CortexLog.Error(() => $"Failed to refresh virtual headsets: {result.Error?.Message}");
                     return;
                 }
 
@@ -264,7 +263,7 @@ namespace Emotiv.Cortex.API
             }
             catch (Exception ex)
             {
-                CortexLog.Error(Tag, () => $"RefreshVirtualHeadsetsAsync() threw: {ex.Message}");
+                CortexLog.Error(() => $"RefreshVirtualHeadsetsAsync() threw: {ex.Message}");
             }
             finally
             {
@@ -276,13 +275,13 @@ namespace Emotiv.Cortex.API
         {
             if (!HasRuntime)
             {
-                CortexLog.Warn(Tag, () => "Runtime is not available.");
+                CortexLog.Warn(() => "Runtime is not available.");
                 return;
             }
 
             if (string.IsNullOrWhiteSpace(type))
             {
-                CortexLog.Warn(Tag, () => "Virtual headset type is empty.");
+                CortexLog.Warn(() => "Virtual headset type is empty.");
                 return;
             }
 
@@ -290,7 +289,7 @@ namespace Emotiv.Cortex.API
             var result = await _runtime.VirtualHeadset.CreateAsync(payload);
             if (!result.IsSuccess)
             {
-                CortexLog.Error(Tag, () => $"Failed to create virtual headset: {result.Error?.Message}");
+                CortexLog.Error(() => $"Failed to create virtual headset: {result.Error?.Message}");
                 return;
             }
 
@@ -301,13 +300,13 @@ namespace Emotiv.Cortex.API
         {
             if (!HasRuntime)
             {
-                CortexLog.Warn(Tag, () => "Runtime is not available.");
+                CortexLog.Warn(() => "Runtime is not available.");
                 return;
             }
 
             if (string.IsNullOrWhiteSpace(headsetId))
             {
-                CortexLog.Warn(Tag, () => "Headset id is empty.");
+                CortexLog.Warn(() => "Headset id is empty.");
                 return;
             }
 
@@ -315,7 +314,7 @@ namespace Emotiv.Cortex.API
             var result = await _runtime.VirtualHeadset.UpdateAsync(headsetId, payload);
             if (!result.IsSuccess)
             {
-                CortexLog.Error(Tag, () => $"Failed to update virtual headset {headsetId}: {result.Error?.Message}");
+                CortexLog.Error(() => $"Failed to update virtual headset {headsetId}: {result.Error?.Message}");
                 return;
             }
 
@@ -328,7 +327,7 @@ namespace Emotiv.Cortex.API
             // if no  config exists, return without creating a new one, as we don't want to create a new headset just to set the power state
             if (config == null)
             {
-                CortexLog.Warn(Tag, () => $"No config found for headset {headsetId}. Cannot set power state.");
+                CortexLog.Warn(() => $"No config found for headset {headsetId}. Cannot set power state.");
                 return;
             }
 
@@ -340,20 +339,20 @@ namespace Emotiv.Cortex.API
         {
             if (!HasRuntime)
             {
-                CortexLog.Warn(Tag, () => "Runtime is not available.");
+                CortexLog.Warn(() => "Runtime is not available.");
                 return;
             }
 
             if (string.IsNullOrWhiteSpace(headsetId))
             {
-                CortexLog.Warn(Tag, () => "Headset id is empty.");
+                CortexLog.Warn(() => "Headset id is empty.");
                 return;
             }
 
             var result = await _runtime.VirtualHeadset.DeleteAsync(headsetId);
             if (!result.IsSuccess)
             {
-                CortexLog.Error(Tag, () => $"Failed to delete virtual headset {headsetId}: {result.Error?.Message}");
+                CortexLog.Error(() => $"Failed to delete virtual headset {headsetId}: {result.Error?.Message}");
                 return;
             }
 

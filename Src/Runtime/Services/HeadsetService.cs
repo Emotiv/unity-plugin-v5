@@ -11,7 +11,6 @@ namespace Emotiv.Cortex.Services
 {
     internal class HeadsetService : IHeadsetService
     {
-        private const string Tag = "[HeadsetService]";
         private bool _disposed;
 
         private readonly object _lock = new object();
@@ -29,11 +28,11 @@ namespace Emotiv.Cortex.Services
 
         private void OnApiEventReceived(object sender, ApiEvent apiEvent)
         {
-            CortexLog.Info(Tag, () => $"OnApiEventReceived - code={apiEvent.Code}");
+            CortexLog.Info(() => $"OnApiEventReceived - code={apiEvent.Code}");
             switch (apiEvent.Code)
             {
                 case ApiEventCode.HeadsetDisconnected:
-                    CortexLog.Info(Tag, () => $"HeadsetDisconnected - Data: {apiEvent.Data?.ToString(Newtonsoft.Json.Formatting.Indented)}");
+                    CortexLog.Info(() => $"HeadsetDisconnected - Data: {apiEvent.Data?.ToString(Newtonsoft.Json.Formatting.Indented)}");
                     var disconnectedHeadsetId = apiEvent.Data?["id"]?.ToString();
                     _context.RemoveConnectedHeadset(disconnectedHeadsetId);
                     ClearHeadsetData(disconnectedHeadsetId);
@@ -74,17 +73,17 @@ namespace Emotiv.Cortex.Services
 
         public async Task<CortexResponse> ScanHeadsetAsync()
         {
-            CortexLog.Info(Tag, () => "ScanHeadsetAsync() - Scanning for headsets...");
+            CortexLog.Info(() => "ScanHeadsetAsync() - Scanning for headsets...");
             var result = await _cortexApi.SendRequestResultAsync(
                 method: "headset.scan",
                 parameters: null,
                 onProgress: progress =>
                 {
-                    CortexLog.Info(Tag, () => $"ScanHeadsetAsync() progress message - {progress.Message} - print data if available: {progress.Data?.ToString(Newtonsoft.Json.Formatting.None)}");
+                    CortexLog.Info(() => $"ScanHeadsetAsync() progress message - {progress.Message} - print data if available: {progress.Data?.ToString(Newtonsoft.Json.Formatting.None)}");
 
                     if (progress.Data != null && progress.Data.ContainsKey("headsets"))
                     {
-                        CortexLog.Info(Tag, () => $"ScanHeadsetAsync() progress - headsets data: {progress.Data["headsets"]?.ToString(Newtonsoft.Json.Formatting.None)}");
+                        CortexLog.Info(() => $"ScanHeadsetAsync() progress - headsets data: {progress.Data["headsets"]?.ToString(Newtonsoft.Json.Formatting.None)}");
                         var headsetsArray = progress.Data["headsets"] as JArray;
                         ParseAndSaveHeadsets(headsetsArray);
                     }
@@ -114,7 +113,7 @@ namespace Emotiv.Cortex.Services
             Dictionary<string, string> mappings = null,
             IReadOnlyList<DataSampleType> streams = null)
         {
-            CortexLog.Info(Tag, () => $"StartWorkingAsync() - headsetId={headsetId}");
+            CortexLog.Info(() => $"StartWorkingAsync() - headsetId={headsetId}");
 
             var parameters = new JObject
             {
@@ -140,19 +139,19 @@ namespace Emotiv.Cortex.Services
                 parameters: parameters,
                 onProgress: progress =>
                 {
-                    CortexLog.Info(Tag, () => $"StartWorkingAsync() progress - {progress.Message}");
+                    CortexLog.Info(() => $"StartWorkingAsync() progress - {progress.Message}");
                 });
 
             if (!result.IsSuccess)
             {
-                CortexLog.Info(Tag, () => $"StartWorkingAsync() error - code={result.Error.CortexCode} message={result.Error.Message}");
+                CortexLog.Info(() => $"StartWorkingAsync() error - code={result.Error.CortexCode} message={result.Error.Message}");
                 return CortexResponse.Fail(result.Error);
             }
 
             // Parse and store stream schema
             if (!TryParseStreamSchema(result.Data, out var schema))
             {
-                CortexLog.Warn(Tag, () => $"Failed to parse stream schema for {headsetId}");
+                CortexLog.Warn(() => $"Failed to parse stream schema for {headsetId}");
                 return CortexResponse.Fail(new ApiError("Failed to parse stream schema"));
             }
 
@@ -170,7 +169,7 @@ namespace Emotiv.Cortex.Services
 
         public async Task<CortexResponse> DisconnectHeadsetAsync(string headsetId)
         {
-            CortexLog.Info(Tag, () => $"DisconnectHeadsetAsync() - headsetId={headsetId}");
+            CortexLog.Info(() => $"DisconnectHeadsetAsync() - headsetId={headsetId}");
 
             var parameters = new JObject
             {
@@ -184,11 +183,11 @@ namespace Emotiv.Cortex.Services
 
             if (!result.IsSuccess)
             {
-                CortexLog.Info(Tag, () => $"DisconnectHeadsetAsync() error - code={result.Error.CortexCode} message={result.Error.Message}");
+                CortexLog.Info(() => $"DisconnectHeadsetAsync() error - code={result.Error.CortexCode} message={result.Error.Message}");
                 return CortexResponse.Fail(result.Error);
             }
 
-            CortexLog.Info(Tag, () => $"DisconnectHeadsetAsync() result - {result.Data?.ToString(Newtonsoft.Json.Formatting.None)}");
+            CortexLog.Info(() => $"DisconnectHeadsetAsync() result - {result.Data?.ToString(Newtonsoft.Json.Formatting.None)}");
             return CortexResponse.Success();
         }
 
@@ -268,7 +267,7 @@ namespace Emotiv.Cortex.Services
 
             if (eegSensors.Count == 0 || motionSensors.Count == 0)
             {
-                CortexLog.Warn(Tag, () => $"Parsed stream schema is missing sensors - EEG count: {eegSensors.Count}, Motion count: {motionSensors.Count}");
+                CortexLog.Warn(() => $"Parsed stream schema is missing sensors - EEG count: {eegSensors.Count}, Motion count: {motionSensors.Count}");
                 return false;
             }
 
@@ -307,7 +306,7 @@ namespace Emotiv.Cortex.Services
 
             if (data == null)
             {
-                CortexLog.Warn(Tag, () => $"No data payload for event {apiEvent.Code}");
+                CortexLog.Warn(() => $"No data payload for event {apiEvent.Code}");
                 return;
             }
 
@@ -319,7 +318,7 @@ namespace Emotiv.Cortex.Services
             {
                 if (!_schemas.TryGetValue(headsetId, out schema))
                 {
-                    CortexLog.Warn(Tag, () => $"No schema for headset {headsetId}");
+                    CortexLog.Warn(() => $"No schema for headset {headsetId}");
                     return;
                 }
 
@@ -334,7 +333,7 @@ namespace Emotiv.Cortex.Services
             }
             catch (Exception ex)
             {
-                CortexLog.Error(Tag, () => $"Error parsing {type}: {ex.Message}");
+                CortexLog.Error(() => $"Error parsing {type}: {ex.Message}");
                 return;
             }
 
@@ -447,7 +446,7 @@ namespace Emotiv.Cortex.Services
             var sensorsArray = data["motionSensors"] as JArray;
             if (sensorsArray == null || sensorsArray.Count != schema.GetMotionSensorCount())
             {
-                CortexLog.Warn(Tag, () => $"Motion sample sensor count mismatch - expected: {schema.GetMotionSensorCount()}, actual: {sensorsArray?.Count ?? 0}");
+                CortexLog.Warn(() => $"Motion sample sensor count mismatch - expected: {schema.GetMotionSensorCount()}, actual: {sensorsArray?.Count ?? 0}");
                 return null;
             }
 
@@ -568,7 +567,7 @@ namespace Emotiv.Cortex.Services
         {
             if (data == null)
             {
-                CortexLog.Warn(Tag, () => "ParseAndSaveHeadsets() - headsets payload is null or invalid");
+                CortexLog.Warn(() => "ParseAndSaveHeadsets() - headsets payload is null or invalid");
                 return;
             }
 

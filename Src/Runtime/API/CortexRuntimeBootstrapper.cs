@@ -30,7 +30,6 @@ namespace Emotiv.Cortex.API
     [DisallowMultipleComponent]
     public sealed class CortexRuntimeBootstrapper : MonoBehaviour
     {
-        private const string Tag = "[CortexRuntimeBootstrapper]";
         private static CortexRuntimeBootstrapper _instance;
         private CortexRuntimeManager _runtime;
 
@@ -68,7 +67,7 @@ namespace Emotiv.Cortex.API
 
             _instance = this;
             DontDestroyOnLoad(gameObject);
-            CortexLog.Info(Tag, () => "CortexRuntimeBootstrapper initialized and will persist across scenes.");
+            CortexLog.Info(() => "CortexRuntimeBootstrapper initialized and will persist across scenes.");
             ApplyVirtualHeadsetManagerState();
         }
 
@@ -81,7 +80,7 @@ namespace Emotiv.Cortex.API
             }
             catch (Exception ex)
             {
-                CortexLog.Error(Tag, () => $"Failed to initialize runtime: {ex}");
+                CortexLog.Error(() => $"Failed to initialize runtime: {ex}");
             }
         }
 
@@ -115,12 +114,12 @@ namespace Emotiv.Cortex.API
 #if UNITY_ANDROID && !UNITY_EDITOR
             if (!await EnsureBluetoothPermissionsAsync())
             {
-                CortexLog.Error(Tag, () => "Bluetooth permissions not granted. Cannot initialize Emotiv Cortex runtime.");
+                CortexLog.Error(() => "Bluetooth permissions not granted. Cannot initialize Emotiv Cortex runtime.");
                 return;
             }
             else
             {
-                CortexLog.Info(Tag, () => "Bluetooth permissions granted.");
+                CortexLog.Info(() => "Bluetooth permissions granted.");
             }
 #endif
 
@@ -139,7 +138,7 @@ namespace Emotiv.Cortex.API
             var settings = _settings != null ? _settings : CortexSettings.Load();
             if (settings == null)
             {
-                CortexLog.Error(Tag, () => "EmotivCortexSettings asset not found. Configure it via Tools > Emotiv Cortex SDK > Configuration.");
+                CortexLog.Error(() => "EmotivCortexSettings asset not found. Configure it via Tools > Emotiv Cortex SDK > Configuration.");
                 return;
             }
 
@@ -229,7 +228,7 @@ namespace Emotiv.Cortex.API
                 {
                     if (!await RequestPermissionAsync(permission, BluetoothPermissionMaxRetryCount))
                     {
-                        CortexLog.Error(Tag, () => $"Required Android permission denied: {permission}. Cannot initialize Emotiv Cortex runtime.");
+                        CortexLog.Error(() => $"Required Android permission denied: {permission}. Cannot initialize Emotiv Cortex runtime.");
                         return false;
                     }
                 }
@@ -263,7 +262,7 @@ namespace Emotiv.Cortex.API
 
                 if (attempt < maxRetryCount)
                 {
-                    CortexLog.Info(Tag, () => $"Android permission denied: {permission}. Retrying ({attempt + 1}/{maxRetryCount}).");
+                    CortexLog.Info(() => $"Android permission denied: {permission}. Retrying ({attempt + 1}/{maxRetryCount}).");
                 }
             }
 
@@ -296,7 +295,7 @@ namespace Emotiv.Cortex.API
 
             var obj = new GameObject("CortexRuntimeBootstrapper");
             obj.AddComponent<CortexRuntimeBootstrapper>();
-            CortexLog.Info(Tag, () => "CortexRuntimeBootstrapper created at runtime. Add it to your first scene for a scene-based setup.");
+            CortexLog.Info(() => "CortexRuntimeBootstrapper created at runtime. Add it to your first scene for a scene-based setup.");
         }
         
     }

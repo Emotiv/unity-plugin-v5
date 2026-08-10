@@ -7,8 +7,6 @@ namespace Emotiv.Cortex.Settings
     [CreateAssetMenu(fileName = "EmotivCortexSettings", menuName = "Emotiv/Cortex Settings")]
     public class CortexSettings : ScriptableObject
     {
-        private const string Tag = nameof(CortexSettings);
-
         public string ClientId = "";
         public string ClientSecret = "";
         public bool EnableDebugLog = false;
@@ -19,11 +17,11 @@ namespace Emotiv.Cortex.Settings
             var loaded = Resources.FindObjectsOfTypeAll<CortexSettings>();
             if (loaded == null || loaded.Length == 0)
             {
-                CortexLog.Warn(Tag, () => "No CortexSettings asset found. Please create and configure one via Tools/Emotiv Cortex SDK.");
+                CortexLog.Warn(() => "No CortexSettings asset found. Please create and configure one via Tools/Emotiv Cortex SDK.");
                 return null;
             }
             if (loaded.Length > 1)
-                CortexLog.Warn(Tag, () => "Multiple CortexSettings assets found. Using the first one. Consider removing duplicates.");
+                CortexLog.Warn(() => "Multiple CortexSettings assets found. Using the first one. Consider removing duplicates.");
             return loaded[0];
         }
 

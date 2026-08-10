@@ -17,8 +17,6 @@ namespace Emotiv.Cortex.Internal
     /// </summary>
     public class CortexApi : IDisposable
     {
-        private const string Tag = "[CortexApi]";
-
         private sealed class PendingRequest
         {
             // Completes with the *final* envelope for this requestId (result or error).
@@ -83,11 +81,10 @@ namespace Emotiv.Cortex.Internal
             _client.MessageReceived += OnMessageReceived;
             _client.LogReceived += OnClientLogReceived;
 
-            CortexLog.Info(Tag, () => "subscribed to Started/MessageReceived/LogReceived");
             if (!_client.Init())
             {
                 // Some platforms may not emit Started=false when Init fails; fail fast for callers.
-                CortexLog.Error(Tag, () => "Init() failed.");
+                CortexLog.Error(() => "Init() failed.");
                 _startedTcs.TrySetResult(false);
             }
         }
@@ -150,7 +147,7 @@ namespace Emotiv.Cortex.Internal
             if (_disposed)
                 throw new ObjectDisposedException(nameof(CortexApi));
 
-            CortexLog.Info(Tag, () => $"Start send: method={method} params={(parameters == null ? "<none>" : parameters.ToString(Formatting.None))}");
+            CortexLog.Info(() => $"Start send: method={method} params={(parameters == null ? "<none>" : parameters.ToString(Formatting.None))}");
 
             // requestId must be unique per request; used for correlating responses.
             var requestId = Interlocked.Increment(ref _requestCounter);
@@ -229,7 +226,7 @@ namespace Emotiv.Cortex.Internal
             if (_disposed || message == null)
                 return;
 
-            CortexLog.Info(Tag, () => $"Receive: msg={PreviewOneLine(message)}");
+            CortexLog.Info(() => $"Receive: msg={PreviewOneLine(message)}");
 
             if (message["event"] != null)
             {
@@ -261,7 +258,7 @@ namespace Emotiv.Cortex.Internal
                 }
                 else
                 {
-                    CortexLog.Warn(Tag, () => $"rx orphan progress (no pending request): requestId={requestId} progress={PreviewOneLine(progressObj)}");
+                    CortexLog.Warn(() => $"rx orphan progress (no pending request): requestId={requestId} progress={PreviewOneLine(progressObj)}");
                 }
                 return;
             }
@@ -273,7 +270,7 @@ namespace Emotiv.Cortex.Internal
                 return;
             }
 
-            CortexLog.Warn(Tag, () => $"rx orphan response (no pending request): requestId={requestId} msg={PreviewOneLine(message)}");
+            CortexLog.Warn(() => $"rx orphan response (no pending request): requestId={requestId} msg={PreviewOneLine(message)}");
         }
 
         private static string PreviewOneLine(JObject obj, int maxLen = 400)
