@@ -27,6 +27,7 @@ namespace Emotiv.Cortex.Services
         private readonly CortexRuntimeConfig _config;
         private readonly string _cloudServerAddress;
         private readonly string _desktopRedirectUri;
+        private string _webViewRedirectUri;
 
         public AuthService(CortexRuntimeContext context, CortexApi cortexApi, CortexRuntimeConfig config)
         {
@@ -35,9 +36,12 @@ namespace Emotiv.Cortex.Services
             _config = config ?? throw new ArgumentNullException(nameof(config));
             (_cloudServerAddress, _desktopRedirectUri) = LoadSdkConfig();
 
-            // init for authentication flow use UniWebview on mobile platforms
-#if (UNITY_ANDROID || UNITY_IOS) && !UNITY_EDITOR
+            // Windows always uses WebView2 — skip UniWebView even if UNITY_STANDALONE_OSX is set
+            // (e.g. Windows Editor with macOS active build target)
+#if !UNITY_STANDALONE_WIN && !UNITY_EDITOR_WIN
+#if ((UNITY_ANDROID || UNITY_IOS) && !UNITY_EDITOR) || UNITY_STANDALONE_OSX || UNITY_EDITOR_OSX
             InitUniWebview(_config.ClientId);
+#endif
 #endif
         }
 
@@ -91,7 +95,11 @@ namespace Emotiv.Cortex.Services
 
         public async Task<CortexResponse<AppAccessInfo>> LoginAsync()
         {
-#if (UNITY_ANDROID || UNITY_IOS) && !UNITY_EDITOR
+            // Windows check must come first: UNITY_STANDALONE_OSX can be true on a Windows machine
+            // when the active build target in the Editor is macOS — we must not route to UniWebView there.
+#if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
+            return await LoginWithWindowsWebView2Async();
+#elif ((UNITY_ANDROID || UNITY_IOS) && !UNITY_EDITOR) || UNITY_STANDALONE_OSX || UNITY_EDITOR_OSX
             var tcs = new TaskCompletionSource<CortexResponse<AppAccessInfo>>(TaskCreationOptions.RunContinuationsAsynchronously);
             UniWebViewManager.Instance.StartAuthorization(
                 onSuccess: async (authCode) => {
@@ -113,10 +121,8 @@ namespace Emotiv.Cortex.Services
                 }
             );
             return await tcs.Task;
-#elif UNITY_EDITOR || UNITY_STANDALONE_OSX || UNITY_STANDALONE_WIN
-            return await LoginWithDesktopBrowserAsync();
 #else
-            throw new NotSupportedException("Login is only supported on Android, iOS, macOS Standalone and macOS Editor platforms");
+            throw new NotSupportedException("Login is only supported on Android, iOS, Windows, and macOS platforms.");
 #endif
         }
 
@@ -144,15 +150,11 @@ namespace Emotiv.Cortex.Services
                 ["code"] = code,
 
             };
-#if UNITY_EDITOR_OSX || UNITY_STANDALONE_OSX || UNITY_EDITOR_WIN || UNITY_STANDALONE_WIN
-            if (!TryValidateDesktopRedirectUri())
-            {
-                string message = $"Invalid desktop redirect URI: {_desktopRedirectUri}. Please check the SDK configuration.";
-                CortexLog.Error(Tag, () => message);
-                return CortexResponse<AppAccessInfo>.Fail(new ApiError(message, -1000));
-            }
-
+#if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
             parameters["redirectUri"] = _desktopRedirectUri;
+#elif UNITY_STANDALONE_OSX || UNITY_EDITOR_OSX
+            if (!string.IsNullOrEmpty(_webViewRedirectUri))
+                parameters["redirectUri"] = _webViewRedirectUri;
 #endif
             var result = await _cortexApi.SendRequestResultAsync(
                 method: "loginWithAuthenticationCode",
@@ -387,6 +389,60 @@ namespace Emotiv.Cortex.Services
         }
 #endif
 
+#if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
+        private async Task<CortexResponse<AppAccessInfo>> LoginWithWindowsWebView2Async()
+        {
+            if (!TryValidateDesktopRedirectUri())
+            {
+                string message = $"Invalid desktop redirect URI: {_desktopRedirectUri}. Please check the SDK configuration.";
+                CortexLog.Error(Tag, () => message);
+                return CortexResponse<AppAccessInfo>.Fail(new ApiError(message, -1000));
+            }
+
+            string state = GenerateState();
+            string authUrl = BuildAuthorizationUrl(_config.ClientId, _desktopRedirectUri, state);
+
+            using (var cts = new CancellationTokenSource(DesktopLoginTimeout))
+            {
+                try
+                {
+                    CortexLog.Info(Tag, () => "Opening OAuth authorization URL in WebView2 window.");
+                    string callbackUrl = await WindowsWebView2Login.StartAsync(authUrl, _desktopRedirectUri, cts.Token);
+
+                    var query = ParseQuery(new Uri(callbackUrl).Query);
+
+                    if (query.TryGetValue("error", out string oauthError))
+                    {
+                        string errorDescription = query.TryGetValue("error_description", out string desc)
+                            ? desc : oauthError;
+                        throw new InvalidOperationException(errorDescription);
+                    }
+
+                    if (!query.TryGetValue("state", out string actualState) ||
+                        !string.Equals(actualState, state, StringComparison.Ordinal))
+                        throw new InvalidOperationException("OAuth state validation failed.");
+
+                    if (!query.TryGetValue("code", out string code) || string.IsNullOrEmpty(code))
+                        throw new InvalidOperationException("Authorization code was not returned by the OAuth callback.");
+
+                    CortexLog.Info(Tag, () => "WebView2 authorization succeeded. Starting login with auth code.");
+                    return await LoginWithAuthenticationCodeAsync(code);
+                }
+                catch (OperationCanceledException)
+                {
+                    string message = $"OAuth authorization timed out after {DesktopLoginTimeout.TotalSeconds:0} seconds.";
+                    CortexLog.Error(Tag, () => message);
+                    return CortexResponse<AppAccessInfo>.Fail(new ApiError(message, -1002));
+                }
+                catch (Exception ex)
+                {
+                    CortexLog.Error(Tag, () => $"WebView2 OAuth authorization failed: {ex.Message}");
+                    return CortexResponse<AppAccessInfo>.Fail(new ApiError(ex.Message, -1003));
+                }
+            }
+        }
+#endif
+
         private string BuildAuthorizationUrl(string clientId, string redirectUri, string state = null)
         {
             string authorizationUrl = $"https://{_cloudServerAddress}/api/oauth/authorize/?response_type=code" +
@@ -402,7 +458,7 @@ namespace Emotiv.Cortex.Services
             return authorizationUrl;
         }
 
-#if (UNITY_ANDROID || UNITY_IOS) && !UNITY_EDITOR
+#if ((UNITY_ANDROID || UNITY_IOS) && !UNITY_EDITOR) || UNITY_STANDALONE_OSX || UNITY_EDITOR_OSX
         private void InitUniWebview(string clientId)
         {
             string hash = Md5(clientId);
@@ -417,6 +473,7 @@ namespace Emotiv.Cortex.Services
             string prefixRedirectUrl = "emotiv-" + hash;
             string redirectUrl = prefixRedirectUrl + "://authorize";
 
+            _webViewRedirectUri = redirectUrl;
             string authorizationUrl = BuildAuthorizationUrl(clientId, redirectUrl);
             UniWebViewManager.Instance.Init(
                 authorizationUrl,

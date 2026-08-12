@@ -8,7 +8,8 @@
     "overrideReferences": true,
     "precompiledReferences": [
         "Newtonsoft.Json.dll",
-        "UniWebView-CSharp.dll"
+        "UniWebView-CSharp.dll",
+        "Microsoft.Web.WebView2.Core.dll"
     ],
     "autoReferenced": true,
     "defineConstraints": [],
