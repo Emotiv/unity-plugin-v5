@@ -10,8 +10,6 @@ namespace Emotiv.Cortex.Internal
 {
     public partial class CortexConnectionBase : ICortexClient
     {
-        private const string Tag = "[CortexConnection]";
-
         private readonly CortexLogLevel _logLevel;
 
         public CortexConnectionBase(CortexLogLevel logLevel)
@@ -105,7 +103,7 @@ namespace Emotiv.Cortex.Internal
 
             try
             {
-                CortexLog.Info(Tag, () => "OnStartedStatic creating CortexClient");
+                CortexLog.Info(() => "OnStartedStatic creating CortexClient");
 
                 var clientHandle = IntPtr.Zero;
                 NativeCreateClient(mInstance._responseCallback!, ref clientHandle);
@@ -113,7 +111,7 @@ namespace Emotiv.Cortex.Internal
 
                 if (mInstance._clientHandle == IntPtr.Zero)
                 {
-                    CortexLog.Error(Tag, () => "OnStartedStatic: create() returned null");
+                    CortexLog.Error(() => "OnStartedStatic: create() returned null");
                     mInstance.SetStarted(false);
                     return;
                 }
@@ -121,7 +119,7 @@ namespace Emotiv.Cortex.Internal
             }
             catch (Exception ex)
             {
-                CortexLog.Error(Tag, () => $"OnStartedStatic threw: {ex.Message}");
+                CortexLog.Error(() => $"OnStartedStatic threw: {ex.Message}");
             }
         }
 
@@ -139,7 +137,7 @@ namespace Emotiv.Cortex.Internal
             }
             catch (Exception ex)
             {
-                CortexLog.Error(Tag, () => $"OnResponseStatic threw: {ex.Message}");
+                CortexLog.Error(() => $"OnResponseStatic threw: {ex.Message}");
             }
         }
 
@@ -158,7 +156,7 @@ namespace Emotiv.Cortex.Internal
             }
             catch (Exception ex)
             {
-                CortexLog.Error(Tag, () => $"OnLogStatic threw: {ex.Message}");
+                CortexLog.Error(() => $"OnLogStatic threw: {ex.Message}");
             }
         }
 
@@ -184,7 +182,7 @@ namespace Emotiv.Cortex.Internal
                 }
                 catch (Exception ex) when (ex is DllNotFoundException || ex is EntryPointNotFoundException)
                 {
-                    CortexLog.Warn(Tag, () => $"NativeSetLogHandler unavailable: {ex.GetType().Name}: {ex.Message}");
+                    CortexLog.Warn(() => $"NativeSetLogHandler unavailable: {ex.GetType().Name}: {ex.Message}");
                 }
 
                 NativeStart(_startedCallback);
@@ -192,7 +190,7 @@ namespace Emotiv.Cortex.Internal
             }
             catch (Exception ex)
             {
-                CortexLog.Error(Tag, () => $"{nameof(Init)} threw: {ex.Message}");
+                CortexLog.Error(() => $"{nameof(Init)} threw: {ex.Message}");
                 SetStarted(false);
                 if (ReferenceEquals(mInstance, this))
                 {
@@ -208,7 +206,7 @@ namespace Emotiv.Cortex.Internal
 
             if (_clientHandle == IntPtr.Zero)
             {
-                CortexLog.Warn(Tag, () => $"{nameof(Send)} Client not ready yet (lib not started).");
+                CortexLog.Warn(() => $"{nameof(Send)} Client not ready yet (lib not started).");
                 return;
             }
 
@@ -229,13 +227,13 @@ namespace Emotiv.Cortex.Internal
             }
             catch (Exception ex)
             {
-                CortexLog.Error(Tag, () => $"{nameof(Send)} threw: {ex.Message}");
+                CortexLog.Error(() => $"{nameof(Send)} threw: {ex.Message}");
             }
         }
 
         public void Close()
         {
-            CortexLog.Info(Tag, () => $"{nameof(Close)}");
+            CortexLog.Info(() => $"{nameof(Close)}");
 
             _isDisposed = true;
             mInstance = null;
@@ -252,7 +250,7 @@ namespace Emotiv.Cortex.Internal
             }
             catch (Exception ex)
             {
-                CortexLog.Warn(Tag, () => $"{nameof(Close)} threw: {ex.Message}");
+                CortexLog.Warn(() => $"{nameof(Close)} threw: {ex.Message}");
             }
 
             ResetStarted();

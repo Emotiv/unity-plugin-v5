@@ -8,7 +8,6 @@ namespace Emotiv.Cortex.API
 {
     public class CortexRuntimeManager : ICortexRuntimeManager
     {
-        private const string Tag = "[CortexRuntimeManager]";
         private readonly CortexRuntimeContext _context;
         private CortexApi _cortexApi;
         private CortexRuntimeConfig _config;
@@ -65,10 +64,10 @@ namespace Emotiv.Cortex.API
             _cortexApi.CortexStarted -= OnCortexConnectionStarted;
             if (!isConnected)
             {
-                CortexLog.Error(Tag, () => "Failed to connect to Cortex.");
+                CortexLog.Error(() => "Failed to connect to Cortex.");
                 return;
             }
-            CortexLog.Info(Tag, () => "Cortex connection established.");
+            CortexLog.Info(() => "Cortex connection established.");
         }
         public IAuthService Auth
             => _auth ??= new AuthService(_context, _cortexApi, _config);

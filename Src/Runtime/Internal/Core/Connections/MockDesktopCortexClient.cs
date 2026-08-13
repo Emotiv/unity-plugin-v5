@@ -54,7 +54,7 @@ namespace Emotiv.Cortex.Internal
                     string code = request["params"]?["code"]?.ToString();
                     if (string.IsNullOrEmpty(code))
                     {
-                        CortexLog.Warn("[MockDesktopCortexClient]", () => "Received loginWithAuthenticationCode with empty authentication code");
+                        CortexLog.Warn(() => "Received loginWithAuthenticationCode with empty authentication code");
                         error = new JObject
                         {
                             ["message"] = "Invalid authentication code",
@@ -63,7 +63,7 @@ namespace Emotiv.Cortex.Internal
                         };
                     }
                     else {
-                        CortexLog.Info("[MockDesktopCortexClient]", () => "Received loginWithAuthenticationCode with valid authentication code");
+                        CortexLog.Info(() => "Received loginWithAuthenticationCode with valid authentication code");
                         result = new JObject
                         {
                             ["emotivId"] = "jon.snow"

@@ -6,8 +6,15 @@ namespace Emotiv.Cortex.Internal
 {
     public static class CortexLog
     {
-        private const string CortexLibTag = "[CortexLib]";
-        
+        /// <summary>
+        /// Single tag shared by every log emitted from the Cortex Unity Plugin (runtime, editor, and
+        /// third-party wrappers), so developers can filter all plugin logs using this one string.
+        /// </summary>
+        public const string PluginTag = "[CortexUnity]";
+
+        /// <summary>Tag for log lines forwarded from the native CortexLib, kept distinct from <see cref="PluginTag"/>.</summary>
+        private const string NativeLibTag = "[CortexLib]";
+
         public static CortexLogLevel Level { get; private set; } = CortexLogLevel.Error;
 
         public static void Configure(CortexLogLevel level, bool enableDebugLog = true)
@@ -29,30 +36,47 @@ namespace Emotiv.Cortex.Internal
             return level >= Level;
         }
 
-        public static void Error(string tag, Func<string> messageFactory)
+        private static string FormatTimestamp() => DateTimeOffset.Now.ToString("yyyy-MM-ddTHH:mm:ss.fffzzz");
+
+        private static string FormatLevel(CortexLogLevel level)
+        {
+            var text = level switch
+            {
+                CortexLogLevel.Error => "ERROR",
+                CortexLogLevel.Warning => "WARNING",
+                _ => "info",
+            };
+            return text.PadRight(7);
+        }
+
+        /// <summary>
+        /// Builds the standard "[CortexUnity] [timestamp][level  ] " prefix used by every managed log line.
+        /// </summary>
+        private static string FormatPrefix(CortexLogLevel level) => $"{PluginTag} [{FormatTimestamp()}][{FormatLevel(level)}]";
+
+        public static void Error(Func<string> messageFactory)
         {
             if (!IsValidLogLevel(CortexLogLevel.Error)) return;
-            var full = string.IsNullOrEmpty(tag) ? messageFactory() : $"{tag} {messageFactory()}";
-            Debug.LogError(full);
+            Debug.LogError($"{FormatPrefix(CortexLogLevel.Error)} {messageFactory()}");
         }
 
-        public static void Warn(string tag, Func<string> messageFactory)
+        public static void Warn(Func<string> messageFactory)
         {
             if (!IsValidLogLevel(CortexLogLevel.Warning)) return;
-            var full = string.IsNullOrEmpty(tag) ? messageFactory() : $"{tag} {messageFactory()}";
-            Debug.LogWarning(full);
+            Debug.LogWarning($"{FormatPrefix(CortexLogLevel.Warning)} {messageFactory()}");
         }
 
-        public static void Info(string tag, Func<string> messageFactory)
+        public static void Info(Func<string> messageFactory)
         {
             if (!IsValidLogLevel(CortexLogLevel.Info)) return;
-            var full = string.IsNullOrEmpty(tag) ? messageFactory() : $"{tag} {messageFactory()}";
-            Debug.Log(full);
+            Debug.Log($"{FormatPrefix(CortexLogLevel.Info)} {messageFactory()}");
         }
 
         /// <summary>
         /// Handles a native Cortex library log message using the current log level.
         /// Routes the message to the appropriate logging function based on the configured Level.
+        /// The native payload already contains its own "[timestamp][level]" section, so only the
+        /// <see cref="NativeLibTag"/> is prepended here to avoid a duplicated timestamp/level.
         /// </summary>
         /// <param name="logMessage">The raw native log message from Cortex</param>
         public static void HandleCortexLibLog(string logMessage)
@@ -60,17 +84,19 @@ namespace Emotiv.Cortex.Internal
             if (string.IsNullOrEmpty(logMessage))
                 return;
 
+            var full = $"{NativeLibTag} {logMessage}";
+
             // Use current Level to determine which logging function to call
             switch (Level)
             {
                 case CortexLogLevel.Error:
-                    Error(CortexLibTag, () => logMessage);
+                    Debug.LogError(full);
                     break;
                 case CortexLogLevel.Warning:
-                    Warn(CortexLibTag, () => logMessage);
+                    Debug.LogWarning(full);
                     break;
                 case CortexLogLevel.Info:
-                    Info(CortexLibTag, () => logMessage);
+                    Debug.Log(full);
                     break;
             }
         }

@@ -10,7 +10,6 @@ namespace Emotiv.Cortex.Services
 {
     internal class RecordService : IRecordService
     {
-        private const string Tag = "[RecordService]";
         private bool _disposed;
 
         private readonly CortexApi _cortexApi;
@@ -26,7 +25,7 @@ namespace Emotiv.Cortex.Services
             string? description = null,
             List<string>? tags = null)
         {
-            CortexLog.Info(Tag, () => $"StartRecordAsync() - headsetId={headsetId}, title={title}");
+            CortexLog.Info(() => $"StartRecordAsync() - headsetId={headsetId}, title={title}");
 
             var parameters = new JObject
             {
@@ -50,24 +49,24 @@ namespace Emotiv.Cortex.Services
 
             if (!result.IsSuccess)
             {
-                CortexLog.Error(Tag, () => $"StartRecordAsync() error - code={result.Error.CortexCode} message={result.Error.Message}");
+                CortexLog.Error(() => $"StartRecordAsync() error - code={result.Error.CortexCode} message={result.Error.Message}");
                 return CortexResponse<RecordInfo>.Fail(result.Error);
             }
 
             // Parse RecordInfo from response
             if (!TryParseRecordInfo(result.Data, out var recordInfo))
             {
-                CortexLog.Warn(Tag, () => $"Failed to parse RecordInfo from response");
+                CortexLog.Warn(() => $"Failed to parse RecordInfo from response");
                 return CortexResponse<RecordInfo>.Fail(new ApiError("Failed to parse record info"));
             }
 
-            CortexLog.Info(Tag, () => $"StartRecordAsync() success - recordId={recordInfo.RecordId}");
+            CortexLog.Info(() => $"StartRecordAsync() success - recordId={recordInfo.RecordId}");
             return CortexResponse<RecordInfo>.Success(recordInfo);
         }
 
         public async Task<CortexResponse<RecordInfo>> StopRecordAsync(string headsetId)
         {
-            CortexLog.Info(Tag, () => $"StopRecordAsync() - headsetId={headsetId}");
+            CortexLog.Info(() => $"StopRecordAsync() - headsetId={headsetId}");
 
             var parameters = new JObject
             {
@@ -80,18 +79,18 @@ namespace Emotiv.Cortex.Services
 
             if (!result.IsSuccess)
             {
-                CortexLog.Error(Tag, () => $"StopRecordAsync() error - code={result.Error.CortexCode} message={result.Error.Message}");
+                CortexLog.Error(() => $"StopRecordAsync() error - code={result.Error.CortexCode} message={result.Error.Message}");
                 return CortexResponse<RecordInfo>.Fail(result.Error);
             }
 
             // Parse RecordInfo from response
             if (!TryParseRecordInfo(result.Data, out var recordInfo))
             {
-                CortexLog.Warn(Tag, () => $"Failed to parse RecordInfo from response");
+                CortexLog.Warn(() => $"Failed to parse RecordInfo from response");
                 return CortexResponse<RecordInfo>.Fail(new ApiError("Failed to parse record info"));
             }
 
-            CortexLog.Info(Tag, () => $"StopRecordAsync() success - recordId={recordInfo.RecordId}");
+            CortexLog.Info(() => $"StopRecordAsync() success - recordId={recordInfo.RecordId}");
             return CortexResponse<RecordInfo>.Success(recordInfo);
         }
 
@@ -103,7 +102,7 @@ namespace Emotiv.Cortex.Services
             string? port = null,
             JObject? extras = null)
         {
-            CortexLog.Info(Tag, () => $"CreateMarkerAsync() - recordId={recordId}, label={label}, time={time}");
+            CortexLog.Info(() => $"CreateMarkerAsync() - recordId={recordId}, label={label}, time={time}");
 
             var parameters = new JObject
             {
@@ -129,18 +128,18 @@ namespace Emotiv.Cortex.Services
 
             if (!result.IsSuccess)
             {
-                CortexLog.Error(Tag, () => $"CreateMarkerAsync() error - code={result.Error.CortexCode} message={result.Error.Message}");
+                CortexLog.Error(() => $"CreateMarkerAsync() error - code={result.Error.CortexCode} message={result.Error.Message}");
                 return CortexResponse<MarkerInfo>.Fail(result.Error);
             }
 
             // Parse MarkerInfo from response
             if (!TryParseMarkerInfo(result.Data, out var markerInfo))
             {
-                CortexLog.Warn(Tag, () => $"Failed to parse MarkerInfo from response");
+                CortexLog.Warn(() => $"Failed to parse MarkerInfo from response");
                 return CortexResponse<MarkerInfo>.Fail(new ApiError("Failed to parse marker info"));
             }
 
-            CortexLog.Info(Tag, () => $"CreateMarkerAsync() success - markerId={markerInfo.MarkerId}");
+            CortexLog.Info(() => $"CreateMarkerAsync() success - markerId={markerInfo.MarkerId}");
             return CortexResponse<MarkerInfo>.Success(markerInfo);
         }
 
@@ -150,7 +149,7 @@ namespace Emotiv.Cortex.Services
             double? endTime = null,
             JObject? extras = null)
         {
-            CortexLog.Info(Tag, () => $"UpdateMarkerAsync() - recordId={recordId}, markerId={markerId}");
+            CortexLog.Info(() => $"UpdateMarkerAsync() - recordId={recordId}, markerId={markerId}");
 
             var parameters = new JObject
             {
@@ -174,18 +173,18 @@ namespace Emotiv.Cortex.Services
 
             if (!result.IsSuccess)
             {
-                CortexLog.Error(Tag, () => $"UpdateMarkerAsync() error - code={result.Error.CortexCode} message={result.Error.Message}");
+                CortexLog.Error(() => $"UpdateMarkerAsync() error - code={result.Error.CortexCode} message={result.Error.Message}");
                 return CortexResponse<MarkerInfo>.Fail(result.Error);
             }
 
             // Parse MarkerInfo from response
             if (!TryParseMarkerInfo(result.Data, out var markerInfo))
             {
-                CortexLog.Warn(Tag, () => $"Failed to parse MarkerInfo from response");
+                CortexLog.Warn(() => $"Failed to parse MarkerInfo from response");
                 return CortexResponse<MarkerInfo>.Fail(new ApiError("Failed to parse marker info"));
             }
 
-            CortexLog.Info(Tag, () => $"UpdateMarkerAsync() success - markerId={markerInfo.MarkerId}");
+            CortexLog.Info(() => $"UpdateMarkerAsync() success - markerId={markerInfo.MarkerId}");
             return CortexResponse<MarkerInfo>.Success(markerInfo);
         }
 
@@ -203,7 +202,7 @@ namespace Emotiv.Cortex.Services
 
             if (responseData == null)
             {
-                CortexLog.Warn(Tag, () => "TryParseRecordInfo - Response data is null");
+                CortexLog.Warn(() => "TryParseRecordInfo - Response data is null");
                 return false;
             }
 
@@ -214,7 +213,7 @@ namespace Emotiv.Cortex.Services
             }
             catch (Exception ex)
             {
-                CortexLog.Error(Tag, () => $"TryParseRecordInfo - Exception: {ex.Message}");
+                CortexLog.Error(() => $"TryParseRecordInfo - Exception: {ex.Message}");
                 return false;
             }
         }
@@ -225,7 +224,7 @@ namespace Emotiv.Cortex.Services
 
             if (responseData == null)
             {
-                CortexLog.Warn(Tag, () => "TryParseMarkerInfo - Response data is null");
+                CortexLog.Warn(() => "TryParseMarkerInfo - Response data is null");
                 return false;
             }
 
@@ -235,7 +234,7 @@ namespace Emotiv.Cortex.Services
                 var markerObject = responseData["marker"] as JObject;
                 if (markerObject == null)
                 {
-                    CortexLog.Warn(Tag, () => "TryParseMarkerInfo - 'marker' object not found in response");
+                    CortexLog.Warn(() => "TryParseMarkerInfo - 'marker' object not found in response");
                     return false;
                 }
 
@@ -250,7 +249,7 @@ namespace Emotiv.Cortex.Services
             }
             catch (Exception ex)
             {
-                CortexLog.Error(Tag, () => $"TryParseMarkerInfo - Exception: {ex.Message}");
+                CortexLog.Error(() => $"TryParseMarkerInfo - Exception: {ex.Message}");
                 return false;
             }
         }

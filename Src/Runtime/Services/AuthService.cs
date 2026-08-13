@@ -15,7 +15,6 @@ namespace Emotiv.Cortex.Services
 {
     internal class AuthService : IAuthService
     {
-        private const string Tag = "[AuthService]";
         private const string DefaultCloudServerAddress = "cerebrum.emotivcloud.com";
         private const string DefaultDesktopRedirectUri = "http://localhost:57070/oauth/callback"; // TODO(Someone): Should only use localhost for editor but use redirect uri for standalone build similar to for mobile platforms.
         private static readonly TimeSpan DesktopLoginTimeout = TimeSpan.FromMinutes(5);
@@ -60,11 +59,11 @@ namespace Emotiv.Cortex.Services
             
             var appAccessInfo = result.Data!.ToObject<AppAccessInfo>();
 
-            CortexLog.Info(Tag, () => $"GetApiInfoAsync() - API info retrieved successfully. Application: {appAccessInfo.Application?.ApplicationId}, User: {appAccessInfo.User?.EmotivId}, InitDone: {appAccessInfo.InitDone}");
+            CortexLog.Info(() => $"GetApiInfoAsync() - API info retrieved successfully. Application: {appAccessInfo.Application?.ApplicationId}, User: {appAccessInfo.User?.EmotivId}, InitDone: {appAccessInfo.InitDone}");
 
             if (appAccessInfo.User != null && !string.Equals(appAccessInfo.User.LoggedInClientId, _config.ClientId, StringComparison.Ordinal))
             {
-                CortexLog.Warn(Tag, () => $"GetApiInfoAsync() - Logged in client ID differs from the configured client ID. Logging out.");
+                CortexLog.Warn(() => $"GetApiInfoAsync() - Logged in client ID differs from the configured client ID. Logging out.");
                 return await LogoutAsync();
             }
 
@@ -90,11 +89,11 @@ namespace Emotiv.Cortex.Services
                 return CortexResponse<AppAccessInfo>.Fail(result.Error);
             }
             var appAccessInfo = result.Data!.ToObject<AppAccessInfo>();
-            CortexLog.Info(Tag, () => $"InitAsync() - InitDone: {appAccessInfo.InitDone}");
+            CortexLog.Info(() => $"InitAsync() - InitDone: {appAccessInfo.InitDone}");
 
             if (appAccessInfo.User != null && !string.Equals(appAccessInfo.User.LoggedInClientId, _config.ClientId, StringComparison.Ordinal))
             {
-                CortexLog.Warn(Tag, () => $"InitAsync() - Logged in client ID differs from the configured client ID. Logging out.");
+                CortexLog.Warn(() => $"InitAsync() - Logged in client ID differs from the configured client ID. Logging out.");
                 return await LogoutAsync();
             }
 
@@ -110,7 +109,7 @@ namespace Emotiv.Cortex.Services
                 onSuccess: async (authCode) => {
                     try
                     {
-                        CortexLog.Info(Tag, () => "UniWebView Authorization succeeded! Starting login with auth code");
+                        CortexLog.Info(() => "UniWebView Authorization succeeded! Starting login with auth code");
                         var result = await LoginWithAuthenticationCodeAsync(authCode);
                         tcs.TrySetResult(result);
                     }
@@ -120,7 +119,7 @@ namespace Emotiv.Cortex.Services
                     }
                 },
                 onError: (errorCode, errorMessage) => {
-                    CortexLog.Error(Tag, () => $"Authorization failed! Error {errorCode}: {errorMessage}");
+                    CortexLog.Error(() => $"Authorization failed! Error {errorCode}: {errorMessage}");
                     tcs.TrySetResult(CortexResponse<AppAccessInfo>.Fail(
                         new ApiError(errorMessage, (int?)errorCode)));
                 }
@@ -161,7 +160,7 @@ namespace Emotiv.Cortex.Services
             if (!TryValidateDesktopRedirectUri())
             {
                 string message = $"Invalid desktop redirect URI: {_desktopRedirectUri}. Please check the SDK configuration.";
-                CortexLog.Error(Tag, () => message);
+                CortexLog.Error(() => message);
                 return CortexResponse<AppAccessInfo>.Fail(new ApiError(message, -1000));
             }
 
@@ -186,7 +185,7 @@ namespace Emotiv.Cortex.Services
             if (!TryValidateDesktopRedirectUri())
             {
                 string message = $"Invalid desktop redirect URI: {_desktopRedirectUri}. Please check the SDK configuration.";
-                CortexLog.Error(Tag, () => message);
+                CortexLog.Error(() => message);
                 return CortexResponse<AppAccessInfo>.Fail(new ApiError(message, -1000));
             }
 
@@ -208,29 +207,29 @@ namespace Emotiv.Cortex.Services
                 }
                 catch (Exception ex)
                 {
-                    CortexLog.Error(Tag, () => $"Failed to start desktop OAuth listener: {ex.Message}");
+                    CortexLog.Error(() => $"Failed to start desktop OAuth listener: {ex.Message}");
                     return CortexResponse<AppAccessInfo>.Fail(
                         new ApiError($"Failed to start local OAuth callback listener: {ex.Message}", -1001));
                 }
 
-                CortexLog.Info(Tag, () => "Opening OAuth authorization URL in the system browser.");
+                CortexLog.Info(() => "Opening OAuth authorization URL in the system browser.");
                 Application.OpenURL(authorizationUrl);
 
                 try
                 {
                     string authCode = await callbackTask;
-                    CortexLog.Info(Tag, () => "Desktop browser authorization succeeded. Starting login with auth code.");
+                    CortexLog.Info(() => "Desktop browser authorization succeeded. Starting login with auth code.");
                     return await LoginWithAuthenticationCodeAsync(authCode);
                 }
                 catch (OperationCanceledException)
                 {
                     string message = $"OAuth authorization timed out after {DesktopLoginTimeout.TotalSeconds:0} seconds.";
-                    CortexLog.Error(Tag, () => message);
+                    CortexLog.Error(() => message);
                     return CortexResponse<AppAccessInfo>.Fail(new ApiError(message, -1002));
                 }
                 catch (Exception ex)
                 {
-                    CortexLog.Error(Tag, () => $"Desktop OAuth authorization failed: {ex.Message}");
+                    CortexLog.Error(() => $"Desktop OAuth authorization failed: {ex.Message}");
                     return CortexResponse<AppAccessInfo>.Fail(new ApiError(ex.Message, -1003));
                 }
             }
@@ -423,7 +422,7 @@ namespace Emotiv.Cortex.Services
             if (string.IsNullOrEmpty(hash))
             {
                 // log error and return early if hash generation fails
-                CortexLog.Error(Tag, () => "InitUniWebview(): Failed to generate hash from clientId. Check if clientId is valid.");
+                CortexLog.Error(() => "InitUniWebview(): Failed to generate hash from clientId. Check if clientId is valid.");
                 return;
             }
             

@@ -88,7 +88,7 @@ namespace Emotiv.Cortex.Internal
             string[] candidates = new[] { appFrameworkPath };
 #endif
 
-            CortexLog.Info("[CortexConnection]", () => $"Searching framework candidates: {string.Join(" | ", candidates)}");
+            CortexLog.Info(() => $"Searching framework candidates: {string.Join(" | ", candidates)}");
 
             foreach (string candidate in candidates)
             {
@@ -99,35 +99,33 @@ namespace Emotiv.Cortex.Internal
                 PreloadQtFrameworks(frameworkBundle);
                 frameworkBundle = candidate.EndsWith(".framework", StringComparison.Ordinal) ? candidate : Path.GetDirectoryName(candidate);
 
-                CortexLog.Info("[CortexConnection]", () => $"Trying dlopen binary: {resolvedBinary}");
                 sLibraryHandle = dlopen(resolvedBinary, RtldNow | RtldGlobal);
 
                 if (sLibraryHandle != IntPtr.Zero)
                 {
-                    CortexLog.Info("[CortexConnection]", () => $"Loaded native library successfully: {resolvedBinary}");
                     BindDynamicFunctions();
                     return;
                 }
 
                 IntPtr candidateErrorPtr = dlerror();
                 string candidateError = candidateErrorPtr != IntPtr.Zero ? Marshal.PtrToStringUTF8(candidateErrorPtr) : string.Empty;
-                CortexLog.Warn("[CortexConnection]", () => $"dlopen failed. dlerror={candidateError}");
+                CortexLog.Warn(() => $"dlopen failed. dlerror={candidateError}");
 
                 if (!string.IsNullOrEmpty(frameworkBundle) && Directory.Exists(frameworkBundle))
                 {
-                    CortexLog.Info("[CortexConnection]", () => $"Trying dlopen framework bundle: {frameworkBundle}");
+                    CortexLog.Info(() => $"Trying dlopen framework bundle: {frameworkBundle}");
                     sLibraryHandle = dlopen(frameworkBundle, RtldNow | RtldGlobal);
 
                     if (sLibraryHandle != IntPtr.Zero)
                     {
-                        CortexLog.Info("[CortexConnection]", () => $"Loaded native framework bundle successfully: {frameworkBundle}");
+                        CortexLog.Info(() => $"Loaded native framework bundle successfully: {frameworkBundle}");
                         BindDynamicFunctions();
                         return;
                     }
 
                     candidateErrorPtr = dlerror();
                     candidateError = candidateErrorPtr != IntPtr.Zero ? Marshal.PtrToStringUTF8(candidateErrorPtr) : string.Empty;
-                    CortexLog.Warn("[CortexConnection]", () => $"dlopen framework bundle failed. dlerror={candidateError}");
+                    CortexLog.Warn(() => $"dlopen framework bundle failed. dlerror={candidateError}");
                 }
             }
 
@@ -155,7 +153,7 @@ namespace Emotiv.Cortex.Internal
         {
             if (!Directory.Exists(frameworkPath)) 
             {
-                CortexLog.Warn("[CortexConnection]", () => $"Framework path does not exist: {frameworkPath}");
+                CortexLog.Warn(() => $"Framework path does not exist: {frameworkPath}");
                 return null;
             }
 
@@ -172,12 +170,12 @@ namespace Emotiv.Cortex.Internal
             {
                 if (File.Exists(binaryPath))
                 {
-                    CortexLog.Info("[CortexConnection]", () => $"Found framework binary: {binaryPath}");
+                    CortexLog.Info(() => $"Found framework binary: {binaryPath}");
                     return binaryPath;
                 }
             }
 
-            CortexLog.Warn("[CortexConnection]", () => $"No binary found under framework: {frameworkPath}");
+            CortexLog.Warn(() => $"No binary found under framework: {frameworkPath}");
             return null;
         }
 
@@ -240,13 +238,12 @@ namespace Emotiv.Cortex.Internal
                 if (!File.Exists(qtBinaryPath))
                     continue;
 
-                CortexLog.Info("[CortexConnection]", () => $"Preloading Qt framework: {qtBinaryPath}");
                 IntPtr handle = dlopen(qtBinaryPath, RtldNow | RtldGlobal);
                 if (handle == IntPtr.Zero)
                 {
                     IntPtr errorPtr = dlerror();
                     string error = errorPtr != IntPtr.Zero ? Marshal.PtrToStringUTF8(errorPtr) : string.Empty;
-                    CortexLog.Warn("[CortexConnection]", () => $"Failed to preload Qt framework {qtBinaryPath}. dlerror={error}");
+                    CortexLog.Warn(() => $"Failed to preload Qt framework {qtBinaryPath}. dlerror={error}");
                 }
             }
         }
