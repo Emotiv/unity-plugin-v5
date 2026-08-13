@@ -60,7 +60,14 @@ namespace Emotiv.Cortex.Services
             
             var appAccessInfo = result.Data!.ToObject<AppAccessInfo>();
 
-            CortexLog.Info(Tag, () => $"GetApiInfoAsync() - API info retrieved successfully. Application: {appAccessInfo.Application?.ApplicationId}, User: {appAccessInfo.User?.EmotivId}, License: {appAccessInfo.License?.LicenseId}, InitDone: {appAccessInfo.InitDone}");
+            CortexLog.Info(Tag, () => $"GetApiInfoAsync() - API info retrieved successfully. Application: {appAccessInfo.Application?.ApplicationId}, User: {appAccessInfo.User?.EmotivId}, InitDone: {appAccessInfo.InitDone}");
+
+            if (appAccessInfo.User != null && !string.Equals(appAccessInfo.User.LoggedInClientId, _config.ClientId, StringComparison.Ordinal))
+            {
+                CortexLog.Warn(Tag, () => $"GetApiInfoAsync() - Logged in client ID differs from the configured client ID. Logging out.");
+                return await LogoutAsync();
+            }
+
             _context.SetAppAccessInfo(appAccessInfo);
             return CortexResponse<AppAccessInfo>.Success(appAccessInfo);
         }
@@ -83,7 +90,13 @@ namespace Emotiv.Cortex.Services
                 return CortexResponse<AppAccessInfo>.Fail(result.Error);
             }
             var appAccessInfo = result.Data!.ToObject<AppAccessInfo>();
-            CortexLog.Info(Tag, () => $"InitAsync() - API initialized successfully. Application: {appAccessInfo.Application?.ApplicationId}, User: {appAccessInfo.User?.EmotivId}, License: {appAccessInfo.License?.LicenseId}, InitDone: {appAccessInfo.InitDone}");
+            CortexLog.Info(Tag, () => $"InitAsync() - InitDone: {appAccessInfo.InitDone}");
+
+            if (appAccessInfo.User != null && !string.Equals(appAccessInfo.User.LoggedInClientId, _config.ClientId, StringComparison.Ordinal))
+            {
+                CortexLog.Warn(Tag, () => $"InitAsync() - Logged in client ID differs from the configured client ID. Logging out.");
+                return await LogoutAsync();
+            }
 
             _context.SetAppAccessInfo(appAccessInfo);
             return CortexResponse<AppAccessInfo>.Success(appAccessInfo);
