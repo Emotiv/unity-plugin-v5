@@ -125,10 +125,12 @@ namespace Emotiv.Cortex.Services
                 }
             );
             return await tcs.Task;
-#elif (UNITY_STANDALONE_OSX && !UNITY_EDITOR) || (UNITY_EDITOR_OSX && UNITY_STANDALONE_OSX) || (UNITY_STANDALONE_WIN && !UNITY_EDITOR) || (UNITY_EDITOR_WIN && UNITY_STANDALONE_WIN)
+#elif UNITY_EDITOR_WIN
+            return await LoginWithWindowsWebView2Async();
+#elif UNITY_STANDALONE_WIN || (UNITY_STANDALONE_OSX && !UNITY_EDITOR) || (UNITY_EDITOR_OSX && UNITY_STANDALONE_OSX)
             return await LoginWithDesktopBrowserAsync();
 #else
-            throw new NotSupportedException("Login is only supported on Android, iOS (device), macOS Standalone/Editor, and Windows Standalone/Editor (matching Build Target) platforms");
+            throw new NotSupportedException("Login is only supported on Android, iOS (device), macOS Standalone/Editor, and Windows Standalone/Editor platforms");
 #endif
         }
 
@@ -156,14 +158,7 @@ namespace Emotiv.Cortex.Services
                 ["code"] = code,
 
             };
-#if (UNITY_STANDALONE_OSX && !UNITY_EDITOR) || (UNITY_EDITOR_OSX && UNITY_STANDALONE_OSX) || (UNITY_STANDALONE_WIN && !UNITY_EDITOR) || (UNITY_EDITOR_WIN && UNITY_STANDALONE_WIN)
-            if (!TryValidateDesktopRedirectUri())
-            {
-                string message = $"Invalid desktop redirect URI: {_desktopRedirectUri}. Please check the SDK configuration.";
-                CortexLog.Error(() => message);
-                return CortexResponse<AppAccessInfo>.Fail(new ApiError(message, -1000));
-            }
-
+#if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN || (UNITY_STANDALONE_OSX && !UNITY_EDITOR) || (UNITY_EDITOR_OSX && UNITY_STANDALONE_OSX)
             parameters["redirectUri"] = _desktopRedirectUri;
 #endif
             var result = await _cortexApi.SendRequestResultAsync(
@@ -179,7 +174,65 @@ namespace Emotiv.Cortex.Services
             return await InitAsync();
         }
 
-#if (UNITY_STANDALONE_OSX && !UNITY_EDITOR) || (UNITY_EDITOR_OSX && UNITY_STANDALONE_OSX) || (UNITY_STANDALONE_WIN && !UNITY_EDITOR) || (UNITY_EDITOR_WIN && UNITY_STANDALONE_WIN)
+#if UNITY_EDITOR_WIN
+        private async Task<CortexResponse<AppAccessInfo>> LoginWithWindowsWebView2Async()
+        {
+            if (!TryValidateDesktopRedirectUri())
+            {
+                string message = $"Invalid desktop redirect URI: {_desktopRedirectUri}. Please check the SDK configuration.";
+                CortexLog.Error(() => message);
+                return CortexResponse<AppAccessInfo>.Fail(new ApiError(message, -1000));
+            }
+
+            string state  = GenerateState();
+            string authUrl = BuildAuthorizationUrl(_config.ClientId, _desktopRedirectUri, state);
+
+            using (var cts = new CancellationTokenSource(DesktopLoginTimeout))
+            {
+                try
+                {
+                    CortexLog.Info(() => "Opening OAuth authorization URL in WebView2 window.");
+                    string callbackUrl = await WindowsWebView2Login.StartAsync(authUrl, _desktopRedirectUri, cts.Token);
+
+                    var query = ParseQuery(new Uri(callbackUrl).Query);
+
+                    if (query.TryGetValue("error", out string oauthError))
+                    {
+                        string errorDescription = query.TryGetValue("error_description", out string desc) ? desc : oauthError;
+                        throw new InvalidOperationException(errorDescription);
+                    }
+
+                    if (!query.TryGetValue("state", out string actualState) ||
+                        !string.Equals(actualState, state, StringComparison.Ordinal))
+                        throw new InvalidOperationException("OAuth state validation failed.");
+
+                    if (!query.TryGetValue("code", out string code) || string.IsNullOrEmpty(code))
+                        throw new InvalidOperationException("Authorization code was not returned by the OAuth callback.");
+
+                    CortexLog.Info(() => "WebView2 authorization succeeded. Starting login with auth code.");
+                    return await LoginWithAuthenticationCodeAsync(code);
+                }
+                catch (OperationCanceledException ex) when (cts.IsCancellationRequested)
+                {
+                    string message = $"OAuth authorization timed out after {DesktopLoginTimeout.TotalSeconds:0} seconds.";
+                    CortexLog.Error(() => message);
+                    return CortexResponse<AppAccessInfo>.Fail(new ApiError(message, -1002));
+                }
+                catch (OperationCanceledException ex)
+                {
+                    CortexLog.Info(() => $"OAuth authorization canceled: {ex.Message}");
+                    return CortexResponse<AppAccessInfo>.Fail(new ApiError(ex.Message, -1003));
+                }
+                catch (Exception ex)
+                {
+                    CortexLog.Error(() => $"WebView2 OAuth authorization failed: {ex.Message}");
+                    return CortexResponse<AppAccessInfo>.Fail(new ApiError(ex.Message, -1003));
+                }
+            }
+        }
+#endif
+
+#if UNITY_STANDALONE_WIN || (UNITY_STANDALONE_OSX && !UNITY_EDITOR) || (UNITY_EDITOR_OSX && UNITY_STANDALONE_OSX)
         private async Task<CortexResponse<AppAccessInfo>> LoginWithDesktopBrowserAsync()
         {
             if (!TryValidateDesktopRedirectUri())
@@ -343,6 +396,17 @@ namespace Emotiv.Cortex.Services
             response.Close();
         }
 
+        private string EscapeHtml(string value)
+        {
+            return value
+                .Replace("&", "&amp;")
+                .Replace("<", "&lt;")
+                .Replace(">", "&gt;")
+                .Replace("\"", "&quot;")
+                .Replace("'", "&#39;");
+        }
+#endif
+
         private Dictionary<string, string> ParseQuery(string query)
         {
             var values = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -387,17 +451,6 @@ namespace Emotiv.Cortex.Services
 
             return Convert.ToBase64String(bytes);
         }
-
-        private string EscapeHtml(string value)
-        {
-            return value
-                .Replace("&", "&amp;")
-                .Replace("<", "&lt;")
-                .Replace(">", "&gt;")
-                .Replace("\"", "&quot;")
-                .Replace("'", "&#39;");
-        }
-#endif
 
         private string BuildAuthorizationUrl(string clientId, string redirectUri, string state = null)
         {
