@@ -125,7 +125,7 @@ namespace Emotiv.Cortex.Services
                 }
             );
             return await tcs.Task;
-#elif UNITY_STANDALONE_WIN || (UNITY_STANDALONE_OSX && !UNITY_EDITOR) || (UNITY_EDITOR_OSX && UNITY_STANDALONE_OSX)
+#elif (UNITY_STANDALONE_WIN && !UNITY_EDITOR) || (UNITY_EDITOR_WIN && UNITY_STANDALONE_WIN) || (UNITY_STANDALONE_OSX && !UNITY_EDITOR) || (UNITY_EDITOR_OSX && UNITY_STANDALONE_OSX)
             return await LoginWithDesktopAsync();
 #else
             throw new NotSupportedException("Login is only supported on Android, iOS (device), macOS Standalone/Editor, and Windows Standalone/Editor (matching Build Target) platforms");
@@ -208,7 +208,7 @@ namespace Emotiv.Cortex.Services
                     {
                         closeWebView?.Invoke();
                     }
-#elif UNITY_STANDALONE_WIN || (UNITY_STANDALONE_OSX && !UNITY_EDITOR) || (UNITY_EDITOR_OSX && UNITY_STANDALONE_OSX)
+#elif (UNITY_STANDALONE_WIN && !UNITY_EDITOR) || (UNITY_EDITOR_WIN && UNITY_STANDALONE_WIN) || (UNITY_STANDALONE_OSX && !UNITY_EDITOR) || (UNITY_EDITOR_OSX && UNITY_STANDALONE_OSX)
                     string listenerPrefix = BuildDesktopListenerPrefix(_desktopRedirectUri);
                     string callbackPath = BuildDesktopCallbackPath(_desktopRedirectUri);
 
