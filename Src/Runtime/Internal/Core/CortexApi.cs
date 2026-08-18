@@ -111,20 +111,25 @@ namespace Emotiv.Cortex.Internal
 
             _disposed = true;
 
+            // Snapshot pending BEFORE unsubscribing to avoid a race where OnMessageReceived
+            // runs on another thread and removes entries via TryRemove concurrently.
+            var pendingSnapshot = _pending.ToArray();
+
             _client.MessageReceived -= OnMessageReceived;
             _client.LogReceived -= OnClientLogReceived;
 
             try { _client.Started -= OnClientStarted; } catch { /* ignore */ }
 
-            foreach (var pending in _pending.Values)
+            foreach (var kv in pendingSnapshot)
             {
                 // Unblock any awaiting callers.
-                pending.Completion.TrySetException(new ObjectDisposedException(nameof(CortexApi)));
+                kv.Value.Completion.TrySetException(new ObjectDisposedException(nameof(CortexApi)));
             }
 
             _pending.Clear();
 
-            try { _client.Close(); } catch { /* ignore */ }
+            // NOTE: Do NOT call both Close() and Dispose() — Dispose() already calls Close() internally.
+            // Calling both would invoke NativeStop() twice.
             try { _client.Dispose(); } catch { /* ignore */ }
         }
 
