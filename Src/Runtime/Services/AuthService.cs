@@ -172,7 +172,7 @@ namespace Emotiv.Cortex.Services
             return await InitAsync();
         }
 
-#if UNITY_STANDALONE_WIN || (UNITY_STANDALONE_OSX && !UNITY_EDITOR) || (UNITY_EDITOR_OSX && UNITY_STANDALONE_OSX)
+#if (UNITY_STANDALONE_WIN && !UNITY_EDITOR) || (UNITY_EDITOR_WIN && UNITY_STANDALONE_WIN) || (UNITY_STANDALONE_OSX && !UNITY_EDITOR) || (UNITY_EDITOR_OSX && UNITY_STANDALONE_OSX)
         private async Task<CortexResponse<AppAccessInfo>> LoginWithDesktopAsync()
         {
             if (!TryValidateDesktopRedirectUri())
@@ -189,7 +189,7 @@ namespace Emotiv.Cortex.Services
             {
                 try
                 {
-#if UNITY_EDITOR_WIN && UNITY_STANDALONE_WIN
+#if UNITY_EDITOR_WIN
                     CortexLog.Info(() => "Opening OAuth authorization URL in WebView2 window.");
                     Action closeWebView = null;
                     try
