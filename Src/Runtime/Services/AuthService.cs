@@ -156,7 +156,7 @@ namespace Emotiv.Cortex.Services
                 ["code"] = code,
 
             };
-#if UNITY_STANDALONE_WIN || (UNITY_STANDALONE_OSX && !UNITY_EDITOR) || (UNITY_EDITOR_OSX && UNITY_STANDALONE_OSX)
+#if (UNITY_STANDALONE_WIN && !UNITY_EDITOR) || (UNITY_EDITOR_WIN && UNITY_STANDALONE_WIN) || (UNITY_STANDALONE_OSX && !UNITY_EDITOR) || (UNITY_EDITOR_OSX && UNITY_STANDALONE_OSX)
             parameters["redirectUri"] = _desktopRedirectUri;
 #endif
             var result = await _cortexApi.SendRequestResultAsync(
