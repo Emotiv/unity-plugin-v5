@@ -4,7 +4,6 @@ using System.IO;
 using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
-using UnityEngine;
 
 namespace Emotiv.Cortex.Internal
 {
@@ -89,10 +88,6 @@ namespace Emotiv.Cortex.Internal
             IntPtr hWndParent, IntPtr hMenu, IntPtr hInstance, IntPtr lpParam);
         [DllImport("user32.dll", EntryPoint = "SetWindowTextW",   ExactSpelling = true, CharSet = CharSet.Unicode, SetLastError = true)]
         private static extern bool SetWindowText(IntPtr hwnd, [MarshalAs(UnmanagedType.LPWStr)] string text);
-        [DllImport("user32.dll", EntryPoint = "GetWindowTextW",   ExactSpelling = true, CharSet = CharSet.Unicode, SetLastError = true)]
-        private static extern int GetWindowText(IntPtr hwnd, [Out, MarshalAs(UnmanagedType.LPWStr, SizeParamIndex = 2)] System.Text.StringBuilder lpString, int nMaxCount);
-        [DllImport("user32.dll", EntryPoint = "GetWindowTextLengthW", ExactSpelling = true, CharSet = CharSet.Unicode, SetLastError = true)]
-        private static extern int GetWindowTextLength(IntPtr hwnd);
         [DllImport("user32.dll")] private static extern bool DestroyWindow(IntPtr hwnd);
         [DllImport("user32.dll")] private static extern bool ShowWindow(IntPtr hwnd, int nCmdShow);
         [DllImport("user32.dll")] private static extern bool UpdateWindow(IntPtr hwnd);
@@ -227,7 +222,6 @@ namespace Emotiv.Cortex.Internal
                 VtblPutCancel(pArgs, true);
                 s.CallbackUrl = uri;
                 s.Fired       = true;
-                PostMessage(s.Hwnd, WM_CLOSE, UIntPtr.Zero, IntPtr.Zero);
             }
             return 0;
         }
@@ -331,12 +325,12 @@ namespace Emotiv.Cortex.Internal
         // Public entry point
         // -----------------------------------------------------------------------
 
-        internal static Task<string> StartAsync(
+        internal static Task<(string CallbackUrl, Action CloseWindow)> StartAsync(
             string authUrl,
             string callbackUriPrefix,
             CancellationToken cancellationToken)
         {
-            var tcs = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var tcs = new TaskCompletionSource<(string CallbackUrl, Action CloseWindow)>(TaskCreationOptions.RunContinuationsAsynchronously);
 
             // Set BEFORE loading WebView2Loader.dll — the native DLL reads env vars at
             // load time, not at CreateCoreWebView2EnvironmentWithOptions time.
@@ -362,7 +356,7 @@ namespace Emotiv.Cortex.Internal
         private static void RunLoginWindow(
             string authUrl,
             string callbackUriPrefix,
-            TaskCompletionSource<string> tcs,
+            TaskCompletionSource<(string CallbackUrl, Action CloseWindow)> tcs,
             CancellationToken cancellationToken)
         {
             string className = "EmotivWebView2_" + Guid.NewGuid().ToString("N").Substring(0, 8);
@@ -423,13 +417,10 @@ namespace Emotiv.Cortex.Internal
             int coHr = CoInitializeEx(IntPtr.Zero, 0x2 /*COINIT_APARTMENTTHREADED*/);
             if (coHr < 0 && (uint)coHr != 0x80010106u) throw new COMException("CoInitializeEx", coHr);
             bool coInited = (uint)coHr != 0x80010106u; // not RPC_E_CHANGED_MODE
-            Debug.Log($"[WebView2] CoInitializeEx hr=0x{coHr:X8}");
 
             try
             {
                 // ---- Step 1: Register window class ----
-                Debug.Log("[WebView2] Step 1: RegisterClassEx");
-
                 var wc = new WNDCLASSEX
                 {
                     cbSize        = Marshal.SizeOf(typeof(WNDCLASSEX)),
@@ -441,37 +432,24 @@ namespace Emotiv.Cortex.Internal
                 ushort classAtom = RegisterClassEx(ref wc);
                 if (classAtom == 0)
                     throw new InvalidOperationException($"RegisterClassEx err={Marshal.GetLastWin32Error()}");
-                Debug.Log($"[WebView2] Registered window class '{className}' atom={classAtom}");
 
                 // ---- Step 2: Create host window (hidden until WebView2 is ready) ----
-                Debug.Log("[WebView2] Step 2: CreateWindowEx");
                 hwnd = CreateWindowEx(0, className, "Emotiv Login",
                     WS_OVERLAPPEDWINDOW, 100, 100, 860, 720,
                     IntPtr.Zero, IntPtr.Zero, hInst, IntPtr.Zero);
                 if (hwnd == IntPtr.Zero)
                     throw new InvalidOperationException(
                         $"CreateWindowEx err={Marshal.GetLastWin32Error()} class='{className}' atom={classAtom}");
-                if (!SetWindowText(hwnd, "Emotiv Login"))
-                    Debug.LogWarning($"[WebView2] SetWindowText err={Marshal.GetLastWin32Error()}");
-
-                // Diagnostic: read back what Windows actually stored for the caption,
-                // to distinguish a native-storage truncation from a rendering-only glitch.
-                int readLen = GetWindowTextLength(hwnd);
-                var sb = new System.Text.StringBuilder(readLen + 1);
-                GetWindowText(hwnd, sb, sb.Capacity);
-                Debug.Log($"[WebView2] Title readback: len={readLen} text='{sb}'");
+                SetWindowText(hwnd, "Emotiv Login");
                 SetTimer(hwnd, (UIntPtr)TIMER_ID, 300, IntPtr.Zero);
 
                 // ---- Step 3a: Verify Runtime is installed ----
-                Debug.Log("[WebView2] Step 3a: Checking runtime version");
                 int vHr = GetAvailableCoreWebView2BrowserVersionString(null, out IntPtr vPtr);
                 if (vHr < 0)
                     throw new InvalidOperationException(
                         $"WebView2 Runtime not available (hr=0x{vHr:X8}). " +
                         "Install from https://go.microsoft.com/fwlink/p/?LinkId=2124703");
-                string runtimeVersion = vPtr != IntPtr.Zero ? Marshal.PtrToStringUni(vPtr) : "?";
                 if (vPtr != IntPtr.Zero) Marshal.FreeCoTaskMem(vPtr);
-                Debug.Log($"[WebView2] Runtime: {runtimeVersion}");
 
                 string userDataFolder = Path.Combine(Path.GetTempPath(), "EmotivWebView2Data", Guid.NewGuid().ToString("N"));
                 Directory.CreateDirectory(userDataFolder);
@@ -481,37 +459,31 @@ namespace Emotiv.Cortex.Internal
                 // CCW for ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler is broken.
                 // We call CreateCoreWebView2EnvironmentWithOptions directly and supply our own
                 // hand-crafted COM handler (unmanaged heap + function pointers).
-                Debug.Log("[WebView2] Step 3b: CreateCoreWebView2EnvironmentWithOptions (manual vtable handler)");
                 var envState = new ComCallbackState();
                 envGch  = GCHandle.Alloc(envState);
                 hEnvH   = AllocComHandler(Marshal.GetFunctionPointerForDelegate(_s_envInv), envGch);
 
                 int hr3 = CreateCoreWebView2EnvironmentWithOptions(
                     null, userDataFolder, IntPtr.Zero, hEnvH);
-                Debug.Log($"[WebView2] Step 3c: hr=0x{hr3:X8}");
                 if (hr3 < 0) throw new COMException("CreateCoreWebView2EnvironmentWithOptions", hr3);
 
                 PumpUntilSignaled(() => envState.Fired, cancellationToken);
                 if (cancellationToken.IsCancellationRequested || done) return;
                 if (envState.Hr < 0) throw new COMException("Env callback", envState.Hr);
                 pEnv = envState.ResultPtr;
-                Debug.Log($"[WebView2] Step 3d: pEnv=0x{pEnv.ToInt64():X}");
 
                 // ---- Step 4: Create controller ----
-                Debug.Log("[WebView2] Step 4: CreateCoreWebView2Controller");
                 var ctrlState = new ComCallbackState();
                 ctrlGch = GCHandle.Alloc(ctrlState);
                 hCtrlH  = AllocComHandler(Marshal.GetFunctionPointerForDelegate(_s_ctrlInv), ctrlGch);
 
                 int hr4 = VtblCreateController(pEnv, hwnd, hCtrlH);
-                Debug.Log($"[WebView2] Step 4b: hr=0x{hr4:X8}");
                 if (hr4 < 0) throw new COMException("CreateCoreWebView2Controller", hr4);
 
                 PumpUntilSignaled(() => ctrlState.Fired, cancellationToken);
                 if (cancellationToken.IsCancellationRequested || done) return;
                 if (ctrlState.Hr < 0) throw new COMException("Ctrl callback", ctrlState.Hr);
                 pCtrl = ctrlState.ResultPtr;
-                Debug.Log($"[WebView2] Step 4c: pCtrl=0x{pCtrl.ToInt64():X}");
 
                 // ---- Step 5: Configure controller ----
                 VtblPutIsVisible(pCtrl, true);
@@ -520,16 +492,14 @@ namespace Emotiv.Cortex.Internal
 
                 int hr5 = VtblGetCoreWebView2(pCtrl, out pWV);
                 if (hr5 < 0 || pWV == IntPtr.Zero) throw new COMException("get_CoreWebView2", hr5);
-                Debug.Log($"[WebView2] Step 5: pWV=0x{pWV.ToInt64():X}");
 
                 // ---- Step 6: Subscribe NavigationStarting + navigate ----
-                var navState = new NavHandlerState { CallbackUriPrefix = callbackUriPrefix, Hwnd = hwnd };
+                var navState = new NavHandlerState { CallbackUriPrefix = callbackUriPrefix };
                 navGch = GCHandle.Alloc(navState);
                 hNavH  = AllocComHandler(Marshal.GetFunctionPointerForDelegate(_s_navInv), navGch);
                 navToken = VtblAddNavigationStarting(pWV, hNavH);
 
                 VtblNavigate(pWV, authUrl);
-                Debug.Log("[WebView2] Step 6: Navigating — showing window");
                 ShowWindow(hwnd, SW_SHOWNORMAL);
                 UpdateWindow(hwnd);
 
@@ -541,17 +511,22 @@ namespace Emotiv.Cortex.Internal
                 {
                     TranslateMessage(ref msg);
                     DispatchMessage(ref msg);
+
+                    // After NavigationStarting fires, resolve TCS with close action (window stays open).
+                    if (navState.Fired && !done)
+                    {
+                        done = true;
+                        SetWindowText(hwnd, "Emotiv Login \u2013 Signing in\u2026");
+                        Action closeAction = () => PostMessage(hwnd, WM_CLOSE, UIntPtr.Zero, IntPtr.Zero);
+                        tcs.TrySetResult((navState.CallbackUrl, closeAction));
+                    }
                 }
 
-                // Decide outcome
-                if (navState.Fired)
-                    tcs.TrySetResult(navState.CallbackUrl);
-                else if (!done)
+                if (!done)
                     tcs.TrySetException(new OperationCanceledException("Login window closed by user."));
             }
             catch (Exception ex)
             {
-                Debug.LogError($"[WebView2] Init failed: {FormatEx(ex)}");
                 if (!done) tcs.TrySetException(ex);
                 if (hwnd != IntPtr.Zero) DestroyWindow(hwnd);
             }
@@ -620,12 +595,10 @@ namespace Emotiv.Cortex.Internal
                     string full = Path.GetFullPath(c);
                     if (!File.Exists(full)) continue;
                     IntPtr h = LoadLibrary(full);
-                    if (h != IntPtr.Zero) { Debug.Log($"[WebView2] Loaded WebView2Loader.dll: {full}"); return; }
-                    Debug.LogWarning($"[WebView2] LoadLibrary failed: {full} err={Marshal.GetLastWin32Error()}");
+                    if (h != IntPtr.Zero) return;
                 }
-                Debug.LogWarning("[WebView2] WebView2Loader.dll not found.");
             }
-            catch (Exception ex) { Debug.LogWarning($"[WebView2] PreloadWebView2Loader: {ex.Message}"); }
+            catch { }
         }
     }
 }
