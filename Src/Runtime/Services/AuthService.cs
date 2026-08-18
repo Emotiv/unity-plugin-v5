@@ -208,7 +208,7 @@ namespace Emotiv.Cortex.Services
                     {
                         closeWebView?.Invoke();
                     }
-#else
+#elif UNITY_STANDALONE_WIN || (UNITY_STANDALONE_OSX && !UNITY_EDITOR) || (UNITY_EDITOR_OSX && UNITY_STANDALONE_OSX)
                     string listenerPrefix = BuildDesktopListenerPrefix(_desktopRedirectUri);
                     string callbackPath = BuildDesktopCallbackPath(_desktopRedirectUri);
 
