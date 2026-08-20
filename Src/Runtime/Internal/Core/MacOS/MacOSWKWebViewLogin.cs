@@ -16,7 +16,6 @@ namespace Emotiv.Cortex.Internal
         [DllImport("libobjc.dylib")] static extern IntPtr sel_registerName(string name);
         [DllImport("libobjc.dylib")] static extern IntPtr objc_msgSend(IntPtr self, IntPtr sel);
         [DllImport("libobjc.dylib")] static extern IntPtr objc_msgSend(IntPtr self, IntPtr sel, IntPtr a1);
-        [DllImport("libobjc.dylib")] static extern IntPtr objc_msgSend(IntPtr self, IntPtr sel, ulong a1);
         [DllImport("libobjc.dylib", EntryPoint = "objc_msgSend")]
         static extern void objc_msgSend_void(IntPtr self, IntPtr sel);
         [DllImport("libobjc.dylib", EntryPoint = "objc_msgSend")]
