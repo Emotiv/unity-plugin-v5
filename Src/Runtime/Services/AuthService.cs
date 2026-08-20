@@ -125,8 +125,8 @@ namespace Emotiv.Cortex.Services
                 }
             );
             return await tcs.Task;
-#elif (UNITY_STANDALONE_OSX && !UNITY_EDITOR) || (UNITY_EDITOR_OSX && UNITY_STANDALONE_OSX) || (UNITY_STANDALONE_WIN && !UNITY_EDITOR) || (UNITY_EDITOR_WIN && UNITY_STANDALONE_WIN)
-            return await LoginWithDesktopBrowserAsync();
+#elif (UNITY_STANDALONE_WIN && !UNITY_EDITOR) || (UNITY_EDITOR_WIN && UNITY_STANDALONE_WIN) || (UNITY_STANDALONE_OSX && !UNITY_EDITOR) || (UNITY_EDITOR_OSX && UNITY_STANDALONE_OSX)
+            return await LoginWithDesktopAsync();
 #else
             throw new NotSupportedException("Login is only supported on Android, iOS (device), macOS Standalone/Editor, and Windows Standalone/Editor (matching Build Target) platforms");
 #endif
@@ -156,14 +156,7 @@ namespace Emotiv.Cortex.Services
                 ["code"] = code,
 
             };
-#if (UNITY_STANDALONE_OSX && !UNITY_EDITOR) || (UNITY_EDITOR_OSX && UNITY_STANDALONE_OSX) || (UNITY_STANDALONE_WIN && !UNITY_EDITOR) || (UNITY_EDITOR_WIN && UNITY_STANDALONE_WIN)
-            if (!TryValidateDesktopRedirectUri())
-            {
-                string message = $"Invalid desktop redirect URI: {_desktopRedirectUri}. Please check the SDK configuration.";
-                CortexLog.Error(() => message);
-                return CortexResponse<AppAccessInfo>.Fail(new ApiError(message, -1000));
-            }
-
+#if (UNITY_STANDALONE_WIN && !UNITY_EDITOR) || (UNITY_EDITOR_WIN && UNITY_STANDALONE_WIN) || (UNITY_STANDALONE_OSX && !UNITY_EDITOR) || (UNITY_EDITOR_OSX && UNITY_STANDALONE_OSX)
             parameters["redirectUri"] = _desktopRedirectUri;
 #endif
             var result = await _cortexApi.SendRequestResultAsync(
@@ -179,8 +172,8 @@ namespace Emotiv.Cortex.Services
             return await InitAsync();
         }
 
-#if (UNITY_STANDALONE_OSX && !UNITY_EDITOR) || (UNITY_EDITOR_OSX && UNITY_STANDALONE_OSX) || (UNITY_STANDALONE_WIN && !UNITY_EDITOR) || (UNITY_EDITOR_WIN && UNITY_STANDALONE_WIN)
-        private async Task<CortexResponse<AppAccessInfo>> LoginWithDesktopBrowserAsync()
+#if (UNITY_STANDALONE_WIN && !UNITY_EDITOR) || (UNITY_EDITOR_WIN && UNITY_STANDALONE_WIN) || (UNITY_STANDALONE_OSX && !UNITY_EDITOR) || (UNITY_EDITOR_OSX && UNITY_STANDALONE_OSX)
+        private async Task<CortexResponse<AppAccessInfo>> LoginWithDesktopAsync()
         {
             if (!TryValidateDesktopRedirectUri())
             {
@@ -189,43 +182,72 @@ namespace Emotiv.Cortex.Services
                 return CortexResponse<AppAccessInfo>.Fail(new ApiError(message, -1000));
             }
 
-            string listenerPrefix = BuildDesktopListenerPrefix(_desktopRedirectUri);
-            string callbackPath = BuildDesktopCallbackPath(_desktopRedirectUri);
             string state = GenerateState();
-            string authorizationUrl = BuildAuthorizationUrl(_config.ClientId, _desktopRedirectUri, state);
+            string authUrl = BuildAuthorizationUrl(_config.ClientId, _desktopRedirectUri, state);
 
             using (var cts = new CancellationTokenSource(DesktopLoginTimeout))
-            using (var listener = new HttpListener())
             {
-                Task<string> callbackTask;
-
                 try
                 {
-                    listener.Prefixes.Add(listenerPrefix);
-                    listener.Start();
-                    callbackTask = WaitForDesktopAuthorizationCodeAsync(listener, callbackPath, state, cts.Token);
-                }
-                catch (Exception ex)
-                {
-                    CortexLog.Error(() => $"Failed to start desktop OAuth listener: {ex.Message}");
-                    return CortexResponse<AppAccessInfo>.Fail(
-                        new ApiError($"Failed to start local OAuth callback listener: {ex.Message}", -1001));
-                }
+#if UNITY_EDITOR_WIN
+                    CortexLog.Info(() => "Opening OAuth authorization URL in WebView2 window.");
+                    Action closeWebView = null;
+                    try
+                    {
+                        (string callbackUrl, Action wv2Close) = await WindowsWebView2Login.StartAsync(authUrl, _desktopRedirectUri, cts.Token);
+                        closeWebView = wv2Close;
 
-                CortexLog.Info(() => "Opening OAuth authorization URL in the system browser.");
-                Application.OpenURL(authorizationUrl);
+                        (string code, string authError) = TryExtractCallbackCode(ParseQuery(new Uri(callbackUrl).Query), state);
+                        if (authError != null)
+                            return CortexResponse<AppAccessInfo>.Fail(new ApiError(authError, -1003));
 
-                try
-                {
-                    string authCode = await callbackTask;
-                    CortexLog.Info(() => "Desktop browser authorization succeeded. Starting login with auth code.");
-                    return await LoginWithAuthenticationCodeAsync(authCode);
+                        CortexLog.Info(() => "WebView2 authorization succeeded. Starting login with auth code.");
+                        return await LoginWithAuthenticationCodeAsync(code);
+                    }
+                    finally
+                    {
+                        closeWebView?.Invoke();
+                    }
+#elif (UNITY_STANDALONE_WIN && !UNITY_EDITOR) || (UNITY_EDITOR_WIN && UNITY_STANDALONE_WIN) || (UNITY_STANDALONE_OSX && !UNITY_EDITOR) || (UNITY_EDITOR_OSX && UNITY_STANDALONE_OSX)
+                    string listenerPrefix = BuildDesktopListenerPrefix(_desktopRedirectUri);
+                    string callbackPath = BuildDesktopCallbackPath(_desktopRedirectUri);
+
+                    using (var listener = new HttpListener())
+                    {
+                        Task<string> callbackTask;
+
+                        try
+                        {
+                            listener.Prefixes.Add(listenerPrefix);
+                            listener.Start();
+                            callbackTask = WaitForDesktopAuthorizationCodeAsync(listener, callbackPath, state, cts.Token);
+                        }
+                        catch (Exception ex)
+                        {
+                            CortexLog.Error(() => $"Failed to start desktop OAuth listener: {ex.Message}");
+                            return CortexResponse<AppAccessInfo>.Fail(
+                                new ApiError($"Failed to start local OAuth callback listener: {ex.Message}", -1001));
+                        }
+
+                        CortexLog.Info(() => "Opening OAuth authorization URL in the system browser.");
+                        Application.OpenURL(authUrl);
+
+                        string authCode = await callbackTask;
+                        CortexLog.Info(() => "Desktop browser authorization succeeded. Starting login with auth code.");
+                        return await LoginWithAuthenticationCodeAsync(authCode);
+                    }
+#endif
                 }
-                catch (OperationCanceledException)
+                catch (OperationCanceledException) when (cts.IsCancellationRequested)
                 {
                     string message = $"OAuth authorization timed out after {DesktopLoginTimeout.TotalSeconds:0} seconds.";
                     CortexLog.Error(() => message);
                     return CortexResponse<AppAccessInfo>.Fail(new ApiError(message, -1002));
+                }
+                catch (OperationCanceledException ex)
+                {
+                    CortexLog.Info(() => $"OAuth authorization canceled: {ex.Message}");
+                    return CortexResponse<AppAccessInfo>.Fail(new ApiError(ex.Message, -1003));
                 }
                 catch (Exception ex)
                 {
@@ -233,6 +255,24 @@ namespace Emotiv.Cortex.Services
                     return CortexResponse<AppAccessInfo>.Fail(new ApiError(ex.Message, -1003));
                 }
             }
+        }
+
+        private (string Code, string Error) TryExtractCallbackCode(Dictionary<string, string> query, string expectedState)
+        {
+            if (query.TryGetValue("error", out string oauthError))
+            {
+                string errorDescription = query.TryGetValue("error_description", out string desc) ? desc : oauthError;
+                return (null, errorDescription);
+            }
+
+            if (!query.TryGetValue("state", out string actualState) ||
+                !string.Equals(actualState, expectedState, StringComparison.Ordinal))
+                return (null, "OAuth state validation failed.");
+
+            if (!query.TryGetValue("code", out string code) || string.IsNullOrEmpty(code))
+                return (null, "Authorization code was not returned by the OAuth callback.");
+
+            return (code, null);
         }
 
         private async Task<string> WaitForDesktopAuthorizationCodeAsync(HttpListener listener, string expectedCallbackPath, string expectedState, CancellationToken cancellationToken)
@@ -269,42 +309,16 @@ namespace Emotiv.Cortex.Services
 
                     Dictionary<string, string> query = ParseQuery(requestUri.Query);
 
-                    if (query.TryGetValue("error", out string oauthError))
+                    (string code, string authError) = TryExtractCallbackCode(query, expectedState);
+                    if (authError != null)
                     {
-                        string errorDescription = query.TryGetValue("error_description", out string description)
-                            ? description
-                            : oauthError;
-
-                        await WriteBrowserResponseAsync(
-                            context.Response,
-                            400,
-                            "Authorization Failed",
-                            "Authorization failed. You can close this browser tab and return to Unity.");
-
-                        throw new InvalidOperationException(errorDescription);
-                    }
-
-                    if (!query.TryGetValue("state", out string actualState) ||
-                        !string.Equals(actualState, expectedState, StringComparison.Ordinal))
-                    {
-                        await WriteBrowserResponseAsync(
-                            context.Response,
-                            400,
-                            "Authorization Failed",
-                            "Authorization state validation failed. You can close this browser tab and return to Unity.");
-
-                        throw new InvalidOperationException("OAuth state validation failed.");
-                    }
-
-                    if (!query.TryGetValue("code", out string code) || string.IsNullOrEmpty(code))
-                    {
-                        await WriteBrowserResponseAsync(
-                            context.Response,
-                            400,
-                            "Authorization Failed",
-                            "Authorization code was not returned. You can close this browser tab and return to Unity.");
-
-                        throw new InvalidOperationException("Authorization code was not returned by the OAuth callback.");
+                        string browserMsg = query.ContainsKey("error")
+                            ? "Authorization failed. You can close this browser tab and return to Unity."
+                            : authError == "OAuth state validation failed."
+                                ? "Authorization state validation failed. You can close this browser tab and return to Unity."
+                                : "Authorization code was not returned. You can close this browser tab and return to Unity.";
+                        await WriteBrowserResponseAsync(context.Response, 400, "Authorization Failed", browserMsg);
+                        throw new InvalidOperationException(authError);
                     }
 
                     await WriteBrowserResponseAsync(
@@ -342,6 +356,17 @@ namespace Emotiv.Cortex.Services
             await response.OutputStream.WriteAsync(buffer, 0, buffer.Length);
             response.Close();
         }
+
+        private string EscapeHtml(string value)
+        {
+            return value
+                .Replace("&", "&amp;")
+                .Replace("<", "&lt;")
+                .Replace(">", "&gt;")
+                .Replace("\"", "&quot;")
+                .Replace("'", "&#39;");
+        }
+#endif
 
         private Dictionary<string, string> ParseQuery(string query)
         {
@@ -387,17 +412,6 @@ namespace Emotiv.Cortex.Services
 
             return Convert.ToBase64String(bytes);
         }
-
-        private string EscapeHtml(string value)
-        {
-            return value
-                .Replace("&", "&amp;")
-                .Replace("<", "&lt;")
-                .Replace(">", "&gt;")
-                .Replace("\"", "&quot;")
-                .Replace("'", "&#39;");
-        }
-#endif
 
         private string BuildAuthorizationUrl(string clientId, string redirectUri, string state = null)
         {
