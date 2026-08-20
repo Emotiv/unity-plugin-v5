@@ -229,12 +229,22 @@ namespace Emotiv.Cortex.Services
                                 new ApiError($"Failed to start local OAuth callback listener: {ex.Message}", -1001));
                         }
 
+#if UNITY_EDITOR_OSX
+                        CortexLog.Info(() => "Opening OAuth authorization URL in native WKWebView window.");
+                        using (MacOSWKWebViewLogin.ShowLoginWindow(authUrl, onUserClosedWindow: () => cts.Cancel()))
+                        {
+                            string authCode = await callbackTask;
+                            CortexLog.Info(() => "WKWebView authorization succeeded. Starting login with auth code.");
+                            return await LoginWithAuthenticationCodeAsync(authCode);
+                        }
+#else
                         CortexLog.Info(() => "Opening OAuth authorization URL in the system browser.");
                         Application.OpenURL(authUrl);
 
                         string authCode = await callbackTask;
                         CortexLog.Info(() => "Desktop browser authorization succeeded. Starting login with auth code.");
                         return await LoginWithAuthenticationCodeAsync(authCode);
+#endif
                     }
 #endif
                 }
