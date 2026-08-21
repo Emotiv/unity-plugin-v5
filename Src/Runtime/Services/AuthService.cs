@@ -185,7 +185,9 @@ namespace Emotiv.Cortex.Services
             string state = GenerateState();
             string authUrl = BuildAuthorizationUrl(_config.ClientId, _desktopRedirectUri, state);
 
-            using (var cts = new CancellationTokenSource(DesktopLoginTimeout))
+            using (var timeoutCts = new CancellationTokenSource(DesktopLoginTimeout))
+            using (var userCancelCts = new CancellationTokenSource())
+            using (var cts = CancellationTokenSource.CreateLinkedTokenSource(timeoutCts.Token, userCancelCts.Token))
             {
                 try
                 {
@@ -231,7 +233,7 @@ namespace Emotiv.Cortex.Services
 
 #if UNITY_EDITOR_OSX
                         CortexLog.Info(() => "Opening OAuth authorization URL in native WKWebView window.");
-                        using (MacOSWKWebViewLogin.ShowLoginWindow(authUrl, onUserClosedWindow: () => cts.Cancel()))
+                        using (MacOSWKWebViewLogin.ShowLoginWindow(authUrl, onUserClosedWindow: () => userCancelCts.Cancel()))
                         {
                             string authCode = await callbackTask;
                             CortexLog.Info(() => "WKWebView authorization succeeded. Starting login with auth code.");
@@ -248,16 +250,17 @@ namespace Emotiv.Cortex.Services
                     }
 #endif
                 }
-                catch (OperationCanceledException) when (cts.IsCancellationRequested)
+                catch (OperationCanceledException) when (timeoutCts.IsCancellationRequested)
                 {
                     string message = $"OAuth authorization timed out after {DesktopLoginTimeout.TotalSeconds:0} seconds.";
                     CortexLog.Error(() => message);
                     return CortexResponse<AppAccessInfo>.Fail(new ApiError(message, -1002));
                 }
-                catch (OperationCanceledException ex)
+                catch (OperationCanceledException ex) when (userCancelCts.IsCancellationRequested)
                 {
-                    CortexLog.Info(() => $"OAuth authorization canceled: {ex.Message}");
-                    return CortexResponse<AppAccessInfo>.Fail(new ApiError(ex.Message, -1003));
+                    const string message = "OAuth authorization canceled by user.";
+                    CortexLog.Info(() => message);
+                    return CortexResponse<AppAccessInfo>.Fail(new ApiError(message, -1003));
                 }
                 catch (Exception ex)
                 {
