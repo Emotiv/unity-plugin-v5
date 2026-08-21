@@ -26,6 +26,8 @@ Install the SDK package from local tarball in Unity Package Manager.
 
 For the official step-by-step UI flow, see [Unity Package Manager documentation](https://docs.unity3d.com/6000.0/Documentation/Manual/upm-ui-tarball.html).
 
+> **Native plug-in notice:** This SDK includes native plug-ins. According to [Unity documentation](https://docs.unity3d.com/Manual/plug-in-inspector.html), once Unity loads a native plug-in, it remains loaded for the current Editor session. After changing native plug-in code, restart the Unity Editor to apply the changes; otherwise, the Editor continues using the previously loaded version. This also applies when running the plug-in in Play mode, provided that its architecture matches the running Editor.
+
 #### 3. Create a Cortex App
 
 Register your Cortex App ID to begin development.
