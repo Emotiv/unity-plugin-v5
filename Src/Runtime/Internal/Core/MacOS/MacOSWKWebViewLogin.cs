@@ -115,8 +115,10 @@ namespace Emotiv.Cortex.Internal
 
             var config  = objc_msgSend(objc_msgSend(clsWKConfig, _selAlloc), _selInit);
             var webView = objc_msgSend_initWebView(objc_msgSend(clsWKWebView, _selAlloc), _selInitWebView, rect, config);
+            objc_msgSend_void(config, sel_registerName("release"));
             objc_msgSend_void_ulong(webView, _selSetAutoresizing, AutoresizeFill);
             objc_msgSend_void_id(window, _selSetContentView, webView);
+            objc_msgSend_void(webView, sel_registerName("release"));
 
             var urlNs = objc_msgSend_utf8(clsNSString, _selStringWithUTF8, url);
             var nsUrl = objc_msgSend(clsNSURL, _selURLWithString, urlNs);
