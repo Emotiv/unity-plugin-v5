@@ -31,6 +31,35 @@ namespace Emotiv.Cortex.API
         Task<CortexResponse<RecordInfo>> StopRecordAsync(string headsetId);
 
         /// <summary>
+        /// Retrieves the records for the current user.
+        /// </summary>
+        /// <param name="pageSize">Optional. The maximum number of records to return. Defaults to 10.</param>
+        /// <param name="page">Optional. The zero-based page index. Defaults to 0.</param>
+        /// <param name="orderBy">Optional. The field to order by. Defaults to startDatetime.</param>
+        /// <param name="ascendingOrder">Optional. Whether to sort in ascending order. Defaults to false.</param>
+        /// <param name="keyword">Optional. Filters records by title, description, or subject name.</param>
+        /// <param name="tags">Optional. Filters records that contain all supplied tags.</param>
+        /// <param name="fromDate">Optional. Returns records created after this ISO 8601 date.</param>
+        /// <param name="toDate">Optional. Returns records created before this ISO 8601 date.</param>
+        /// <param name="minDuration">Optional. Minimum record duration in seconds.</param>
+        /// <param name="maxDuration">Optional. Maximum record duration in seconds.</param>
+        /// <param name="licenseId">Optional. Filters records created with this license ID.</param>
+        /// <returns>Success or fail result containing the record list.</returns>
+        Task<CortexResponse<IReadOnlyList<RecordInfo>>> GetRecordsAsync(
+            int pageSize = 10,
+            int page = 0,
+            string orderBy = "startDatetime",
+            bool ascendingOrder = false,
+            string? keyword = null,
+            List<string>? tags = null,
+            string? fromDate = null,
+            string? toDate = null,
+            int? minDuration = null,
+            int? maxDuration = null,
+            string? licenseId = null
+        );
+
+        /// <summary>
         /// Creates a marker during a recording session.
         /// </summary>
         /// <param name="recordId">The ID of the recording.</param>

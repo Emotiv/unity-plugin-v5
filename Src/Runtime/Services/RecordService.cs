@@ -94,6 +94,84 @@ namespace Emotiv.Cortex.Services
             return CortexResponse<RecordInfo>.Success(recordInfo);
         }
 
+        public async Task<CortexResponse<IReadOnlyList<RecordInfo>>> GetRecordsAsync(
+            int pageSize = 10,
+            int page = 0,
+            string orderBy = "startDatetime",
+            bool ascendingOrder = false,
+            string? keyword = null,
+            List<string>? tags = null,
+            string? fromDate = null,
+            string? toDate = null,
+            int? minDuration = null,
+            int? maxDuration = null,
+            string? licenseId = null)
+        {
+            CortexLog.Info(() => "GetRecordsAsync() - Loading records...");
+
+            var parameters = new JObject
+            {
+                ["pageSize"] = pageSize,
+                ["page"] = page,
+                ["orderBy"] = orderBy,
+                ["ascendingOrder"] = ascendingOrder,
+            };
+
+            if (!string.IsNullOrEmpty(keyword))
+            {
+                parameters["keyword"] = keyword;
+            }
+
+            if (tags != null && tags.Count > 0)
+            {
+                parameters["tags"] = new JArray(tags);
+            }
+
+            if (!string.IsNullOrEmpty(fromDate))
+            {
+                parameters["fromDate"] = fromDate;
+            }
+
+            if (!string.IsNullOrEmpty(toDate))
+            {
+                parameters["toDate"] = toDate;
+            }
+
+            if (minDuration.HasValue)
+            {
+                parameters["minDuration"] = minDuration.Value;
+            }
+
+            if (maxDuration.HasValue)
+            {
+                parameters["maxDuration"] = maxDuration.Value;
+            }
+
+            if (!string.IsNullOrEmpty(licenseId))
+            {
+                parameters["licenseId"] = licenseId;
+            }
+
+            var result = await _cortexApi.SendRequestResultAsync(
+                method: "record.list",
+                parameters: parameters);
+
+            if (!result.IsSuccess)
+            {
+                CortexLog.Error(() => $"GetRecordsAsync() error - code={result.Error.CortexCode} message={result.Error.Message}");
+                return CortexResponse<IReadOnlyList<RecordInfo>>.Fail(result.Error);
+            }
+
+            if (!TryParseRecordList(result.Data, out var records))
+            {
+                CortexLog.Warn(() => "GetRecordsAsync() - Failed to parse record list");
+                return CortexResponse<IReadOnlyList<RecordInfo>>.Fail(new ApiError("Failed to parse record list"));
+            }
+
+            CortexLog.Info(() => $"GetRecordsAsync() success - count={records.Count}");
+            return CortexResponse<IReadOnlyList<RecordInfo>>.Success(records);
+        }
+
         public async Task<CortexResponse<MarkerInfo>> CreateMarkerAsync(
             string recordId,
             string label,
@@ -214,6 +292,35 @@ namespace Emotiv.Cortex.Services
             catch (Exception ex)
             {
                 CortexLog.Error(() => $"TryParseRecordInfo - Exception: {ex.Message}");
+                return false;
+            }
+        }
+
+        private bool TryParseRecordList(JObject responseData, out IReadOnlyList<RecordInfo> records)
+        {
+            records = null;
+
+            if (responseData == null)
+            {
+                CortexLog.Warn(() => "TryParseRecordList - Response data is null");
+                return false;
+            }
+
+            try
+            {
+                var recordsToken = responseData["records"];
+                if (!(recordsToken is JArray recordsArray))
+                {
+                    CortexLog.Warn(() => "TryParseRecordList - Response does not contain a records array");
+                    return false;
+                }
+
+                records = recordsArray.ToObject<List<RecordInfo>>();
+                return records != null;
+            }
+            catch (Exception ex)
+            {
+                CortexLog.Error(() => $"TryParseRecordList - Exception: {ex.Message}");
                 return false;
             }
         }
