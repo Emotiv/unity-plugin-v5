@@ -455,3 +455,50 @@ else
     Debug.Log("Recording stopped successfully");
 }
 ```
+
+**Query Records**:
+> Retrieve the records for the current user, with optional paging, ordering, and filters (keyword, tags, date range, duration, license).
+
+```csharp
+var recordsResult = await Runtime.Record.GetRecordsAsync(
+    pageSize: 10,
+    page: 0,
+    orderBy: "startDatetime",
+    ascendingOrder: false,
+    keyword: "session",
+    tags: new List<string> { "tag1" }
+);
+
+if (!recordsResult.IsSuccess)
+{
+    Debug.LogError($"Failed to get records: {recordsResult.Error?.Message}");
+}
+else
+{
+    foreach (var record in recordsResult.Data)
+    {
+        Debug.Log($"Record {record.RecordId}: {record.Title}");
+    }
+}
+```
+
+**Export a Record**:
+> Export one or more data streams from a stopped record to files in an existing folder on disk, in CSV, EDF, EDFPLUS, or BDFPLUS format.
+
+```csharp
+var exportResult = await Runtime.Record.ExportRecordAsync(
+    recordId: recordId,
+    folder: "C:/Exports",
+    format: "CSV",
+    streams: new List<string> { "EEG", "MOT" }
+);
+
+if (!exportResult.IsSuccess)
+{
+    Debug.LogError($"Failed to export record: {exportResult.Error?.Message}");
+}
+else
+{
+    Debug.Log($"Record exported: {exportResult.Data}");
+}
+```
