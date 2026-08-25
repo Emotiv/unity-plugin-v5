@@ -60,6 +60,27 @@ namespace Emotiv.Cortex.API
         );
 
         /// <summary>
+        /// Exports one or more data streams from a stopped record to files in the specified folder.
+        /// </summary>
+        /// <param name="recordId">The ID of the record to export.</param>
+        /// <param name="folder">The existing folder where exported files will be written.</param>
+        /// <param name="format">The export format: CSV, EDF, EDFPLUS, or BDFPLUS.</param>
+        /// <param name="streams">The data streams to export.</param>
+        /// <param name="version">Optional CSV format version, V1 or V2. Defaults to V2.</param>
+        /// <param name="licenseIds">Optional license IDs for records created by another application.</param>
+        /// <param name="includeMarkerExtraInfos">Whether marker extra information is included in CSV output.</param>
+        /// <returns>Success or fail result containing the exported record ID.</returns>
+        Task<CortexResponse<string>> ExportRecordAsync(
+            string recordId,
+            string folder,
+            string format,
+            List<string> streams,
+            string? version = null,
+            List<string>? licenseIds = null,
+            bool includeMarkerExtraInfos = false
+        );
+
+        /// <summary>
         /// Creates a marker during a recording session.
         /// </summary>
         /// <param name="recordId">The ID of the recording.</param>

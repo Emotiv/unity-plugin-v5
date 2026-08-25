@@ -55,11 +55,10 @@ namespace Emotiv.Cortex.API.Models
         public bool DataOnLocal { get; set; }
 
         [JsonProperty("status")]
-        public string Status { get; set; }
+        public string? Status { get; set; }
 
         public RecordSyncStatus()
         {
-            Status = string.Empty;
         }
     }
 }

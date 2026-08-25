@@ -172,6 +172,61 @@ namespace Emotiv.Cortex.Services
             return CortexResponse<IReadOnlyList<RecordInfo>>.Success(records);
         }
 
+        public async Task<CortexResponse<string>> ExportRecordAsync(
+            string recordId,
+            string folder,
+            string format,
+            List<string> streams,
+            string? version = null,
+            List<string>? licenseIds = null,
+            bool includeMarkerExtraInfos = false)
+        {
+            CortexLog.Info(() => $"ExportRecordAsync() - recordId={recordId}, format={format}");
+
+            var parameters = new JObject
+            {
+                ["id"] = recordId,
+                ["folder"] = folder,
+                ["format"] = format,
+                ["streams"] = new JArray(streams),
+            };
+
+            if (!string.IsNullOrEmpty(version))
+            {
+                parameters["version"] = version;
+            }
+
+            if (licenseIds != null && licenseIds.Count > 0)
+            {
+                parameters["licenseIds"] = new JArray(licenseIds);
+            }
+
+            if (includeMarkerExtraInfos)
+            {
+                parameters["includeMarkerExtraInfos"] = true;
+            }
+
+            var result = await _cortexApi.SendRequestResultAsync(
+                method: "record.export",
+                parameters: parameters);
+
+            if (!result.IsSuccess)
+            {
+                CortexLog.Error(() => $"ExportRecordAsync() error - code={result.Error.CortexCode} message={result.Error.Message}");
+                return CortexResponse<string>.Fail(result.Error);
+            }
+
+            var exportedRecordId = result.Data?["id"]?.Value<string>();
+            if (string.IsNullOrEmpty(exportedRecordId))
+            {
+                CortexLog.Warn(() => "ExportRecordAsync() - Response does not contain an exported record ID");
+                return CortexResponse<string>.Fail(new ApiError("Failed to parse exported record ID"));
+            }
+
+            CortexLog.Info(() => $"ExportRecordAsync() success - recordId={exportedRecordId}");
+            return CortexResponse<string>.Success(exportedRecordId);
+        }
+
         public async Task<CortexResponse<MarkerInfo>> CreateMarkerAsync(
             string recordId,
             string label,
