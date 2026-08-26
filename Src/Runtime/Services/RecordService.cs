@@ -353,7 +353,7 @@ namespace Emotiv.Cortex.Services
 
         private bool TryParseRecordList(JObject responseData, out IReadOnlyList<RecordInfo> records)
         {
-            records = null;
+            records = Array.Empty<RecordInfo>();
 
             if (responseData == null)
             {
