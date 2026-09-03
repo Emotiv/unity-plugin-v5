@@ -16,7 +16,7 @@ namespace Emotiv.Cortex.Services
     internal class AuthService : IAuthService
     {
         private const string DefaultCloudServerAddress = "cerebrum.emotivcloud.com";
-        private const string DefaultDesktopRedirectUri = "http://localhost:57070/oauth/callback"; // TODO(Someone): Should only use localhost for editor but use redirect uri for standalone build similar to for mobile platforms.
+        private const string DefaultDesktopRedirectUri = "http://localhost:57070/oauth/callback";
         private static readonly TimeSpan DesktopLoginTimeout = TimeSpan.FromMinutes(5);
 
         public bool IsCortexReady => _context.IsCortexReady;
@@ -91,11 +91,11 @@ namespace Emotiv.Cortex.Services
             var appAccessInfo = result.Data!.ToObject<AppAccessInfo>();
             CortexLog.Info(() => $"InitAsync() - InitDone: {appAccessInfo.InitDone}");
 
-            if (appAccessInfo.User != null && !string.Equals(appAccessInfo.User.LoggedInClientId, _config.ClientId, StringComparison.Ordinal))
-            {
-                CortexLog.Warn(() => $"InitAsync() - Logged in client ID differs from the configured client ID. Logging out.");
-                return await LogoutAsync();
-            }
+            // if (appAccessInfo.User != null && !string.Equals(appAccessInfo.User.LoggedInClientId, _config.ClientId, StringComparison.Ordinal))
+            // {
+            //     CortexLog.Warn(() => $"InitAsync() - Logged in client ID differs from the configured client ID. Logging out.");
+            //     return await LogoutAsync();
+            // }
 
             _context.SetAppAccessInfo(appAccessInfo);
             return CortexResponse<AppAccessInfo>.Success(appAccessInfo);
@@ -191,26 +191,63 @@ namespace Emotiv.Cortex.Services
             {
                 try
                 {
-#if UNITY_EDITOR_WIN
+#if UNITY_STANDALONE_WIN
                     CortexLog.Info(() => "Opening OAuth authorization URL in WebView2 window.");
-                    Action closeWebView = null;
-                    try
+                    for (; !cts.IsCancellationRequested;)
                     {
-                        (string callbackUrl, Action wv2Close) = await WindowsWebView2Login.StartAsync(authUrl, _desktopRedirectUri, cts.Token);
-                        closeWebView = wv2Close;
+                        Action closeWebView = null;
+                        string callbackUrl = null;
 
-                        (string code, string authError) = TryExtractCallbackCode(ParseQuery(new Uri(callbackUrl).Query), state);
-                        if (authError != null)
-                            return CortexResponse<AppAccessInfo>.Fail(new ApiError(authError, -1003));
+                        try
+                        {
+                            // 1. Chờ WebView2 xử lý xong và lấy URL trả về
+                            var resultTuple = await WindowsWebView2Login.StartAsync(authUrl, _desktopRedirectUri, cts.Token);
+                            callbackUrl = resultTuple.CallbackUrl;
+                            closeWebView = resultTuple.CloseWindow;
 
-                        CortexLog.Info(() => "WebView2 authorization succeeded. Starting login with auth code.");
-                        return await LoginWithAuthenticationCodeAsync(code);
+                            // 2. Giữ cửa sổ mở trong khi xử lý callback và hoàn tất đăng nhập.
+                            // 3. Tiến hành phân tích dữ liệu URL thu được sau khi WebView bắt được Code
+                            if (!string.IsNullOrEmpty(callbackUrl))
+                            {
+                                (string code, string authError) = TryExtractCallbackCode(ParseQuery(new Uri(callbackUrl).Query), state);
+
+                                if (authError != null)
+                                {
+                                    CortexLog.Error(() => $"OAuth Error: {authError}");
+                                    closeWebView?.Invoke(); // Nếu lỗi thì đóng luôn cửa sổ
+                                    closeWebView = null;
+                                    return CortexResponse<AppAccessInfo>.Fail(new ApiError($"Authentication failed: {authError}", -1005));
+                                }
+
+                                CortexLog.Info(() => "WebView2 authorization code extracted. Starting token exchange while keeping window open...");
+
+                                // Thực hiện đổi Token và chạy InitAsync (Mất 4 giây chạy ngầm như trong log)
+                                var loginResult = await LoginWithAuthenticationCodeAsync(code);
+
+                                // Chờ thêm 1.5 giây để người dùng nhìn rõ chữ Authorized trên màn hình web.
+                                await Task.Delay(1500);
+
+                                // Bây giờ mới đóng WebView2 và focus lại app Unity.
+                                CortexLog.Info(() => "Closing WebView2 window and focusing Unity game app.");
+                                closeWebView?.Invoke();
+                                closeWebView = null; // Xóa cờ để khối finally không gọi lại
+
+                                return loginResult;
+                            }
+                        }
+                        catch (Exception ex)
+                        {
+                            CortexLog.Error(() => $"WebView2 Window Error: {ex.Message}");
+                            return CortexResponse<AppAccessInfo>.Fail(new ApiError($"WebView2 error: {ex.Message}", -1004));
+                        }
+                        finally
+                        {
+                            // Đảm bảo cửa sổ luôn được giải phóng nếu try bị crash giữa chừng
+                            closeWebView?.Invoke();
+                        }
                     }
-                    finally
-                    {
-                        closeWebView?.Invoke();
-                    }
-#elif (UNITY_STANDALONE_WIN && !UNITY_EDITOR) || (UNITY_EDITOR_WIN && UNITY_STANDALONE_WIN) || (UNITY_STANDALONE_OSX && !UNITY_EDITOR) || (UNITY_EDITOR_OSX && UNITY_STANDALONE_OSX)
+                    return CortexResponse<AppAccessInfo>.Fail(new ApiError("OAuth authorization was canceled.", -1003));
+#elif (UNITY_STANDALONE_OSX && !UNITY_EDITOR) || (UNITY_EDITOR_OSX && UNITY_STANDALONE_OSX)
                     string listenerPrefix = BuildDesktopListenerPrefix(_desktopRedirectUri);
                     string callbackPath = BuildDesktopCallbackPath(_desktopRedirectUri);
 
