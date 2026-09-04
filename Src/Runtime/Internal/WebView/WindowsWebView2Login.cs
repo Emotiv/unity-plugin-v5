@@ -219,14 +219,12 @@ namespace Emotiv.Cortex.Internal
             if (uri != null && s.CallbackUriPrefix != null &&
                 uri.StartsWith(s.CallbackUriPrefix, StringComparison.OrdinalIgnoreCase))
             {
-                // Nếu URL chứa kết quả thành công của Emotiv
                 if (uri.Contains("code=") || uri.Contains("error="))
                 {
-                    VtblPutCancel(pArgs, false); // CẤM CHẶN! Cho phép hiển thị trang Authorized thành công của Emotiv
+                    VtblPutCancel(pArgs, false);
                     
                     s.Fired = true;
                     
-                    // Trả kết quả về ngay lập tức cho AuthService xử lý api.init trong khi cửa sổ vẫn mở
                     s.Tcs?.TrySetResult((uri, s.CloseAction)); 
                 }
             }
@@ -509,13 +507,12 @@ namespace Emotiv.Cortex.Internal
                 if (hr5 < 0 || pWV == IntPtr.Zero) throw new COMException("get_CoreWebView2", hr5);
 
                 // ---- Step 6: Subscribe NavigationStarting + navigate ----
-                var navState = new NavHandlerState { CallbackUriPrefix = callbackUriPrefix, Tcs = tcs };    
-                
-                                Action closeAction = () =>
-        {
-            // Gửi lệnh đóng cửa sổ WebView2
-            PostMessage(hwnd, WM_CLOSE, UIntPtr.Zero, IntPtr.Zero);
-        };
+                var navState = new NavHandlerState { CallbackUriPrefix = callbackUriPrefix, Tcs = tcs };
+
+                Action closeAction = () =>
+                {
+                    PostMessage(hwnd, WM_CLOSE, UIntPtr.Zero, IntPtr.Zero);
+                };
                 navState.CloseAction = closeAction;
 
                 navGch = GCHandle.Alloc(navState);
