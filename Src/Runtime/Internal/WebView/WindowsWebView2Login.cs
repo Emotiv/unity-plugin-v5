@@ -77,6 +77,14 @@ namespace Emotiv.Cortex.Internal
         private const uint TIMER_ID            = 1;
         private const uint QS_ALLINPUT         = 0x04FF;
 
+#if UNITY_EDITOR_WIN
+        private const uint HostWindowStyle     = WS_OVERLAPPEDWINDOW;
+        private const string HostWindowTitle   = "Emotiv Sign In";
+#elif UNITY_STANDALONE_WIN
+        private const uint HostWindowStyle     = WS_CHILD;
+        private const string HostWindowTitle   = null;
+#endif
+
         [DllImport("user32.dll", EntryPoint = "RegisterClassExW", ExactSpelling = true, CharSet = CharSet.Unicode, SetLastError = true)]
         private static extern ushort RegisterClassEx(ref WNDCLASSEX lpwcx);
         [DllImport("user32.dll", EntryPoint = "UnregisterClassW",  ExactSpelling = true, CharSet = CharSet.Unicode)]
@@ -441,15 +449,8 @@ namespace Emotiv.Cortex.Internal
                     throw new InvalidOperationException($"RegisterClassEx err={Marshal.GetLastWin32Error()}");
 
                 // ---- Step 2: Create host window (hidden until WebView2 is ready) ----
-#if UNITY_EDITOR_WIN
-                uint hostWindowStyle = WS_OVERLAPPEDWINDOW;
-                string hostWindowTitle = "Emotiv Sign In";
-#else
-                uint hostWindowStyle = WS_CHILD;
-                string hostWindowTitle = null;
-#endif
-                hwnd = CreateWindowEx(0, className, hostWindowTitle,
-                    hostWindowStyle, 0, 0, 860, 720,
+                hwnd = CreateWindowEx(0, className, HostWindowTitle,
+                    HostWindowStyle, 0, 0, 860, 720,
                     ownerWindow, IntPtr.Zero, hInst, IntPtr.Zero);
                 if (hwnd == IntPtr.Zero)
                     throw new InvalidOperationException(

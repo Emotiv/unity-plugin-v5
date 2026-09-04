@@ -16,7 +16,7 @@ namespace Emotiv.Cortex.Services
     internal class AuthService : IAuthService
     {
         private const string DefaultCloudServerAddress = "cerebrum.emotivcloud.com";
-        private const string DefaultDesktopRedirectUri = "http://localhost:57070/oauth/callback";
+        private const string DefaultDesktopRedirectUri = "http://localhost:57070/oauth/callback"; // TODO(Someone): Should only use localhost for editor but use redirect uri for standalone build similar to for mobile platforms.
         private static readonly TimeSpan DesktopLoginTimeout = TimeSpan.FromMinutes(5);
 
         public bool IsCortexReady => _context.IsCortexReady;
@@ -91,11 +91,11 @@ namespace Emotiv.Cortex.Services
             var appAccessInfo = result.Data!.ToObject<AppAccessInfo>();
             CortexLog.Info(() => $"InitAsync() - InitDone: {appAccessInfo.InitDone}");
 
-            // if (appAccessInfo.User != null && !string.Equals(appAccessInfo.User.LoggedInClientId, _config.ClientId, StringComparison.Ordinal))
-            // {
-            //     CortexLog.Warn(() => $"InitAsync() - Logged in client ID differs from the configured client ID. Logging out.");
-            //     return await LogoutAsync();
-            // }
+            if (appAccessInfo.User != null && !string.Equals(appAccessInfo.User.LoggedInClientId, _config.ClientId, StringComparison.Ordinal))
+            {
+                CortexLog.Warn(() => $"InitAsync() - Logged in client ID differs from the configured client ID. Logging out.");
+                return await LogoutAsync();
+            }
 
             _context.SetAppAccessInfo(appAccessInfo);
             return CortexResponse<AppAccessInfo>.Success(appAccessInfo);
