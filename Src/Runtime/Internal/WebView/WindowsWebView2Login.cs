@@ -229,7 +229,7 @@ namespace Emotiv.Cortex.Internal
             {
                 if (uri.Contains("code=") || uri.Contains("error="))
                 {
-                    VtblPutCancel(pArgs, false);
+                    VtblPutCancel(pArgs, true);
                     
                     s.Fired = true;
                     
