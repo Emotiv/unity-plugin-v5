@@ -142,7 +142,7 @@ Use `CortexRuntimeBootstrapper.CortexRuntime` as your shared runtime instance.
 **Platform-Specific Login Behavior:**
 
 - **Mobile (Android/iOS)**: A webview opens inside your app. After successful login, you are automatically redirected back to the application.
-- **macOS and Windows (Editor and Standalone)**: The system browser opens for login. After successful login, the authentication code is automatically caught by your application and processed. However, the application does not automatically come to the foreground—you may need to manually switch back to Unity or your standalone app. We will improve this to automatically redirect in a future version.
+- **Windows and macOS (Editor and Standalone)**: Calling `LoginAsync()` opens a native WebView window for authentication. After authentication succeeds, the authorization code is processed automatically and the WebView window closes.
 
 Below is the key logic:
 
