@@ -56,12 +56,12 @@ public class UniWebViewManager : MonoBehaviour
                 }
                 else
                 {
-                    onError?.Invoke(-1, $"{LogTag} Authorization code not found in redirect URL.");
+                    onError?.Invoke(-1, "Authorization code not found in redirect URL.");
                 }
             }
             else
             {
-                onError?.Invoke(-2, $"{LogTag} Authentication session failed or was cancelled.");
+                onError?.Invoke(-2, "Authentication session failed or was cancelled.");
             }
         };
 
