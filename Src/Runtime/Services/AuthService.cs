@@ -191,26 +191,56 @@ namespace Emotiv.Cortex.Services
             {
                 try
                 {
-#if UNITY_EDITOR_WIN
+#if UNITY_STANDALONE_WIN
                     CortexLog.Info(() => "Opening OAuth authorization URL in WebView2 window.");
-                    Action closeWebView = null;
-                    try
+                    for (; !cts.IsCancellationRequested;)
                     {
-                        (string callbackUrl, Action wv2Close) = await WindowsWebView2Login.StartAsync(authUrl, _desktopRedirectUri, cts.Token);
-                        closeWebView = wv2Close;
+                        Action closeWebView = null;
+                        string callbackUrl = null;
 
-                        (string code, string authError) = TryExtractCallbackCode(ParseQuery(new Uri(callbackUrl).Query), state);
-                        if (authError != null)
-                            return CortexResponse<AppAccessInfo>.Fail(new ApiError(authError, -1003));
+                        try
+                        {
+                            var resultTuple = await WindowsWebView2Login.StartAsync(authUrl, _desktopRedirectUri, cts.Token);
+                            callbackUrl = resultTuple.CallbackUrl;
+                            closeWebView = resultTuple.CloseWindow;
 
-                        CortexLog.Info(() => "WebView2 authorization succeeded. Starting login with auth code.");
-                        return await LoginWithAuthenticationCodeAsync(code);
+                            if (!string.IsNullOrEmpty(callbackUrl))
+                            {
+                                (string code, string authError) = TryExtractCallbackCode(ParseQuery(new Uri(callbackUrl).Query), state);
+
+                                if (authError != null)
+                                {
+                                    CortexLog.Error(() => $"OAuth Error: {authError}");
+                                    closeWebView?.Invoke();
+                                    closeWebView = null;
+                                    return CortexResponse<AppAccessInfo>.Fail(new ApiError($"Authentication failed: {authError}", -1005));
+                                }
+
+                                CortexLog.Info(() => "WebView2 authorization code extracted. Starting token exchange while keeping window open...");
+
+                                var loginResult = await LoginWithAuthenticationCodeAsync(code);
+
+                                await Task.Delay(1500);
+
+                                CortexLog.Info(() => "Closing WebView2 window and focusing Unity game app.");
+                                closeWebView?.Invoke();
+                                closeWebView = null;
+
+                                return loginResult;
+                            }
+                        }
+                        catch (Exception ex)
+                        {
+                            CortexLog.Error(() => $"WebView2 Window Error: {ex.Message}");
+                            return CortexResponse<AppAccessInfo>.Fail(new ApiError($"WebView2 error: {ex.Message}", -1004));
+                        }
+                        finally
+                        {
+                            closeWebView?.Invoke();
+                        }
                     }
-                    finally
-                    {
-                        closeWebView?.Invoke();
-                    }
-#elif (UNITY_STANDALONE_WIN && !UNITY_EDITOR) || (UNITY_EDITOR_WIN && UNITY_STANDALONE_WIN) || (UNITY_STANDALONE_OSX && !UNITY_EDITOR) || (UNITY_EDITOR_OSX && UNITY_STANDALONE_OSX)
+                    return CortexResponse<AppAccessInfo>.Fail(new ApiError("OAuth authorization was canceled.", -1003));
+#elif (UNITY_STANDALONE_OSX && !UNITY_EDITOR) || (UNITY_EDITOR_OSX && UNITY_STANDALONE_OSX)
                     string listenerPrefix = BuildDesktopListenerPrefix(_desktopRedirectUri);
                     string callbackPath = BuildDesktopCallbackPath(_desktopRedirectUri);
 
