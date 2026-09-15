@@ -53,5 +53,29 @@ namespace Emotiv.Cortex.API
         /// A <see cref="CortexResponse{T}"/> containing the resulting <see cref="AppAccessInfo"/> or error.
         /// </returns>
         Task<CortexResponse<AppAccessInfo>> LogoutAsync();
+
+        /// <summary>
+        /// Builds the OAuth authorization URL to load into an embedded 3D web view (e.g. a Vuplex webview shown in VR)
+        /// and records the CSRF state to be validated when the redirect is captured.
+        /// </summary>
+        /// <returns>The authorization URL to load in the web view.</returns>
+        string GetWebViewAuthorizationUrl();
+
+        /// <summary>
+        /// Checks whether the given navigated URL (e.g. from a web view's URL-changed event) matches the OAuth redirect URI,
+        /// indicating that the login flow has completed and the URL should be passed to <see cref="LoginWithWebViewRedirectAsync"/>.
+        /// </summary>
+        /// <param name="url">The URL the web view navigated to.</param>
+        bool IsWebViewRedirectUrl(string url);
+
+        /// <summary>
+        /// Completes the login flow using the redirect URL captured by an embedded web view (e.g. Vuplex) after the user
+        /// authorizes the application. Must be called after <see cref="GetWebViewAuthorizationUrl"/>.
+        /// </summary>
+        /// <param name="redirectUrl">The full redirect URL captured from the web view, including the OAuth query parameters.</param>
+        /// <returns>
+        /// A <see cref="CortexResponse{T}"/> containing the resulting <see cref="AppAccessInfo"/> or error.
+        /// </returns>
+        Task<CortexResponse<AppAccessInfo>> LoginWithWebViewRedirectAsync(string redirectUrl);
     }
 }

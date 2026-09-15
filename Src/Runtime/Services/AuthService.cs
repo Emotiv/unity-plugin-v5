@@ -26,6 +26,7 @@ namespace Emotiv.Cortex.Services
         private readonly CortexRuntimeConfig _config;
         private readonly string _cloudServerAddress;
         private readonly string _desktopRedirectUri;
+        private string _webViewLoginState;
 
         public AuthService(CortexRuntimeContext context, CortexApi cortexApi, CortexRuntimeConfig config)
         {
@@ -172,6 +173,58 @@ namespace Emotiv.Cortex.Services
             return await InitAsync();
         }
 
+        public string GetWebViewAuthorizationUrl()
+        {
+            _webViewLoginState = GenerateState();
+            return BuildAuthorizationUrl(_config.ClientId, _desktopRedirectUri, _webViewLoginState);
+        }
+
+        public bool IsWebViewRedirectUrl(string url)
+        {
+            if (string.IsNullOrEmpty(url) ||
+                !Uri.TryCreate(url, UriKind.Absolute, out Uri navigatedUri) ||
+                !Uri.TryCreate(_desktopRedirectUri, UriKind.Absolute, out Uri redirectUri))
+            {
+                return false;
+            }
+
+            return string.Equals(
+                navigatedUri.GetLeftPart(UriPartial.Path).TrimEnd('/'),
+                redirectUri.GetLeftPart(UriPartial.Path).TrimEnd('/'),
+                StringComparison.OrdinalIgnoreCase);
+        }
+
+        public async Task<CortexResponse<AppAccessInfo>> LoginWithWebViewRedirectAsync(string redirectUrl)
+        {
+            if (string.IsNullOrEmpty(_webViewLoginState))
+            {
+                const string message = "No pending web view login. Call GetWebViewAuthorizationUrl() before starting the web view login flow.";
+                CortexLog.Error(() => message);
+                return CortexResponse<AppAccessInfo>.Fail(new ApiError(message, -1006));
+            }
+
+            string expectedState = _webViewLoginState;
+            _webViewLoginState = null;
+
+            if (!Uri.TryCreate(redirectUrl, UriKind.Absolute, out Uri uri))
+            {
+                string message = $"Invalid redirect URL received from web view: {redirectUrl}";
+                CortexLog.Error(() => message);
+                return CortexResponse<AppAccessInfo>.Fail(new ApiError(message, -1007));
+            }
+
+            (string code, string authError) = TryExtractCallbackCode(ParseQuery(uri.Query), expectedState);
+
+            if (authError != null)
+            {
+                CortexLog.Error(() => $"Web view OAuth Error: {authError}");
+                return CortexResponse<AppAccessInfo>.Fail(new ApiError($"Authentication failed: {authError}", -1005));
+            }
+
+            CortexLog.Info(() => "Web view authorization code extracted. Starting token exchange.");
+            return await LoginWithAuthenticationCodeAsync(code);
+        }
+
 #if (UNITY_STANDALONE_WIN && !UNITY_EDITOR) || (UNITY_EDITOR_WIN && UNITY_STANDALONE_WIN) || (UNITY_STANDALONE_OSX && !UNITY_EDITOR) || (UNITY_EDITOR_OSX && UNITY_STANDALONE_OSX)
         private async Task<CortexResponse<AppAccessInfo>> LoginWithDesktopAsync()
         {
@@ -300,24 +353,6 @@ namespace Emotiv.Cortex.Services
             }
         }
 
-        private (string Code, string Error) TryExtractCallbackCode(Dictionary<string, string> query, string expectedState)
-        {
-            if (query.TryGetValue("error", out string oauthError))
-            {
-                string errorDescription = query.TryGetValue("error_description", out string desc) ? desc : oauthError;
-                return (null, errorDescription);
-            }
-
-            if (!query.TryGetValue("state", out string actualState) ||
-                !string.Equals(actualState, expectedState, StringComparison.Ordinal))
-                return (null, "OAuth state validation failed.");
-
-            if (!query.TryGetValue("code", out string code) || string.IsNullOrEmpty(code))
-                return (null, "Authorization code was not returned by the OAuth callback.");
-
-            return (code, null);
-        }
-
         private async Task<string> WaitForDesktopAuthorizationCodeAsync(HttpListener listener, string expectedCallbackPath, string expectedState, CancellationToken cancellationToken)
         {
             using (cancellationToken.Register(listener.Stop))
@@ -410,6 +445,24 @@ namespace Emotiv.Cortex.Services
                 .Replace("'", "&#39;");
         }
 #endif
+
+        private (string Code, string Error) TryExtractCallbackCode(Dictionary<string, string> query, string expectedState)
+        {
+            if (query.TryGetValue("error", out string oauthError))
+            {
+                string errorDescription = query.TryGetValue("error_description", out string desc) ? desc : oauthError;
+                return (null, errorDescription);
+            }
+
+            if (!query.TryGetValue("state", out string actualState) ||
+                !string.Equals(actualState, expectedState, StringComparison.Ordinal))
+                return (null, "OAuth state validation failed.");
+
+            if (!query.TryGetValue("code", out string code) || string.IsNullOrEmpty(code))
+                return (null, "Authorization code was not returned by the OAuth callback.");
+
+            return (code, null);
+        }
 
         private Dictionary<string, string> ParseQuery(string query)
         {
