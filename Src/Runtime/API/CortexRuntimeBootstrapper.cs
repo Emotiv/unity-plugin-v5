@@ -18,6 +18,7 @@ namespace Emotiv.Cortex.API
     /// <item><description>Automatic runtime initialization during Start()</description></item>
     /// <item><description>Optional Android Bluetooth permission handling with configurable retry logic</description></item>
     /// <item><description>Optional VirtualHeadsetManager binding for headset emulation (disabled by default)</description></item>
+    /// <item><description>Optional 3D Vuplex VR login webview binding when <c>USING_3D_VUPLEX</c> is defined (see the "VrLoginWebViewPrefab" field)</description></item>
     /// </list>
     /// 
     /// <h3>Usage Example:</h3>
@@ -41,6 +42,12 @@ namespace Emotiv.Cortex.API
 
         [SerializeField, Min(0)]
         private int _bluetoothPermissionMaxRetryCount = 3;
+
+#if USING_3D_VUPLEX
+        [Tooltip("A CanvasWebViewPrefab instance placed in your scene (position/scale it under your VR camera rig as needed). When assigned, LoginAsync() automatically loads the OAuth URL into it and hides it again once login completes \u2014 no extra code required. Requires the Vuplex 3D WebView asset to be imported into the project.")]
+        [SerializeField]
+        private Vuplex.WebView.CanvasWebViewPrefab _vrLoginWebViewPrefab;
+#endif
 
         /// <summary>
         /// Gets the Cortex runtime manager instance. Returns null until initialization completes.
@@ -142,7 +149,11 @@ namespace Emotiv.Cortex.API
                 return;
             }
 
+#if USING_3D_VUPLEX
+            _runtime = new CortexRuntimeManager(settings.ToRuntimeConfig(), _vrLoginWebViewPrefab);
+#else
             _runtime = new CortexRuntimeManager(settings.ToRuntimeConfig());
+#endif
         }
 
         private static void EnsureSupportedPlatform()

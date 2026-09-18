@@ -26,6 +26,9 @@ namespace Emotiv.Cortex.Services
         private readonly CortexRuntimeConfig _config;
         private readonly string _cloudServerAddress;
         private readonly string _desktopRedirectUri;
+#if USING_3D_VUPLEX
+        private readonly Vuplex.WebView.CanvasWebViewPrefab _vrLoginWebViewPrefab;
+#endif
 
         public AuthService(CortexRuntimeContext context, CortexApi cortexApi, CortexRuntimeConfig config)
         {
@@ -34,8 +37,17 @@ namespace Emotiv.Cortex.Services
             _config = config ?? throw new ArgumentNullException(nameof(config));
             (_cloudServerAddress, _desktopRedirectUri) = LoadSdkConfig();
 
-            // init for authentication flow use UniWebview on mobile platforms
-#if (UNITY_ANDROID || UNITY_IOS) && !UNITY_EDITOR
+#if USING_3D_VUPLEX
+            // Bound to the CanvasWebViewPrefab assigned on CortexRuntimeBootstrapper, if any.
+            _vrLoginWebViewPrefab = _context.VrLoginWebViewPrefab;
+            if (_vrLoginWebViewPrefab == null)
+            {
+                CortexLog.Warn(() => "USING_3D_VUPLEX is defined but no CanvasWebViewPrefab was assigned on CortexRuntimeBootstrapper. LoginAsync() will fail until a prefab is assigned.");
+            }
+#endif
+
+            // init for authentication flow use UniWebview on mobile platforms (Android only when USING_3D_VUPLEX is not defined, since that define handles Android via Vuplex instead)
+#if (UNITY_IOS && !UNITY_EDITOR) || (UNITY_ANDROID && !UNITY_EDITOR && !USING_3D_VUPLEX)
             InitUniWebview(_config.ClientId);
 #endif
         }
@@ -103,7 +115,16 @@ namespace Emotiv.Cortex.Services
 
         public async Task<CortexResponse<AppAccessInfo>> LoginAsync()
         {
-#if (UNITY_ANDROID || UNITY_IOS) && !UNITY_EDITOR
+#if USING_3D_VUPLEX
+            if (_vrLoginWebViewPrefab == null)
+            {
+                const string message = "USING_3D_VUPLEX is defined, but no CanvasWebViewPrefab was assigned on CortexRuntimeBootstrapper.";
+                CortexLog.Error(() => message);
+                return CortexResponse<AppAccessInfo>.Fail(new ApiError(message, -1006));
+            }
+
+            return await LoginWithVuplexWebViewAsync();
+#elif (UNITY_IOS && !UNITY_EDITOR) || (UNITY_ANDROID && !UNITY_EDITOR)
             var tcs = new TaskCompletionSource<CortexResponse<AppAccessInfo>>(TaskCreationOptions.RunContinuationsAsynchronously);
             UniWebViewManager.Instance.StartAuthorization(
                 onSuccess: async (authCode) => {
@@ -141,7 +162,8 @@ namespace Emotiv.Cortex.Services
 
             if (result.IsSuccess)
             {
-                return await GetApiInfoAsync();
+                var response = await GetApiInfoAsync();
+                return response;
             }
 
             return CortexResponse<AppAccessInfo>.Fail(result.Error);
@@ -156,7 +178,7 @@ namespace Emotiv.Cortex.Services
                 ["code"] = code,
 
             };
-#if (UNITY_STANDALONE_WIN && !UNITY_EDITOR) || (UNITY_EDITOR_WIN && UNITY_STANDALONE_WIN) || (UNITY_STANDALONE_OSX && !UNITY_EDITOR) || (UNITY_EDITOR_OSX && UNITY_STANDALONE_OSX)
+#if USING_3D_VUPLEX || (UNITY_STANDALONE_WIN && !UNITY_EDITOR) || (UNITY_EDITOR_WIN && UNITY_STANDALONE_WIN) || (UNITY_STANDALONE_OSX && !UNITY_EDITOR) || (UNITY_EDITOR_OSX && UNITY_STANDALONE_OSX)
             parameters["redirectUri"] = _desktopRedirectUri;
 #endif
             var result = await _cortexApi.SendRequestResultAsync(
@@ -171,6 +193,85 @@ namespace Emotiv.Cortex.Services
 
             return await InitAsync();
         }
+
+#if USING_3D_VUPLEX
+        private async Task<CortexResponse<AppAccessInfo>> LoginWithVuplexWebViewAsync()
+        {
+            var webViewPrefab = _vrLoginWebViewPrefab;
+            var webViewGameObject = webViewPrefab.gameObject;
+
+            // Prevent the prefab's configured InitialUrl (if any) from loading and overwriting the auth URL:
+            // BaseWebViewPrefab._initBase() fires Initialized before loading InitialUrl, so it would otherwise win the race.
+            webViewPrefab.InitialUrl = null;
+
+            // The prefab is expected to be disabled by default in the scene; enable it to start/resume initialization.
+            if (!webViewGameObject.activeSelf)
+            {
+                webViewGameObject.SetActive(true);
+            }
+
+            string state = GenerateState();
+            string authUrl = BuildAuthorizationUrl(_config.ClientId, _desktopRedirectUri, state);
+
+            await webViewPrefab.WaitUntilInitialized();
+
+            var tcs = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+
+            void OnUrlChanged(object sender, Vuplex.WebView.UrlChangedEventArgs eventArgs) => TryCompleteRedirect(eventArgs.Url);
+            // The redirect URI has no server listening, so navigation to it fails; the code still arrives via LoadFailed's Url.
+            void OnLoadFailed(object sender, Vuplex.WebView.LoadFailedEventArgs eventArgs) => TryCompleteRedirect(eventArgs.Url);
+            void TryCompleteRedirect(string url)
+            {
+                if (IsVrRedirectUrl(url))
+                {
+                    tcs.TrySetResult(url);
+                }
+            }
+
+            webViewPrefab.WebView.UrlChanged += OnUrlChanged;
+            webViewPrefab.WebView.LoadFailed += OnLoadFailed;
+            webViewPrefab.Visible = true;
+            webViewPrefab.WebView.LoadUrl(authUrl);
+
+            string redirectUrl;
+            try
+            {
+                redirectUrl = await tcs.Task;
+            }
+            finally
+            {
+                webViewPrefab.WebView.UrlChanged -= OnUrlChanged;
+                webViewPrefab.WebView.LoadFailed -= OnLoadFailed;
+                // Restore the default disabled state now that the login flow has completed.
+                webViewGameObject.SetActive(false);
+            }
+
+            (string code, string authError) = TryExtractCallbackCode(ParseQuery(new Uri(redirectUrl).Query), state);
+            if (authError != null)
+            {
+                CortexLog.Error(() => $"Vuplex WebView OAuth Error: {authError}");
+                return CortexResponse<AppAccessInfo>.Fail(new ApiError($"Authentication failed: {authError}", -1005));
+            }
+
+            CortexLog.Info(() => "Vuplex WebView authorization code extracted. Starting token exchange.");
+            return await LoginWithAuthenticationCodeAsync(code);
+        }
+
+        private bool IsVrRedirectUrl(string url)
+        {
+            if (string.IsNullOrEmpty(url) ||
+                !Uri.TryCreate(url, UriKind.Absolute, out Uri navigatedUri) ||
+                !Uri.TryCreate(_desktopRedirectUri, UriKind.Absolute, out Uri redirectUri))
+            {
+                return false;
+            }
+
+            return string.Equals(
+                navigatedUri.GetLeftPart(UriPartial.Path).TrimEnd('/'),
+                redirectUri.GetLeftPart(UriPartial.Path).TrimEnd('/'),
+                StringComparison.OrdinalIgnoreCase);
+        }
+#endif
 
 #if (UNITY_STANDALONE_WIN && !UNITY_EDITOR) || (UNITY_EDITOR_WIN && UNITY_STANDALONE_WIN) || (UNITY_STANDALONE_OSX && !UNITY_EDITOR) || (UNITY_EDITOR_OSX && UNITY_STANDALONE_OSX)
         private async Task<CortexResponse<AppAccessInfo>> LoginWithDesktopAsync()
@@ -300,24 +401,6 @@ namespace Emotiv.Cortex.Services
             }
         }
 
-        private (string Code, string Error) TryExtractCallbackCode(Dictionary<string, string> query, string expectedState)
-        {
-            if (query.TryGetValue("error", out string oauthError))
-            {
-                string errorDescription = query.TryGetValue("error_description", out string desc) ? desc : oauthError;
-                return (null, errorDescription);
-            }
-
-            if (!query.TryGetValue("state", out string actualState) ||
-                !string.Equals(actualState, expectedState, StringComparison.Ordinal))
-                return (null, "OAuth state validation failed.");
-
-            if (!query.TryGetValue("code", out string code) || string.IsNullOrEmpty(code))
-                return (null, "Authorization code was not returned by the OAuth callback.");
-
-            return (code, null);
-        }
-
         private async Task<string> WaitForDesktopAuthorizationCodeAsync(HttpListener listener, string expectedCallbackPath, string expectedState, CancellationToken cancellationToken)
         {
             using (cancellationToken.Register(listener.Stop))
@@ -410,6 +493,24 @@ namespace Emotiv.Cortex.Services
                 .Replace("'", "&#39;");
         }
 #endif
+
+        private (string Code, string Error) TryExtractCallbackCode(Dictionary<string, string> query, string expectedState)
+        {
+            if (query.TryGetValue("error", out string oauthError))
+            {
+                string errorDescription = query.TryGetValue("error_description", out string desc) ? desc : oauthError;
+                return (null, errorDescription);
+            }
+
+            if (!query.TryGetValue("state", out string actualState) ||
+                !string.Equals(actualState, expectedState, StringComparison.Ordinal))
+                return (null, "OAuth state validation failed.");
+
+            if (!query.TryGetValue("code", out string code) || string.IsNullOrEmpty(code))
+                return (null, "Authorization code was not returned by the OAuth callback.");
+
+            return (code, null);
+        }
 
         private Dictionary<string, string> ParseQuery(string query)
         {

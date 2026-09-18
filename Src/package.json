@@ -13,6 +13,13 @@
     "emotiv",
     "cortex"
   ],
+  "samples": [
+    {
+      "displayName": "VR Demo",
+      "description": "Example scene and scripts for using the Cortex SDK with VR headsets.",
+      "path": "Samples~/VR Demo"
+    }
+  ],
   "author": {
     "name": "Emotiv",
     "url": "https://emotiv.com"
