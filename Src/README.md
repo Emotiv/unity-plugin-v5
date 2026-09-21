@@ -143,6 +143,7 @@ Use `CortexRuntimeBootstrapper.CortexRuntime` as your shared runtime instance.
 
 - **Mobile (Android/iOS)**: A webview opens inside your app. After successful login, you are automatically redirected back to the application.
 - **Windows and macOS (Editor and Standalone)**: Calling `LoginAsync()` opens a native WebView window for authentication. After authentication succeeds, the authorization code is processed automatically and the WebView window closes.
+- **VR headsets (optional, via 3D Vuplex WebView)**: see [VR Headset Support](#vr-headset-support-3d-vuplex-webview) below.
 
 Below is the key logic:
 
@@ -186,7 +187,39 @@ public sealed class GameController : MonoBehaviour
 
 ---
 
-### Step 4: Scan & Connect Headset
+### VR Headset Support (3D Vuplex WebView)
+
+For VR headsets (e.g. HTC Vive Focus, Quest), the platform's native/system browser windows aren't
+visible to someone wearing the headset. The SDK supports an optional embedded 3D webview login flow
+using the [Vuplex 3D WebView](https://vuplex.com/webview) asset for exactly this case.
+
+> **Prerequisite:** Vuplex 3D WebView is a separate, commercially-licensed asset — it is **not**
+> included with the Cortex SDK. Purchase and import the appropriate Vuplex package for your target
+> platform (e.g. "3D WebView for Android" for standalone Android VR headsets, "3D WebView for
+> Windows & macOS" for PCVR) into your project before proceeding.
+
+**Setup:**
+
+1. Import Vuplex 3D WebView into your project (e.g. under `Assets/Vuplex`).
+2. Add the `USING_3D_VUPLEX` scripting define symbol to **Project Settings > Player > Scripting
+   Define Symbols** for the relevant build target(s).
+3. Add a `CanvasWebViewPrefab` instance to your scene (e.g. `CanvasWebViewPrefab.prefab` from the
+   Vuplex package), and position/scale it under your VR camera rig as needed — the SDK does not
+   change its position for you. Leave the GameObject **disabled** in the scene; `LoginAsync()`
+   enables it automatically when needed and disables it again once login completes.
+4. Select the `CortexRuntimeBootstrapper` GameObject and drag the `CanvasWebViewPrefab` instance
+   into the **Vr Login Web View Prefab** field that appears in the Inspector once
+   `USING_3D_VUPLEX` is defined.
+
+Once configured, calling `LoginAsync()` automatically enables the webview if it's disabled, loads
+the authorization URL into it, extracts the authorization code once the user completes login, and
+disables the webview again — no extra glue code is required in your app. If `USING_3D_VUPLEX`
+isn't defined, or no webview is assigned, `LoginAsync()` falls back to the default platform login
+flow described above.
+
+---
+
+
 
 After authorization, you can connect to a headset. If you don't have a physical headset, you can set up a virtual headset for testing on macOS Editor.
 
