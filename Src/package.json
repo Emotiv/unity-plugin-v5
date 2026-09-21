@@ -4,6 +4,9 @@
   "displayName": "Emotiv Cortex SDK",
   "description": "Unity SDK for Emotiv Cortex API v5 integration.",
   "unity": "2021.3",
+  "scripts": {
+    "postpack": "bash ../scripts/restore_symlinks.sh"
+  },
   "dependencies": {
     "com.unity.nuget.newtonsoft-json": "3.2.1"
   },
