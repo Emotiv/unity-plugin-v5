@@ -1,5 +1,11 @@
 #!/bin/bash
 
+# Usage:
+#   1. Run `npm pack` from the Src directory.
+#   2. Run this script with the generated tarball path:
+#      `bash scripts/restore_symlinks.sh Src/com.emotiv.cortex-x.x.x.tgz`
+#   The script restores macOS framework symlinks and rebuilds the tarball.
+
 set -e
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
