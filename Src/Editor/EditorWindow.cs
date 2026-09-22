@@ -19,6 +19,7 @@ namespace Emotiv.Cortex.Editor
         private static string PrefClientSecret => PlayerSettings.applicationIdentifier + "_EmotivCortex_ClientSecret";
         private static string PrefEnableDebugLog => PlayerSettings.applicationIdentifier + "_EmotivCortex_EnableDebugLog";
         private static string PrefDebugLogLevel => PlayerSettings.applicationIdentifier + "_EmotivCortex_DebugLogLevel";
+        private static string PrefEnableVRSupport => PlayerSettings.applicationIdentifier + "_EmotivCortex_EnableVRSupport";
 
         private int selectedTab;
         private readonly string[] tabs = { "Config", "Validation", "Help", "About" };
@@ -29,11 +30,13 @@ namespace Emotiv.Cortex.Editor
         private bool _sdkConfigFoldout = true;
         private bool _androidFoldout = true;
         private bool _iosFoldout = false;
+        private bool _vrFoldout = false;
 
         private string clientId = "";
         private string clientSecret = "";
         private bool enableDebugLog;
         private CortexLogLevel debugLogLevel = CortexLogLevel.Error;
+        private bool enableVRSupport;
 
         private static string AssetsRoot => Path.GetFileName(Application.dataPath);
 
@@ -51,7 +54,7 @@ namespace Emotiv.Cortex.Editor
         public static void AddBootstrapperToCurrentScene()
         {
             // Check if bootstrapper already exists in the scene
-            var existingBootstrapper = Object.FindObjectOfType<CortexRuntimeBootstrapper>(true);
+            var existingBootstrapper = Object.FindFirstObjectByType<CortexRuntimeBootstrapper>(FindObjectsInactive.Include);
             if (existingBootstrapper != null)
             {
                 EditorUtility.DisplayDialog(
@@ -95,7 +98,8 @@ namespace Emotiv.Cortex.Editor
             {
                 new SDKConfigurationValidator(() => clientId, () => clientSecret, () => selectedTab = 0),
                 new AndroidValidator(() => clientId),
-                new IOSValidator()
+                new IOSValidator(),
+                new VRValidator(() => enableVRSupport)
             };
             foreach (var v in _validators)
                 v.Validate();
@@ -162,6 +166,19 @@ namespace Emotiv.Cortex.Editor
             EditorGUILayout.EndVertical();
 
             EditorGUILayout.Space(10);
+            EditorGUILayout.LabelField("VR Support", EditorStyles.boldLabel);
+            EditorGUILayout.BeginVertical("box");
+
+            enableVRSupport = EditorGUILayout.ToggleLeft("Enable VR Support", enableVRSupport);
+            EditorGUILayout.HelpBox(
+                "Enables SDK support for VR devices (currently Windows PCVR and Android; iOS/visionOS coming later), including VR-specific authentication. " +
+                "Required third-party assets are not bundled with this SDK and must be imported separately. " +
+                "Check the Validation tab for setup status.",
+                MessageType.Info);
+
+            EditorGUILayout.EndVertical();
+
+            EditorGUILayout.Space(10);
             EditorGUILayout.BeginHorizontal();
             GUILayout.FlexibleSpace();
 
@@ -204,7 +221,7 @@ namespace Emotiv.Cortex.Editor
 
         private void DrawValidationTab()
         {
-            if (_validators == null || _validators.Length < 3)
+            if (_validators == null || _validators.Length < 4)
             {
                 EditorGUILayout.HelpBox(
                     "Validators are not initialized. Try closing and reopening this window.",
@@ -214,8 +231,9 @@ namespace Emotiv.Cortex.Editor
                 return;
             }
 
-            // Re-validate SDKConfiguration in case credentials changed on the Config tab
+            // Re-validate SDKConfiguration/VR in case Config tab values changed
             _validators[0].Validate();
+            _validators[3].Validate();
 
             EditorGUILayout.LabelField("Validation Center", EditorStyles.boldLabel);
             EditorGUILayout.Space(5);
@@ -228,6 +246,7 @@ namespace Emotiv.Cortex.Editor
             DrawPlatformRow("SDK Configuration", _validators[0].Status);
             DrawPlatformRow("Android", _validators[1].Status);
             DrawPlatformRow("iOS", _validators[2].Status);
+            DrawPlatformRow("VR", _validators[3].Status);
 
             EditorGUILayout.Space(8);
             EditorGUILayout.BeginHorizontal();
@@ -278,6 +297,11 @@ namespace Emotiv.Cortex.Editor
             {
                 EditorGUILayout.BeginVertical("box");
                 DrawValidationItems(_validators[1].Items, showOpenConfig: false);
+
+                // Only offer the fix once the manifest itself exists, since permissions/activity are patched into it.
+                bool androidManifestConfigured = _validators[1].Items.Count > 0 && _validators[1].Items[0].IsPassed;
+                DrawSectionFixButton("Fix Android Issues", _validators[1], androidManifestConfigured);
+
                 EditorGUILayout.EndVertical();
             }
 
@@ -294,6 +318,48 @@ namespace Emotiv.Cortex.Editor
                     MessageType.Info);
                 EditorGUILayout.EndVertical();
             }
+
+            EditorGUILayout.Space(5);
+
+            // ---- VR Validation section ----
+            _vrFoldout = EditorGUILayout.Foldout(_vrFoldout, "VR Validation", true, EditorStyles.foldoutHeader);
+            if (_vrFoldout)
+            {
+                EditorGUILayout.BeginVertical("box");
+                if (!enableVRSupport)
+                {
+                    EditorGUILayout.LabelField("Status: N/A", EditorStyles.centeredGreyMiniLabel);
+                    EditorGUILayout.HelpBox(
+                        "VR Support is disabled. Enable it in the Config tab to validate the VR WebView setup.",
+                        MessageType.Info);
+                }
+                else
+                {
+                    DrawValidationItems(_validators[3].Items, showOpenConfig: true);
+
+                    // Only offer the fix once the VR WebView asset is installed, since defines/assignment fixes need it present.
+                    bool vrWebViewInstalled = _validators[3].Items.Count > 0 && _validators[3].Items[0].IsPassed;
+                    DrawSectionFixButton("Fix VR Issues", _validators[3], vrWebViewInstalled);
+                }
+                EditorGUILayout.EndVertical();
+            }
+        }
+
+        private static void DrawSectionFixButton(string label, IValidator validator, bool allowed)
+        {
+            if (!allowed || !validator.HasFixes)
+                return;
+
+            EditorGUILayout.Space(4);
+            EditorGUILayout.BeginHorizontal();
+            GUILayout.FlexibleSpace();
+            if (GUILayout.Button(label, GUILayout.Width(140), GUILayout.Height(24)))
+            {
+                validator.FixAll();
+                validator.Validate();
+                GUIUtility.ExitGUI();
+            }
+            EditorGUILayout.EndHorizontal();
         }
 
         private static void DrawPlatformRow(string platform, PlatformStatus status)
@@ -393,7 +459,7 @@ namespace Emotiv.Cortex.Editor
             EditorGUILayout.BeginHorizontal();
             
             // Disable button if bootstrapper already exists in the scene
-            var existingBootstrapper = Object.FindObjectOfType<CortexRuntimeBootstrapper>(true);
+            var existingBootstrapper = Object.FindFirstObjectByType<CortexRuntimeBootstrapper>(FindObjectsInactive.Include);
             using (new EditorGUI.DisabledScope(existingBootstrapper != null))
             {
                 if (GUILayout.Button("Add Bootstrapper to Current Scene", GUILayout.Height(30)))
@@ -432,6 +498,7 @@ namespace Emotiv.Cortex.Editor
                 clientSecret = settings.ClientSecret;
                 enableDebugLog = settings.EnableDebugLog;
                 debugLogLevel = settings.DebugLogLevel;
+                enableVRSupport = settings.EnableVRSupport;
                 return;
             }
 
@@ -440,6 +507,7 @@ namespace Emotiv.Cortex.Editor
             clientSecret = EditorPrefs.GetString(PrefClientSecret, "");
             enableDebugLog = EditorPrefs.GetBool(PrefEnableDebugLog, false);
             debugLogLevel = (CortexLogLevel)EditorPrefs.GetInt(PrefDebugLogLevel, (int)CortexLogLevel.Error);
+            enableVRSupport = EditorPrefs.GetBool(PrefEnableVRSupport, false);
         }
 
         private void SaveConfiguration()
@@ -449,6 +517,7 @@ namespace Emotiv.Cortex.Editor
             EditorPrefs.SetString(PrefClientSecret, clientSecret);
             EditorPrefs.SetBool(PrefEnableDebugLog, enableDebugLog);
             EditorPrefs.SetInt(PrefDebugLogLevel, (int)debugLogLevel);
+            EditorPrefs.SetBool(PrefEnableVRSupport, enableVRSupport);
 
             // Save to the single settings asset path (derived from SDK Src location).
             var settingsAssetPath = GetSettingsAssetPath();
@@ -466,12 +535,16 @@ namespace Emotiv.Cortex.Editor
             settings.ClientSecret = clientSecret;
             settings.EnableDebugLog = enableDebugLog;
             settings.DebugLogLevel = debugLogLevel;
+            settings.EnableVRSupport = enableVRSupport;
 
             EditorUtility.SetDirty(settings);
             AssetDatabase.SaveAssets();
             AssetDatabase.Refresh();
 
             EnsurePreloaded(settings);
+
+            // Keep the internal VR scripting define in sync for the active build target.
+            VRDefineSymbolUtility.Apply(enableVRSupport);
         }
 
         private static string GetSettingsAssetPath()
@@ -485,6 +558,7 @@ namespace Emotiv.Cortex.Editor
             clientSecret = "";
             enableDebugLog = false;
             debugLogLevel = CortexLogLevel.Error;
+            enableVRSupport = false;
 
             SaveConfiguration();
         }

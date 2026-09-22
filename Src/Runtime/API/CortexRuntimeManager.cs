@@ -34,11 +34,7 @@ namespace Emotiv.Cortex.API
         /// var cortexRuntime = new CortexRuntimeManager(config);
         /// </code>
         /// </remarks>
-        public CortexRuntimeManager(CortexRuntimeConfig config
-#if USING_3D_VUPLEX
-            , Vuplex.WebView.CanvasWebViewPrefab vrLoginWebViewPrefab = null
-#endif
-        )
+        public CortexRuntimeManager(CortexRuntimeConfig config, GameObject vrLoginWebViewGameObject = null)
         {
             _config = config ?? throw new ArgumentNullException(nameof(config));
 
@@ -46,9 +42,7 @@ namespace Emotiv.Cortex.API
             CortexLog.Configure(_config.DebugLogLevel, _config.EnableDebugLog);
 
             _context = new CortexRuntimeContext();
-#if USING_3D_VUPLEX
-            _context.SetVrLoginWebViewPrefab(vrLoginWebViewPrefab);
-#endif
+            _context.SetVrLoginWebViewGameObject(vrLoginWebViewGameObject);
             _cortexApi = new CortexApi();
 
             _cortexApi.CortexStarted += OnCortexConnectionStarted;
