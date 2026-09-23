@@ -4,6 +4,7 @@ using Emotiv.Cortex.API.Models;
 using Emotiv.Cortex.Editor.Validation;
 using Emotiv.Cortex.Settings;
 using Emotiv.Cortex.API;
+using Emotiv.Cortex.Internal;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -428,25 +429,33 @@ namespace Emotiv.Cortex.Editor
             var settings = AssetDatabase.LoadAssetAtPath<CortexSettings>(GetSettingsAssetPath());
             if (settings != null)
             {
-                clientId = settings.ClientId;
-                clientSecret = settings.ClientSecret;
+                clientId = string.IsNullOrEmpty(settings.EncryptedClientId)
+                    ? settings.ClientId
+                    : CredentialEncryption.Decrypt(settings.EncryptedClientId);
+                clientSecret = string.IsNullOrEmpty(settings.EncryptedClientSecret)
+                    ? settings.ClientSecret
+                    : CredentialEncryption.Decrypt(settings.EncryptedClientSecret);
                 enableDebugLog = settings.EnableDebugLog;
                 debugLogLevel = settings.DebugLogLevel;
                 return;
             }
 
-            // Fallback to EditorPrefs
-            clientId = EditorPrefs.GetString(PrefClientId, "");
-            clientSecret = EditorPrefs.GetString(PrefClientSecret, "");
+            // Fallback to EditorPrefs (values stored encrypted since SaveConfiguration always encrypts).
+            string storedClientId = EditorPrefs.GetString(PrefClientId, "");
+            string storedClientSecret = EditorPrefs.GetString(PrefClientSecret, "");
+            clientId = CredentialEncryption.IsEncrypted(storedClientId) ? CredentialEncryption.Decrypt(storedClientId) : storedClientId;
+            clientSecret = CredentialEncryption.IsEncrypted(storedClientSecret) ? CredentialEncryption.Decrypt(storedClientSecret) : storedClientSecret;
             enableDebugLog = EditorPrefs.GetBool(PrefEnableDebugLog, false);
             debugLogLevel = (CortexLogLevel)EditorPrefs.GetInt(PrefDebugLogLevel, (int)CortexLogLevel.Error);
         }
 
         private void SaveConfiguration()
         {
-            // Save to EditorPrefs (Editor convenience)
-            EditorPrefs.SetString(PrefClientId, clientId);
-            EditorPrefs.SetString(PrefClientSecret, clientSecret);
+            // Save to EditorPrefs (Editor convenience) - credentials encrypted at rest.
+            string encryptedClientId = CredentialEncryption.Encrypt(clientId);
+            string encryptedClientSecret = CredentialEncryption.Encrypt(clientSecret);
+            EditorPrefs.SetString(PrefClientId, encryptedClientId);
+            EditorPrefs.SetString(PrefClientSecret, encryptedClientSecret);
             EditorPrefs.SetBool(PrefEnableDebugLog, enableDebugLog);
             EditorPrefs.SetInt(PrefDebugLogLevel, (int)debugLogLevel);
 
@@ -462,8 +471,10 @@ namespace Emotiv.Cortex.Editor
                 AssetDatabase.CreateAsset(settings, settingsAssetPath);
             }
 
-            settings.ClientId = clientId;
-            settings.ClientSecret = clientSecret;
+            settings.EncryptedClientId = encryptedClientId;
+            settings.EncryptedClientSecret = encryptedClientSecret;
+            settings.ClientId = "";
+            settings.ClientSecret = "";
             settings.EnableDebugLog = enableDebugLog;
             settings.DebugLogLevel = debugLogLevel;
 

@@ -9,6 +9,8 @@ namespace Emotiv.Cortex.Settings
     {
         public string ClientId = "";
         public string ClientSecret = "";
+        public string EncryptedClientId = "";
+        public string EncryptedClientSecret = "";
         public bool EnableDebugLog = false;
         public CortexLogLevel DebugLogLevel = CortexLogLevel.Error;
 
@@ -27,7 +29,15 @@ namespace Emotiv.Cortex.Settings
 
         public CortexRuntimeConfig ToRuntimeConfig()
         {
-            var config = new CortexRuntimeConfig(ClientId, ClientSecret)
+            // Prefer encrypted values; fall back to legacy plaintext fields for older assets.
+            string clientId = string.IsNullOrEmpty(EncryptedClientId)
+                ? ClientId
+                : CredentialEncryption.Decrypt(EncryptedClientId);
+            string clientSecret = string.IsNullOrEmpty(EncryptedClientSecret)
+                ? ClientSecret
+                : CredentialEncryption.Decrypt(EncryptedClientSecret);
+
+            var config = new CortexRuntimeConfig(clientId, clientSecret)
             {
                 EnableDebugLog = EnableDebugLog,
                 DebugLogLevel = DebugLogLevel,
