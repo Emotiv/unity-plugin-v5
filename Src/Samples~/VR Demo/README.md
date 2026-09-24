@@ -79,7 +79,7 @@ Complete these steps before entering Play mode.
 2. Locate the Vuplex `CanvasWebViewPrefab`, place it in front of the VR camera, and keep it disabled.
 3. Configure the Cortex application credentials according to the main SDK README.
 4. Open `Tools > Emotiv Cortex SDK > Configuration > Validation`, expand **VR Validation**, and click
-   **Validate All**/**Fix All** to auto-assign the WebView to `CortexRuntimeBootstrapper`'s
+   **Validate All**, then **Fix VR Issue**, to auto-assign the WebView to `CortexRuntimeBootstrapper`'s
    `Vr Login Web View Prefab` field and confirm the rest of the setup.
 
 The scene includes the XR setup and `CortexRuntimeBootstrapper`. `LoginAsync()` enables the assigned WebView during login and disables it after the flow completes. Do not commit private client secrets.
