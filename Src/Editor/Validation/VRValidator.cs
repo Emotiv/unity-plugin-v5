@@ -52,6 +52,7 @@ namespace Emotiv.Cortex.Editor.Validation
             }
 
             bool webViewInstalled = VrWebViewFieldResolver.GetWebViewType() != null;
+            VRDefineSymbolUtility.Apply(vrEnabled);
             _items[0].IsPassed = webViewInstalled;
 
             bool defineEnabled = VRDefineSymbolUtility.HasDefine(EditorUserBuildSettings.selectedBuildTargetGroup);

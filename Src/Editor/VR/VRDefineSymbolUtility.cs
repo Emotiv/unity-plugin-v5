@@ -19,14 +19,17 @@ namespace Emotiv.Cortex.Editor.Validation
 
         public static void Apply(bool enableVRSupport)
         {
+            // Do not enable the optional Vuplex assembly until its dependency is available.
+            bool shouldEnableDefine = enableVRSupport && VrWebViewFieldResolver.GetWebViewType() != null;
+
             foreach (var target in SupportedTargetGroups)
             {
                 var defines = GetDefines(target);
                 bool hasDefine = defines.Contains(VuplexDefine);
 
-                if (enableVRSupport && !hasDefine)
+                if (shouldEnableDefine && !hasDefine)
                     defines.Add(VuplexDefine);
-                else if (!enableVRSupport && hasDefine)
+                else if (!shouldEnableDefine && hasDefine)
                     defines.Remove(VuplexDefine);
                 else
                     continue;
