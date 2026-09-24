@@ -429,12 +429,8 @@ namespace Emotiv.Cortex.Editor
             var settings = AssetDatabase.LoadAssetAtPath<CortexSettings>(GetSettingsAssetPath());
             if (settings != null)
             {
-                clientId = string.IsNullOrEmpty(settings.EncryptedClientId)
-                    ? settings.ClientId
-                    : CredentialEncryption.Decrypt(settings.EncryptedClientId);
-                clientSecret = string.IsNullOrEmpty(settings.EncryptedClientSecret)
-                    ? settings.ClientSecret
-                    : CredentialEncryption.Decrypt(settings.EncryptedClientSecret);
+                clientId = CredentialEncryption.Decrypt(settings.EncryptedClientId);
+                clientSecret = CredentialEncryption.Decrypt(settings.EncryptedClientSecret);
                 enableDebugLog = settings.EnableDebugLog;
                 debugLogLevel = settings.DebugLogLevel;
                 return;
@@ -443,8 +439,8 @@ namespace Emotiv.Cortex.Editor
             // Fallback to EditorPrefs (values stored encrypted since SaveConfiguration always encrypts).
             string storedClientId = EditorPrefs.GetString(PrefClientId, "");
             string storedClientSecret = EditorPrefs.GetString(PrefClientSecret, "");
-            clientId = CredentialEncryption.IsEncrypted(storedClientId) ? CredentialEncryption.Decrypt(storedClientId) : storedClientId;
-            clientSecret = CredentialEncryption.IsEncrypted(storedClientSecret) ? CredentialEncryption.Decrypt(storedClientSecret) : storedClientSecret;
+            clientId = CredentialEncryption.IsEncrypted(storedClientId) ? CredentialEncryption.Decrypt(storedClientId) : "";
+            clientSecret = CredentialEncryption.IsEncrypted(storedClientSecret) ? CredentialEncryption.Decrypt(storedClientSecret) : "";
             enableDebugLog = EditorPrefs.GetBool(PrefEnableDebugLog, false);
             debugLogLevel = (CortexLogLevel)EditorPrefs.GetInt(PrefDebugLogLevel, (int)CortexLogLevel.Error);
         }
@@ -473,8 +469,6 @@ namespace Emotiv.Cortex.Editor
 
             settings.EncryptedClientId = encryptedClientId;
             settings.EncryptedClientSecret = encryptedClientSecret;
-            settings.ClientId = "";
-            settings.ClientSecret = "";
             settings.EnableDebugLog = enableDebugLog;
             settings.DebugLogLevel = debugLogLevel;
 

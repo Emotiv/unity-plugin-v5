@@ -7,8 +7,6 @@ namespace Emotiv.Cortex.Settings
     [CreateAssetMenu(fileName = "EmotivCortexSettings", menuName = "Emotiv/Cortex Settings")]
     public class CortexSettings : ScriptableObject
     {
-        public string ClientId = "";
-        public string ClientSecret = "";
         public string EncryptedClientId = "";
         public string EncryptedClientSecret = "";
         public bool EnableDebugLog = false;
@@ -29,13 +27,8 @@ namespace Emotiv.Cortex.Settings
 
         public CortexRuntimeConfig ToRuntimeConfig()
         {
-            // Prefer encrypted values; fall back to legacy plaintext fields for older assets.
-            string clientId = string.IsNullOrEmpty(EncryptedClientId)
-                ? ClientId
-                : CredentialEncryption.Decrypt(EncryptedClientId);
-            string clientSecret = string.IsNullOrEmpty(EncryptedClientSecret)
-                ? ClientSecret
-                : CredentialEncryption.Decrypt(EncryptedClientSecret);
+            string clientId = CredentialEncryption.Decrypt(EncryptedClientId);
+            string clientSecret = CredentialEncryption.Decrypt(EncryptedClientSecret);
 
             var config = new CortexRuntimeConfig(clientId, clientSecret)
             {
