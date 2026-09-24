@@ -1,36 +1,48 @@
 using System.Linq;
 using UnityEditor;
-using UnityEditor.Build;
 
 namespace Emotiv.Cortex.Editor.Validation
 {
     /// <summary>
     /// Keeps the USING_3D_VUPLEX scripting define in sync with the "Enable VR Support" setting for the
-    /// currently selected Unity build target.
+    /// supported Unity build targets.
     /// </summary>
     public static class VRDefineSymbolUtility
     {
         public const string VuplexDefine = "USING_3D_VUPLEX";
 
+        private static readonly BuildTargetGroup[] SupportedTargetGroups =
+        {
+            BuildTargetGroup.Standalone,
+            BuildTargetGroup.Android
+        };
+
         public static void Apply(bool enableVRSupport)
         {
-            var target = NamedBuildTarget.FromBuildTargetGroup(EditorUserBuildSettings.selectedBuildTargetGroup);
-            var defines = GetDefines(target);
-            bool hasDefine = defines.Contains(VuplexDefine);
+            foreach (var target in SupportedTargetGroups)
+            {
+                var defines = GetDefines(target);
+                bool hasDefine = defines.Contains(VuplexDefine);
 
-            if (enableVRSupport && !hasDefine)
-                defines.Add(VuplexDefine);
-            else if (!enableVRSupport && hasDefine)
-                defines.Remove(VuplexDefine);
-            else
-                return;
+                if (enableVRSupport && !hasDefine)
+                    defines.Add(VuplexDefine);
+                else if (!enableVRSupport && hasDefine)
+                    defines.Remove(VuplexDefine);
+                else
+                    continue;
 
-            PlayerSettings.SetScriptingDefineSymbols(target, string.Join(";", defines));
+                PlayerSettings.SetScriptingDefineSymbolsForGroup(target, string.Join(";", defines));
+            }
         }
 
-        private static System.Collections.Generic.List<string> GetDefines(NamedBuildTarget target)
+        public static bool HasDefine(BuildTargetGroup target)
         {
-            return PlayerSettings.GetScriptingDefineSymbols(target)
+            return GetDefines(target).Contains(VuplexDefine);
+        }
+
+        private static System.Collections.Generic.List<string> GetDefines(BuildTargetGroup target)
+        {
+            return PlayerSettings.GetScriptingDefineSymbolsForGroup(target)
                 .Split(';')
                 .Where(d => !string.IsNullOrWhiteSpace(d))
                 .ToList();

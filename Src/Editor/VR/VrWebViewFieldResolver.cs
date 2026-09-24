@@ -24,7 +24,7 @@ namespace Emotiv.Cortex.Editor.Validation
             if (webViewType == null)
                 return null;
 
-            var found = UnityEngine.Object.FindObjectsByType(webViewType, FindObjectsInactive.Include, FindObjectsSortMode.None);
+            var found = UnityEngine.Object.FindObjectsOfType(webViewType, true);
             return found.Length > 0 ? (found[0] as Component)?.gameObject : null;
         }
     }

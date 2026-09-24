@@ -36,6 +36,7 @@ namespace Emotiv.Cortex.Settings
             {
                 EnableDebugLog = EnableDebugLog,
                 DebugLogLevel = DebugLogLevel,
+                EnableVRSupport = EnableVRSupport,
             };
 
             return config;

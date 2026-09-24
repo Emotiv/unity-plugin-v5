@@ -36,7 +36,9 @@ namespace Emotiv.Cortex.Services
             (_cloudServerAddress, _desktopRedirectUri) = LoadSdkConfig();
 
             // Bound to the VR login WebView GameObject assigned on CortexRuntimeBootstrapper, if any.
-            _vrLoginWebViewGameObject = _context.VrLoginWebViewGameObject;
+            _vrLoginWebViewGameObject = _config.EnableVRSupport
+                ? _context.VrLoginWebViewGameObject
+                : null;
             if (_vrLoginWebViewGameObject != null && VrLoginWebViewAdapterRegistry.Factory == null)
             {
                 CortexLog.Warn(() => "A VR login WebView GameObject is assigned on CortexRuntimeBootstrapper, but no VR WebView integration was found. Import the matching WebView asset (e.g. Vuplex 3D WebView) and enable VR Support via Tools > Emotiv Cortex SDK > Configuration.");
@@ -114,9 +116,8 @@ namespace Emotiv.Cortex.Services
 
         public async Task<CortexResponse<AppAccessInfo>> LoginAsync()
         {
-            Debug.Log($"[Cortex][Auth] LoginAsync. vrGameObject={(_vrLoginWebViewGameObject != null ? _vrLoginWebViewGameObject.name : "<null>")}, factoryRegistered={VrLoginWebViewAdapterRegistry.Factory != null}.");
 
-            if (_vrLoginWebViewGameObject != null)
+            if (_config.EnableVRSupport && _vrLoginWebViewGameObject != null)
             {
                 var factory = VrLoginWebViewAdapterRegistry.Factory;
                 var vrWebView = factory?.Invoke(_vrLoginWebViewGameObject);
@@ -255,7 +256,7 @@ namespace Emotiv.Cortex.Services
                 webViewGameObject.SetActive(false);
             }
 
-            (string code, string authError) = TryExtractCallbackCode(ParseQuery(new Uri(redirectUrl).Query), state);
+            (string code, string authError) = TryExtractCallbackCode(ParseQuery(new Uri(redirectUrl).Query));
             if (authError != null)
             {
                 CortexLog.Error(() => $"VR WebView OAuth Error: {authError}");
@@ -315,7 +316,7 @@ namespace Emotiv.Cortex.Services
 
                             if (!string.IsNullOrEmpty(callbackUrl))
                             {
-                                (string code, string authError) = TryExtractCallbackCode(ParseQuery(new Uri(callbackUrl).Query), state);
+                                (string code, string authError) = TryExtractCallbackCode(ParseQuery(new Uri(callbackUrl).Query));
 
                                 if (authError != null)
                                 {
@@ -361,7 +362,7 @@ namespace Emotiv.Cortex.Services
                         {
                             listener.Prefixes.Add(listenerPrefix);
                             listener.Start();
-                            callbackTask = WaitForDesktopAuthorizationCodeAsync(listener, callbackPath, state, cts.Token);
+                            callbackTask = WaitForDesktopAuthorizationCodeAsync(listener, callbackPath, cts.Token);
                         }
                         catch (Exception ex)
                         {
@@ -409,7 +410,7 @@ namespace Emotiv.Cortex.Services
             }
         }
 
-        private async Task<string> WaitForDesktopAuthorizationCodeAsync(HttpListener listener, string expectedCallbackPath, string expectedState, CancellationToken cancellationToken)
+        private async Task<string> WaitForDesktopAuthorizationCodeAsync(HttpListener listener, string expectedCallbackPath, CancellationToken cancellationToken)
         {
             using (cancellationToken.Register(listener.Stop))
             {
@@ -443,14 +444,12 @@ namespace Emotiv.Cortex.Services
 
                     Dictionary<string, string> query = ParseQuery(requestUri.Query);
 
-                    (string code, string authError) = TryExtractCallbackCode(query, expectedState);
+                    (string code, string authError) = TryExtractCallbackCode(query);
                     if (authError != null)
                     {
                         string browserMsg = query.ContainsKey("error")
                             ? "Authorization failed. You can close this browser tab and return to Unity."
-                            : authError == "OAuth state validation failed."
-                                ? "Authorization state validation failed. You can close this browser tab and return to Unity."
-                                : "Authorization code was not returned. You can close this browser tab and return to Unity.";
+                            : "Authorization code was not returned. You can close this browser tab and return to Unity.";
                         await WriteBrowserResponseAsync(context.Response, 400, "Authorization Failed", browserMsg);
                         throw new InvalidOperationException(authError);
                     }
@@ -502,9 +501,8 @@ namespace Emotiv.Cortex.Services
         }
 #endif
 
-        private (string Code, string Error) TryExtractCallbackCode(Dictionary<string, string> query, string expectedState)
+        private (string Code, string Error) TryExtractCallbackCode(Dictionary<string, string> query)
         {
-            bool hasActualState = query.TryGetValue("state", out string actualState);
             bool hasCode = query.TryGetValue("code", out string code);
 
             if (query.TryGetValue("error", out string oauthError))
@@ -514,21 +512,9 @@ namespace Emotiv.Cortex.Services
                 return (null, errorDescription);
             }
 
-            if (!hasActualState)
-            {
-                CortexLog.Warn(() => "TryExtractCallbackCode(): callback did not contain a state parameter.");
-                return (null, "OAuth state validation failed.");
-            }
-
-            if (!string.Equals(actualState, expectedState, StringComparison.Ordinal))
-            {
-                CortexLog.Warn(() => "TryExtractCallbackCode(): callback state did not match the state generated for this login attempt. actualState=" + actualState + ", expectedState=" + expectedState);
-                return (null, "OAuth state validation failed.");
-            }
-
             if (!hasCode || string.IsNullOrEmpty(code))
             {
-                CortexLog.Warn(() => "TryExtractCallbackCode(): callback state matched, but no authorization code was returned.");
+                CortexLog.Warn(() => "TryExtractCallbackCode(): no authorization code was returned.");
                 return (null, "Authorization code was not returned by the OAuth callback.");
             }
 

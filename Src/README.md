@@ -67,11 +67,13 @@ Settings are saved to `Assets/Settings/EmotivCortexSettings.asset` and automatic
 
 Open **Tools > Emotiv Cortex SDK** and go to the **Validation** tab.
 
-Click **Validate All** to check the SDK configuration and platform requirements. For any failed check, click **Fix All** to apply automatic fixes.
+Click **Validate All** to check the SDK configuration and platform requirements. Use the fix button shown in the relevant validation section to apply an automatic fix.
 
-> **Before using Fix All**, make sure:
+> **Before applying automatic fixes**, make sure:
 > - **Client ID** and **Client Secret** are filled in the **Config** tab.
 > - **Custom Main Manifest** (Android only) is enabled in **Player Settings > Android > Publishing Settings**.
+
+The **SDK Configuration** section checks that `CortexRuntimeBootstrapper` has been added to the current scene. If it is missing, click **Add Bootstrapper to Scene**. This bootstrapper is required on every supported platform, not only for VR.
 
 ![Emotiv Cortex SDK Validation](./Images~/cortex-settings-validation.png)
 
@@ -79,7 +81,7 @@ Click **Validate All** to check the SDK configuration and platform requirements.
 - Required Bluetooth and location permissions in `AndroidManifest.xml`
 - `UniWebViewAuthenticationActivity` deep-link intent filter (required for OAuth redirect)
 
-> **Note:** After Fix All, rebuild your project to apply the manifest changes.
+> **Note:** After applying the Android fixes, rebuild your project to apply the manifest changes.
 
 **iOS** requires no additional setup — the post-build step handles `Info.plist` automatically.
 
@@ -222,9 +224,10 @@ you enable VR Support, not one of several interchangeable options.
    change its position for you. Should leave the GameObject **disabled** in the scene; `LoginAsync()`
    enables it automatically when needed and disables it again once login completes.
 4. Go to the **Validation** tab and expand **VR Validation** to confirm everything is set up
-   correctly. Click **Fix All** (or the section's **Fix VR Issues** button) to auto-assign the
-   WebView to the `CortexRuntimeBootstrapper`'s **Vr Login Web View Prefab** field and resolve
-   other common issues.
+    correctly. After adding the `CortexRuntimeBootstrapper`, click **Fix VR Issue** to auto-assign
+    the WebView to its **Vr Login Web View Prefab** field and resolve other common issues. If the
+    bootstrapper is missing, use **Add Bootstrapper to Scene** in the **SDK Configuration** section
+    first.
 
 Once configured, calling `LoginAsync()` automatically enables the webview if it's disabled, loads
 the authorization URL into it, extracts the authorization code once the user completes login, and

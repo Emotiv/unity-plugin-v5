@@ -183,7 +183,7 @@ namespace Emotiv.Cortex.API
                 CortexLog.Error(() => "EmotivCortexSettings asset not found. Configure it via Tools > Emotiv Cortex SDK > Configuration.");
                 return;
             }
-            _runtime = new CortexRuntimeManager(settings.ToRuntimeConfig(), _vrLoginWebViewPrefab);
+            _runtime = new CortexRuntimeManager(settings.ToRuntimeConfig(), settings.EnableVRSupport ? _vrLoginWebViewPrefab : null);
         }
 
         private static void EnsureSupportedPlatform()

@@ -54,7 +54,7 @@ namespace Emotiv.Cortex.Editor
         public static void AddBootstrapperToCurrentScene()
         {
             // Check if bootstrapper already exists in the scene
-            var existingBootstrapper = Object.FindFirstObjectByType<CortexRuntimeBootstrapper>(FindObjectsInactive.Include);
+            var existingBootstrapper = Object.FindObjectOfType<CortexRuntimeBootstrapper>(true);
             if (existingBootstrapper != null)
             {
                 EditorUtility.DisplayDialog(
@@ -258,22 +258,6 @@ namespace Emotiv.Cortex.Editor
                     v.Validate();
             }
 
-            bool anyFix = false;
-            foreach (var v in _validators)
-                if (v.HasFixes) { anyFix = true; break; }
-
-            using (new EditorGUI.DisabledScope(!anyFix))
-            {
-                if (GUILayout.Button("Fix All", GUILayout.Width(120), GUILayout.Height(28)))
-                {
-                    foreach (var v in _validators)
-                        if (v.HasFixes) v.FixAll();
-                    foreach (var v in _validators)
-                        v.Validate();
-                    GUIUtility.ExitGUI();
-                }
-            }
-
             GUILayout.FlexibleSpace();
             EditorGUILayout.EndHorizontal();
             EditorGUILayout.EndVertical();
@@ -286,6 +270,7 @@ namespace Emotiv.Cortex.Editor
             {
                 EditorGUILayout.BeginVertical("box");
                 DrawValidationItems(_validators[0].Items, showOpenConfig: true);
+                DrawSectionFixButton("Add Bootstrapper to Scene", _validators[0], _validators[0].HasFixes);
                 EditorGUILayout.EndVertical();
             }
 
@@ -337,9 +322,7 @@ namespace Emotiv.Cortex.Editor
                 {
                     DrawValidationItems(_validators[3].Items, showOpenConfig: true);
 
-                    // Only offer the fix once the VR WebView asset is installed, since defines/assignment fixes need it present.
-                    bool vrWebViewInstalled = _validators[3].Items.Count > 0 && _validators[3].Items[0].IsPassed;
-                    DrawSectionFixButton("Fix VR Issues", _validators[3], vrWebViewInstalled);
+                    DrawSectionFixButton("Fix VR Issue", _validators[3], _validators[3].HasFixes);
                 }
                 EditorGUILayout.EndVertical();
             }
@@ -353,7 +336,7 @@ namespace Emotiv.Cortex.Editor
             EditorGUILayout.Space(4);
             EditorGUILayout.BeginHorizontal();
             GUILayout.FlexibleSpace();
-            if (GUILayout.Button(label, GUILayout.Width(140), GUILayout.Height(24)))
+            if (GUILayout.Button(label, GUILayout.Width(210), GUILayout.Height(24)))
             {
                 validator.FixAll();
                 validator.Validate();
@@ -459,7 +442,7 @@ namespace Emotiv.Cortex.Editor
             EditorGUILayout.BeginHorizontal();
             
             // Disable button if bootstrapper already exists in the scene
-            var existingBootstrapper = Object.FindFirstObjectByType<CortexRuntimeBootstrapper>(FindObjectsInactive.Include);
+            var existingBootstrapper = Object.FindObjectOfType<CortexRuntimeBootstrapper>(true);
             using (new EditorGUI.DisabledScope(existingBootstrapper != null))
             {
                 if (GUILayout.Button("Add Bootstrapper to Current Scene", GUILayout.Height(30)))
