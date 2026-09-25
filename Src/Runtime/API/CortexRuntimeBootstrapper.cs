@@ -18,7 +18,7 @@ namespace Emotiv.Cortex.API
     /// <item><description>Automatic runtime initialization during Start()</description></item>
     /// <item><description>Optional Android Bluetooth permission handling with configurable retry logic</description></item>
     /// <item><description>Optional VirtualHeadsetManager binding for headset emulation (disabled by default)</description></item>
-    /// <item><description>Optional 3D Vuplex VR login webview binding when <c>USING_3D_VUPLEX</c> is defined (see the "VrLoginWebViewPrefab" field)</description></item>
+    /// <item><description>Optional VR login WebView binding for VR headsets (e.g. via the Vuplex 3D WebView integration) — see the "VrLoginWebViewPrefab" field and Tools > Emotiv Cortex SDK > Configuration</description></item>
     /// </list>
     /// 
     /// <h3>Usage Example:</h3>
@@ -43,11 +43,9 @@ namespace Emotiv.Cortex.API
         [SerializeField, Min(0)]
         private int _bluetoothPermissionMaxRetryCount = 3;
 
-#if USING_3D_VUPLEX
-        [Tooltip("A CanvasWebViewPrefab instance placed in your scene (position/scale it under your VR camera rig as needed). When assigned, LoginAsync() automatically loads the OAuth URL into it and hides it again once login completes \u2014 no extra code required. Requires the Vuplex 3D WebView asset to be imported into the project.")]
+        [Tooltip("The VR login WebView GameObject placed in your scene (e.g. a Vuplex CanvasWebViewPrefab instance), positioned/scaled under your VR camera rig as needed. When assigned and VR Support is enabled with a matching WebView asset imported, LoginAsync() automatically loads the OAuth URL into it and hides it again once login completes. See Tools > Emotiv Cortex SDK > Configuration > Validation for setup status.")]
         [SerializeField]
-        private Vuplex.WebView.CanvasWebViewPrefab _vrLoginWebViewPrefab;
-#endif
+        private GameObject _vrLoginWebViewPrefab;
 
         /// <summary>
         /// Gets the Cortex runtime manager instance. Returns null until initialization completes.
@@ -74,9 +72,46 @@ namespace Emotiv.Cortex.API
 
             _instance = this;
             DontDestroyOnLoad(gameObject);
+#if USING_3D_VUPLEX
+            TryRegisterVuplexIntegration();
+#endif
             CortexLog.Info(() => "CortexRuntimeBootstrapper initialized and will persist across scenes.");
             ApplyVirtualHeadsetManagerState();
         }
+
+#if USING_3D_VUPLEX
+        private static void TryRegisterVuplexIntegration()
+        {
+            const string fullTypeName = "Emotiv.Cortex.Internal.VuplexIntegrationBootstrap";
+            var type = Type.GetType(fullTypeName + ", Emotiv.Cortex.Runtime.Vuplex");
+            if (type == null)
+            {
+                try
+                {
+                    var assembly = System.Reflection.Assembly.Load("Emotiv.Cortex.Runtime.Vuplex");
+                    type = assembly.GetType(fullTypeName);
+                }
+                catch (Exception ex)
+                {
+                    UnityEngine.Debug.LogError("[Cortex][Vuplex] Vuplex assembly load failed: " + ex.Message);
+                }
+            }
+            if (type == null)
+            {
+                foreach (var assembly in AppDomain.CurrentDomain.GetAssemblies())
+                {
+                    var candidate = assembly.GetType(fullTypeName);
+                    if (candidate != null)
+                    {
+                        type = candidate;
+                        break;
+                    }
+                }
+            }
+            var registerMethod = type?.GetMethod("Register", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
+            registerMethod?.Invoke(null, null);
+        }
+#endif
 
         private async void Start()
         {
@@ -148,12 +183,7 @@ namespace Emotiv.Cortex.API
                 CortexLog.Error(() => "EmotivCortexSettings asset not found. Configure it via Tools > Emotiv Cortex SDK > Configuration.");
                 return;
             }
-
-#if USING_3D_VUPLEX
-            _runtime = new CortexRuntimeManager(settings.ToRuntimeConfig(), _vrLoginWebViewPrefab);
-#else
-            _runtime = new CortexRuntimeManager(settings.ToRuntimeConfig());
-#endif
+            _runtime = new CortexRuntimeManager(settings.ToRuntimeConfig(), settings.EnableVRSupport ? _vrLoginWebViewPrefab : null);
         }
 
         private static void EnsureSupportedPlatform()

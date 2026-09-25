@@ -50,9 +50,9 @@ Vuplex is a separate, commercially licensed asset. It is not included with the E
 Examples:
 
 - Use 3D WebView for Android for standalone Android VR headsets.
-- Use 3D WebView for Windows & macOS for PCVR.
+- Use the Windows 3D WebView package for officially supported Windows PCVR.
 
-> Install Vuplex before opening or running the sample scene. Missing Vuplex assemblies can cause compile errors or missing script references.
+> This sample is documented for Android standalone VR and Windows PCVR. Install Vuplex before opening or running the sample scene. Missing Vuplex assemblies can cause compile errors or missing script references.
 
 ## Set up the project
 
@@ -65,18 +65,22 @@ Complete these steps before entering Play mode.
 3. Install the Unity packages and import the XR Interaction Toolkit samples and TMP Essentials listed in [Dependencies](#dependencies).
 4. Install and configure the XR provider for your target platform, then wait for Unity to finish compiling.
 
-### 2. Configure Vuplex
+### 2. Enable VR Support and import Vuplex
 
 1. Import the appropriate Vuplex 3D WebView package for your target platform.
-2. In `Edit > Project Settings > Player`, add `USING_3D_VUPLEX` to the scripting define symbols.
+2. Open `Tools > Emotiv Cortex SDK > Configuration`, go to the **Config** tab, check **Enable VR
+   Support**, and click **Save Configuration**. The SDK keeps the required build settings in sync
+   automatically — no manual scripting define symbols needed.
 3. Wait for Unity to recompile.
 
 ### 3. Open and configure the scene
 
 1. Open `Assets/Samples/Emotiv Cortex SDK/<version>/VRDemo/Scenes/CortexVrExample.unity`.
 2. Locate the Vuplex `CanvasWebViewPrefab`, place it in front of the VR camera, and keep it disabled.
-3. Select `CortexRuntimeBootstrapper` and assign the WebView to `Vr Login Web View Prefab`.
-4. Configure the Cortex application credentials according to the main SDK README.
+3. Configure the Cortex application credentials according to the main SDK README.
+4. Open `Tools > Emotiv Cortex SDK > Configuration > Validation`, expand **VR Validation**, and click
+   **Validate All**, then **Fix VR Issue**, to auto-assign the WebView to `CortexRuntimeBootstrapper`'s
+   `Vr Login Web View Prefab` field and confirm the rest of the setup.
 
 The scene includes the XR setup and `CortexRuntimeBootstrapper`. `LoginAsync()` enables the assigned WebView during login and disables it after the flow completes. Do not commit private client secrets.
 
@@ -105,7 +109,7 @@ The Login button calls:
 await CortexRuntime.Auth.LoginAsync();
 ```
 
-With `USING_3D_VUPLEX` enabled and a WebView assigned, the SDK performs the authorization flow inside the VR environment. After successful authorization, the sample enables the headset controls.
+With VR Support enabled and a WebView assigned, the SDK performs the authorization flow inside the VR environment. After successful authorization, the sample enables the headset controls.
 
 ### Scan for headsets
 
@@ -155,7 +159,9 @@ Use the corresponding Cortex SDK data sample model to read each stream. Refer to
 
 ### The sample does not compile because `Vuplex.WebView` is missing
 
-Install the correct Vuplex 3D WebView asset and confirm that `USING_3D_VUPLEX` is included in the Player scripting define symbols.
+Install the correct Vuplex 3D WebView asset. Then open `Tools > Emotiv Cortex SDK > Configuration`,
+enable **Enable VR Support** in the **Config** tab, and save — the required build settings are kept
+in sync automatically.
 
 ### The login page is not visible in VR
 
@@ -163,7 +169,7 @@ Check the following:
 
 - A Vuplex `CanvasWebViewPrefab` is present in the scene.
 - The WebView is positioned under or in front of the active XR camera rig.
-- The WebView is assigned to `CortexRuntimeBootstrapper > Vr Login Web View Prefab`.
+- The WebView *component* (not just its GameObject) is assigned to `CortexRuntimeBootstrapper > Vr Login Web View Prefab` — use the **Validation** tab's **VR Validation** section to check and auto-fix this.
 - The WebView uses a Vuplex package compatible with the current target platform.
 - The WebView GameObject is not permanently disabled by another script.
 

@@ -67,11 +67,13 @@ Settings are saved to `Assets/Settings/EmotivCortexSettings.asset` and automatic
 
 Open **Tools > Emotiv Cortex SDK** and go to the **Validation** tab.
 
-Click **Validate All** to check the SDK configuration and platform requirements. For any failed check, click **Fix All** to apply automatic fixes.
+Click **Validate All** to check the SDK configuration and platform requirements. Use the fix button shown in the relevant validation section to apply an automatic fix.
 
-> **Before using Fix All**, make sure:
+> **Before applying automatic fixes**, make sure:
 > - **Client ID** and **Client Secret** are filled in the **Config** tab.
 > - **Custom Main Manifest** (Android only) is enabled in **Player Settings > Android > Publishing Settings**.
+
+The **SDK Configuration** section checks that `CortexRuntimeBootstrapper` has been added to the current scene. If it is missing, click **Add Bootstrapper to Scene**. This bootstrapper is required on every supported platform, not only for VR.
 
 ![Emotiv Cortex SDK Validation](./Images~/cortex-settings-validation.png)
 
@@ -79,9 +81,16 @@ Click **Validate All** to check the SDK configuration and platform requirements.
 - Required Bluetooth and location permissions in `AndroidManifest.xml`
 - `UniWebViewAuthenticationActivity` deep-link intent filter (required for OAuth redirect)
 
-> **Note:** After Fix All, rebuild your project to apply the manifest changes.
+> **Note:** After applying the Android fixes, rebuild your project to apply the manifest changes.
 
 **iOS** requires no additional setup — the post-build step handles `Info.plist` automatically.
+
+**VR validation** (only shown once **Enable VR Support** is turned on in the **Config** tab) checks and fixes:
+- The required VR WebView asset (e.g. Vuplex 3D WebView) is imported into the project
+- VR support is synced for the active supported build target
+- A VR login WebView component is assigned on the scene's `CortexRuntimeBootstrapper` (and auto-resolves the common mistake of assigning the GameObject instead of its WebView component)
+
+See [VR Headset Support](#vr-headset-support) below for full setup steps.
 
 ### Step 2: Add the Bootstrapper
 
@@ -143,7 +152,7 @@ Use `CortexRuntimeBootstrapper.CortexRuntime` as your shared runtime instance.
 
 - **Mobile (Android/iOS)**: A webview opens inside your app. After successful login, you are automatically redirected back to the application.
 - **Windows and macOS (Editor and Standalone)**: Calling `LoginAsync()` opens a native WebView window for authentication. After authentication succeeds, the authorization code is processed automatically and the WebView window closes.
-- **VR headsets (optional, via 3D Vuplex WebView)**: see [VR Headset Support](#vr-headset-support-3d-vuplex-webview) below.
+- **VR headsets (requires Vuplex 3D WebView)**: see [VR Headset Support](#vr-headset-support) below.
 
 Below is the key logic:
 
@@ -187,35 +196,43 @@ public sealed class GameController : MonoBehaviour
 
 ---
 
-### VR Headset Support (3D Vuplex WebView)
+### VR Headset Support
 
 For VR headsets (e.g. HTC Vive Focus, Quest), the platform's native/system browser windows aren't
-visible to someone wearing the headset. The SDK supports an optional embedded 3D webview login flow
-using the [Vuplex 3D WebView](https://vuplex.com/webview) asset for exactly this case.
+visible to someone wearing the headset. VR Support is an optional SDK feature that performs the
+login flow inside an embedded 3D WebView instead. The current SDK version only supports the
+[Vuplex 3D WebView](https://vuplex.com/webview) asset for this — it is a required dependency once
+you enable VR Support, not one of several interchangeable options.
+
+> **Supported VR targets:** Windows PCVR and Android standalone VR headsets. iOS/visionOS support is
+> planned for a future release.
 
 > **Prerequisite:** Vuplex 3D WebView is a separate, commercially-licensed asset — it is **not**
 > included with the Cortex SDK. Purchase and import the appropriate Vuplex package for your target
-> platform (e.g. "3D WebView for Android" for standalone Android VR headsets, "3D WebView for
-> Windows & macOS" for PCVR) into your project before proceeding.
+> platform (e.g. "3D WebView for Android" for standalone Android VR headsets or the Windows package
+> for Windows PCVR) into your project before proceeding. VR Support cannot function without Vuplex.
 
 **Setup:**
 
-1. Import Vuplex 3D WebView into your project (e.g. under `Assets/Vuplex`).
-2. Add the `USING_3D_VUPLEX` scripting define symbol to **Project Settings > Player > Scripting
-   Define Symbols** for the relevant build target(s).
+1. Open **Tools > Emotiv Cortex SDK > Configuration**, go to the **Config** tab, check **Enable VR
+   Support**, and click **Save Configuration**. The SDK keeps the required build settings in sync
+   for you — no manual Scripting Define Symbols editing needed.
+2. Import Vuplex 3D WebView into your project (e.g. under `Assets/Vuplex`).
 3. Add a `CanvasWebViewPrefab` instance to your scene (e.g. `CanvasWebViewPrefab.prefab` from the
    Vuplex package), and position/scale it under your VR camera rig as needed — the SDK does not
-   change its position for you. Leave the GameObject **disabled** in the scene; `LoginAsync()`
+   change its position for you. Should leave the GameObject **disabled** in the scene; `LoginAsync()`
    enables it automatically when needed and disables it again once login completes.
-4. Select the `CortexRuntimeBootstrapper` GameObject and drag the `CanvasWebViewPrefab` instance
-   into the **Vr Login Web View Prefab** field that appears in the Inspector once
-   `USING_3D_VUPLEX` is defined.
+4. Go to the **Validation** tab and expand **VR Validation** to confirm everything is set up
+    correctly. After adding the `CortexRuntimeBootstrapper`, click **Fix VR Issue** to auto-assign
+    the WebView to its **Vr Login Web View Prefab** field and resolve other common issues. If the
+    bootstrapper is missing, use **Add Bootstrapper to Scene** in the **SDK Configuration** section
+    first.
 
 Once configured, calling `LoginAsync()` automatically enables the webview if it's disabled, loads
 the authorization URL into it, extracts the authorization code once the user completes login, and
-disables the webview again — no extra glue code is required in your app. If `USING_3D_VUPLEX`
-isn't defined, or no webview is assigned, `LoginAsync()` falls back to the default platform login
-flow described above.
+disables the webview again — no extra glue code is required in your app. If VR Support isn't
+enabled, or no webview is assigned, `LoginAsync()` falls back to the default platform login flow
+described above.
 
 ---
 
