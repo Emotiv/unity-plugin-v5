@@ -50,9 +50,9 @@ Vuplex is a separate, commercially licensed asset. It is not included with the E
 Examples:
 
 - Use 3D WebView for Android for standalone Android VR headsets.
-- Use 3D WebView for Windows & macOS for PCVR.
+- Use the Windows 3D WebView package for officially supported Windows PCVR.
 
-> Install Vuplex before opening or running the sample scene. Missing Vuplex assemblies can cause compile errors or missing script references.
+> This sample is documented for Android standalone VR and Windows PCVR. Install Vuplex before opening or running the sample scene. Missing Vuplex assemblies can cause compile errors or missing script references.
 
 ## Set up the project
 

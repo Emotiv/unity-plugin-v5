@@ -43,6 +43,11 @@ namespace Emotiv.Cortex.Editor.Validation
             return GetDefines(target).Contains(VuplexDefine);
         }
 
+        public static bool IsSupportedVrTarget(BuildTarget target)
+        {
+            return target == BuildTarget.Android || target == BuildTarget.StandaloneWindows64;
+        }
+
         private static System.Collections.Generic.List<string> GetDefines(BuildTargetGroup target)
         {
             return PlayerSettings.GetScriptingDefineSymbolsForGroup(target)

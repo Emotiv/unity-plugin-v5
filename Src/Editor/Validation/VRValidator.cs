@@ -51,6 +51,13 @@ namespace Emotiv.Cortex.Editor.Validation
                 return;
             }
 
+            if (!VRDefineSymbolUtility.IsSupportedVrTarget(EditorUserBuildSettings.activeBuildTarget))
+            {
+                Status = PlatformStatus.NotApplicable;
+                HasFixes = false;
+                return;
+            }
+
             bool webViewInstalled = VrWebViewFieldResolver.GetWebViewType() != null;
             VRDefineSymbolUtility.Apply(vrEnabled);
             _items[0].IsPassed = webViewInstalled;
@@ -70,6 +77,9 @@ namespace Emotiv.Cortex.Editor.Validation
 
         public void FixAll()
         {
+            if (!VRDefineSymbolUtility.IsSupportedVrTarget(EditorUserBuildSettings.activeBuildTarget))
+                return;
+
             VRDefineSymbolUtility.Apply(_getVrEnabled?.Invoke() ?? false);
             TryFixWebViewAssignment();
             Validate();

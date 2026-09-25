@@ -318,6 +318,13 @@ namespace Emotiv.Cortex.Editor
                         "VR Support is disabled. Enable it in the Config tab to validate the VR WebView setup.",
                         MessageType.Info);
                 }
+                else if (_validators[3].Status == PlatformStatus.NotApplicable)
+                {
+                    EditorGUILayout.LabelField("Status: N/A", EditorStyles.centeredGreyMiniLabel);
+                    EditorGUILayout.HelpBox(
+                        "VR validation is available for Windows PCVR and Android standalone VR.",
+                        MessageType.Info);
+                }
                 else
                 {
                     DrawValidationItems(_validators[3].Items, showOpenConfig: true);

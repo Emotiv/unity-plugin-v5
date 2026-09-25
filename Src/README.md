@@ -87,7 +87,7 @@ The **SDK Configuration** section checks that `CortexRuntimeBootstrapper` has be
 
 **VR validation** (only shown once **Enable VR Support** is turned on in the **Config** tab) checks and fixes:
 - The required VR WebView asset (e.g. Vuplex 3D WebView) is imported into the project
-- VR support is synced for the current build target(s)
+- VR support is synced for the active supported build target
 - A VR login WebView component is assigned on the scene's `CortexRuntimeBootstrapper` (and auto-resolves the common mistake of assigning the GameObject instead of its WebView component)
 
 See [VR Headset Support](#vr-headset-support) below for full setup steps.
@@ -204,14 +204,13 @@ login flow inside an embedded 3D WebView instead. The current SDK version only s
 [Vuplex 3D WebView](https://vuplex.com/webview) asset for this — it is a required dependency once
 you enable VR Support, not one of several interchangeable options.
 
-> **Supported today:** Windows PCVR and Android VR headsets. iOS/visionOS support is planned for a
-> future release.
+> **Supported VR targets:** Windows PCVR and Android standalone VR headsets. iOS/visionOS support is
+> planned for a future release.
 
 > **Prerequisite:** Vuplex 3D WebView is a separate, commercially-licensed asset — it is **not**
 > included with the Cortex SDK. Purchase and import the appropriate Vuplex package for your target
-> platform (e.g. "3D WebView for Android" for standalone Android VR headsets, "3D WebView for
-> Windows & macOS" for PCVR) into your project before proceeding. VR Support cannot function
-> without it.
+> platform (e.g. "3D WebView for Android" for standalone Android VR headsets or the Windows package
+> for Windows PCVR) into your project before proceeding. VR Support cannot function without Vuplex.
 
 **Setup:**
 
