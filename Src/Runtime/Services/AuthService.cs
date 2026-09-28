@@ -113,6 +113,55 @@ namespace Emotiv.Cortex.Services
             return CortexResponse<AppAccessInfo>.Success(appAccessInfo);
         }
 
+        public async Task<CortexResponse<AiAcknowledgement>> SetAiAcknowledgementAsync(bool accepted)
+        {
+            var parameters = new JObject
+            {
+                ["accepted"] = accepted
+            };
+
+            var result = await _cortexApi.SendRequestResultAsync(
+                method: "privacy.setAiAcknowledgement",
+                parameters: parameters,
+                onProgress: null);
+
+            if (!result.IsSuccess)
+            {
+                return CortexResponse<AiAcknowledgement>.Fail(result.Error);
+            }
+
+            var acknowledgement = result.Data?.ToObject<AiAcknowledgement>();
+            if (acknowledgement == null)
+            {
+                return CortexResponse<AiAcknowledgement>.Fail(
+                    new ApiError("Failed to parse AI acknowledgement response."));
+            }
+
+            return CortexResponse<AiAcknowledgement>.Success(acknowledgement);
+        }
+
+        public async Task<CortexResponse<AiAcknowledgement>> GetAiAcknowledgementAsync()
+        {
+            var result = await _cortexApi.SendRequestResultAsync(
+                method: "privacy.getAiAcknowledgement",
+                parameters: null,
+                onProgress: null);
+
+            if (!result.IsSuccess)
+            {
+                return CortexResponse<AiAcknowledgement>.Fail(result.Error);
+            }
+
+            var acknowledgement = result.Data?.ToObject<AiAcknowledgement>();
+            if (acknowledgement == null)
+            {
+                return CortexResponse<AiAcknowledgement>.Fail(
+                    new ApiError("Failed to parse AI acknowledgement response."));
+            }
+
+            return CortexResponse<AiAcknowledgement>.Success(acknowledgement);
+        }
+
         public async Task<CortexResponse<AppAccessInfo>> LoginAsync()
         {
 #if USING_3D_VUPLEX
