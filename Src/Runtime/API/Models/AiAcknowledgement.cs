@@ -8,10 +8,11 @@ namespace Emotiv.Cortex.API.Models
     public sealed class AiAcknowledgement
     {
         /// <summary>
-        /// Gets whether the latest AI acknowledgement was accepted. A null value means no decision has been made.
+        /// Gets whether the latest AI acknowledgement was accepted. True means the acknowledgement was accepted;
+        /// false means it has not been accepted.
         /// </summary>
         [JsonProperty("accepted")]
-        public bool? Accepted { get; private set; }
+        public bool Accepted { get; private set; }
 
         /// <summary>
         /// Gets the acknowledgement preference when the acknowledgement was accepted.
