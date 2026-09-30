@@ -40,6 +40,8 @@ After registering your Cortex App ID, EMOTIV automatically generates the followi
 
 - **Client Secret**: a private key used to prove your app is allowed to request access (used during authentication/authorization). Keep it confidential. Do not embed it in public repositories or client-side apps.
 
+After creating the credentials, contact [Emotiv Customer Support](https://www.emotiv.com/contact) to grant authentication permission for your application. Without this permission, authentication may fail with a **Mismatching redirect URI** error.
+
 To learn how to register your Cortex App ID and begin development, refer to this [guide](https://www.emotiv.com/knowledge-base/register-cortex-app-id-sdk).
 
 #### 4. Configure application credentials and log level
