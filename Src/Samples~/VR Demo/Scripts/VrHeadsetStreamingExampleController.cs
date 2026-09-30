@@ -384,7 +384,7 @@ public class VrHeadsetStreamingExampleController : MonoBehaviour
     void Update()
     {
         headsetRefreshTimer += Time.deltaTime;
-        if (headsetRefreshTimer >= headsetRefreshInterval)
+        if (headsetRefreshTimer >= Mathf.Max(0.01f, headsetRefreshInterval))
         {
             headsetRefreshTimer = 0f;
             if (CortexRuntime.Auth.TryGetInitializedAppAccessInfo(out _))

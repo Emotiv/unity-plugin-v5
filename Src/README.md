@@ -154,7 +154,7 @@ Use `CortexRuntimeBootstrapper.CortexRuntime` as your shared runtime instance.
 
 - **Mobile (Android/iOS)**: A webview opens inside your app. After successful login, you are automatically redirected back to the application.
 - **Windows and macOS (Editor and Standalone)**: Calling `LoginAsync()` opens a native WebView window for authentication. After authentication succeeds, the authorization code is processed automatically and the WebView window closes.
-- **VR headsets (requires Vuplex 3D WebView)**: see [VR Headset Support](#vr-headset-support) below.
+- **VR headsets (requires Vuplex 3D WebView)**: see [VR Headset Support](#vr-application-support) below.
 
 Below is the key logic:
 
