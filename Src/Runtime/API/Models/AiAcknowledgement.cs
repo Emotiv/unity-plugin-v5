@@ -13,11 +13,5 @@ namespace Emotiv.Cortex.API.Models
         /// </summary>
         [JsonProperty("accepted")]
         public bool Accepted { get; private set; }
-
-        /// <summary>
-        /// Gets the acknowledgement preference when the acknowledgement was accepted.
-        /// </summary>
-        [JsonProperty("preference")]
-        public string? Preference { get; private set; }
     }
 }
