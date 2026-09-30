@@ -90,7 +90,7 @@ The **SDK Configuration** section checks that `CortexRuntimeBootstrapper` has be
 - VR support is synced for the active supported build target
 - A VR login WebView component is assigned on the scene's `CortexRuntimeBootstrapper` (and auto-resolves the common mistake of assigning the GameObject instead of its WebView component)
 
-See [VR Headset Support](#vr-headset-support) below for full setup steps.
+See [VR Application Support](#vr-application-support) below for full setup steps.
 
 ### Step 2: Add the Bootstrapper
 
@@ -196,16 +196,17 @@ public sealed class GameController : MonoBehaviour
 
 ---
 
-### VR Headset Support
+### VR Application Support
 
-For VR headsets (e.g. HTC Vive Focus, Quest), the platform's native/system browser windows aren't
-visible to someone wearing the headset. VR Support is an optional SDK feature that performs the
-login flow inside an embedded 3D WebView instead. The current SDK version only supports the
+The VR sample scene demonstrates how a VR application uses the Emotiv Cortex SDK to connect
+to Emotiv headsets and subscribe to data streams. For VR applications running on devices such as
+HTC Vive Focus Vision, the platform's
+native/system browser windows are not visible to someone wearing the VR device. VR Support is an
+optional SDK feature that performs the login flow inside an embedded 3D WebView instead. The current SDK version only supports the
 [Vuplex 3D WebView](https://vuplex.com/webview) asset for this — it is a required dependency once
 you enable VR Support, not one of several interchangeable options.
 
-> **Supported VR targets:** Windows PCVR and Android standalone VR headsets. iOS/visionOS support is
-> planned for a future release.
+> **Supported VR application targets:** Windows PCVR and Android standalone VR devices.
 
 > **Prerequisite:** Vuplex 3D WebView is a separate, commercially-licensed asset — it is **not**
 > included with the Cortex SDK. Purchase and import the appropriate Vuplex package for your target
@@ -227,6 +228,13 @@ you enable VR Support, not one of several interchangeable options.
     the WebView to its **Vr Login Web View Prefab** field and resolve other common issues. If the
     bootstrapper is missing, use **Add Bootstrapper to Scene** in the **SDK Configuration** section
     first.
+
+![VR sample scene overview](./Images~/vr-sample-scene-overview.png)
+
+*The VR sample scene combines the Unity VR setup, Cortex runtime bootstrapper, and login WebView.*
+
+For the complete setup and headset workflow, see the
+[VR Headset Streaming Sample guide](Samples~/VR%20Demo/README.md).
 
 Once configured, calling `LoginAsync()` automatically enables the webview if it's disabled, loads
 the authorization URL into it, extracts the authorization code once the user completes login, and

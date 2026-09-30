@@ -1,7 +1,7 @@
 # VR Headset Streaming Sample
 
-This sample demonstrates how to use the Emotiv Cortex SDK in a Unity XR application.
-It shows the complete headset workflow:
+This sample scene demonstrates how a VR application uses the Emotiv Cortex SDK to connect
+to Emotiv headsets and subscribe to data streams. It shows the complete headset workflow:
 
 1. Initialize the Cortex SDK.
 2. Log in and authorize the Cortex application.
@@ -18,7 +18,7 @@ Before importing or opening this sample, make sure you have:
 
 - Should install Unity 6000.0 or later.
 - The prerequisites described in the [Cortex SDK README](../../README.md), including an Emotiv account, Cortex application credentials, and a supported headset or virtual headset where supported.
-- An XR-capable project with a compatible XR provider for your target device.
+- A VR-capable Unity project with a compatible XR provider for your target VR device.
 - The Vuplex 3D WebView asset for the VR login flow.
 
 ## Dependencies
@@ -27,10 +27,12 @@ Before importing or opening this sample, make sure you have:
 
 Install these packages from `Window > Package Manager`:
 
-- XR Interaction Toolkit. The sample was developed and tested with version `3.6.0`.
-- Input System.
-- XR Plugin Management.
-- An XR provider package, such as OpenXR or Oculus XR Plugin, depending on your target platform.
+- [XR Interaction Toolkit 3.6.1](https://docs.unity3d.com/Packages/com.unity.xr.interaction.toolkit@3.6/manual/index.html). The sample was developed and tested with this version.
+- [Input System](https://docs.unity3d.com/Packages/com.unity.inputsystem@latest/manual/index.html). Required by the XR Interaction Toolkit Starter Assets and XR Interaction Simulator for action-based controller input.
+- [XR Plug-in Management](https://docs.unity3d.com/Manual/XRPluginManagement.html). Provides the project settings used to select and initialize the XR provider for the target platform.
+- An [OpenXR provider package](https://docs.unity3d.com/Packages/com.unity.xr.openxr@latest/manual/index.html) for compatible target devices. A provider is not required for the optional phone touch fallback.
+
+The XR Interaction Toolkit uses the new Input System, while the optional `MobileTouchXRController` uses Unity's legacy `Input.GetTouch()` API. Set `Edit > Project Settings > Player > Other Settings > Active Input Handling` to **Both** so both VR input and the Android touch fallback work.
 
 After installing XR Interaction Toolkit, select it in Package Manager and import these samples from its **Samples** section:
 
@@ -84,7 +86,11 @@ Complete these steps before entering Play mode.
 
 The scene includes the XR setup and `CortexRuntimeBootstrapper`. `LoginAsync()` enables the assigned WebView during login and disables it after the flow completes. Do not commit private client secrets.
 
-### Optional: test on Android without a VR headset
+![VR sample scene overview](../../Images~/vr-sample-scene-overview.png)
+
+*The sample scene combines the Unity VR setup, Cortex runtime bootstrapper, and login WebView.*
+
+### Optional: test on Android without a VR device
 
 To test the scene on a regular Android device, add `MobileTouchXRController` to the scene's **XR Origin** GameObject. The component creates touch controls at runtime for movement, camera look, controller movement, and left/right controller clicks.
 
@@ -121,6 +127,21 @@ await CortexRuntime.Headset.ScanHeadsetAsync();
 
 The sample refreshes the available headset list and displays the headset IDs in a dropdown.
 
+### Select and connect to a headset
+
+The sample refreshes the headset list every 10 seconds by default. The interval is editable in
+the `VrHeadsetStreamingExampleController` Inspector.
+
+- The selected headset is preserved by its ID when the list refreshes.
+- A refresh is skipped while the dropdown is open so the user's selection is not interrupted.
+- After a successful connection, the dropdown is locked to the connected headset.
+- While connected, the sample checks whether the connected headset is still available without
+    changing the dropdown.
+- If the headset disappears, the sample treats it as an automatic disconnect, unlocks the
+    dropdown, updates the controls, and resumes normal refreshes.
+- Clicking **Disconnect** disconnects the connected headset, unlocks the dropdown, and refreshes
+    the available headset list immediately.
+
 ### Connect and subscribe to Contact Quality
 
 When a headset is selected, the sample connects and requests the Contact Quality stream:
@@ -154,6 +175,9 @@ var streams = new List<DataSampleType>
 ```
 
 Use the corresponding Cortex SDK data sample model to read each stream. Refer to the main SDK documentation and API interfaces for the complete list of supported stream types.
+
+For the controller implementation, see
+[`VrHeadsetStreamingExampleController.cs`](Scripts/VrHeadsetStreamingExampleController.cs).
 
 ## Troubleshooting
 
