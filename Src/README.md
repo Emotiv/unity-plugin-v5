@@ -523,7 +523,7 @@ var exportResult = await Runtime.Record.ExportRecordAsync(
     recordId: recordId,
     folder: "C:/Exports",
     format: "CSV",
-    streams: new List<string> { "EEG", "MOT" }
+    streams: new List<string> { "eeg", "mot" }
 );
 
 if (!exportResult.IsSuccess)

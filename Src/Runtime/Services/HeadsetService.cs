@@ -242,14 +242,14 @@ namespace Emotiv.Cortex.Services
         {
             return type switch
             {
-                DataSampleType.ContactQuality => "CQ",
-                DataSampleType.MentalCommand => "MC",
-                DataSampleType.EEG => "EEG",
-                DataSampleType.PerformanceMetrics => "PM",
-                DataSampleType.Motion => "MOT",
-                DataSampleType.EEGQuality => "EQ",
-                DataSampleType.BandPower => "POW",
-                DataSampleType.FacialExpression => "FE",
+                DataSampleType.ContactQuality => "cq",
+                DataSampleType.MentalCommand => "mc",
+                DataSampleType.EEG => "eeg",
+                DataSampleType.PerformanceMetrics => "pm",
+                DataSampleType.Motion => "mot",
+                DataSampleType.EEGQuality => "eq",
+                DataSampleType.BandPower => "pow",
+                DataSampleType.FacialExpression => "fe",
                 _ => null
             };
         }
