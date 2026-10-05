@@ -216,15 +216,7 @@ namespace Emotiv.Cortex.Services
                 return CortexResponse<string>.Fail(result.Error);
             }
 
-            var exportedRecordId = result.Data?["id"]?.Value<string>();
-            if (string.IsNullOrEmpty(exportedRecordId))
-            {
-                CortexLog.Warn(() => "ExportRecordAsync() - Response does not contain an exported record ID");
-                return CortexResponse<string>.Fail(new ApiError("Failed to parse exported record ID"));
-            }
-
-            CortexLog.Info(() => $"ExportRecordAsync() success - recordId={exportedRecordId}");
-            return CortexResponse<string>.Success(exportedRecordId);
+            return CortexResponse<string>.Success(recordId);
         }
 
         public async Task<CortexResponse<MarkerInfo>> CreateMarkerAsync(
@@ -392,16 +384,8 @@ namespace Emotiv.Cortex.Services
 
             try
             {
-                // Extract marker object from response
-                var markerObject = responseData["marker"] as JObject;
-                if (markerObject == null)
-                {
-                    CortexLog.Warn(() => "TryParseMarkerInfo - 'marker' object not found in response");
-                    return false;
-                }
-
                 // Parse MarkerInfo from marker object
-                markerInfo = markerObject.ToObject<MarkerInfo>();
+                markerInfo = responseData.ToObject<MarkerInfo>();
                 if (markerInfo == null)
                 {
                     return false;
