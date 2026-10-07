@@ -66,6 +66,9 @@ namespace Emotiv.Cortex.API
             }
 
             _initialRefreshRequested = true;
+            // refresh virtual headsets feature once to get pm features for each headset
+            RequestVirtualHeadsetFeaturesOnce();
+            // then refresh the list of virtual headsets
             RefreshVirtualHeadsets();
         }
 
@@ -98,8 +101,6 @@ namespace Emotiv.Cortex.API
             {
                 return;
             }
-
-            RequestVirtualHeadsetFeaturesOnce();
 
             if (_refreshTask != null && !_refreshTask.IsCompleted)
             {
