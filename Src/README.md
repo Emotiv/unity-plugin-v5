@@ -299,6 +299,8 @@ If you don't have a physical headset, you can use the Virtual Headset Simulator 
 
 ![Virtual Headset Manager](./Images~/virtual-headsets-manager.png)
 
+The Virtual Headset Manager refreshes its list once after authorization. The list is refreshed again after creating, updating, powering on or off, or deleting a virtual headset. To request the latest list manually, click **Refresh** in the Virtual Headset List section of the Inspector.
+
 **Step 2: Create a Virtual Headset**
 
 1. In the Virtual Headset Manager Inspector, click **Add Virtual Headset**.

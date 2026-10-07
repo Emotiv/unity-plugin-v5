@@ -18,7 +18,7 @@ namespace Emotiv.Cortex.API
     /// <h3>Features:</h3>
     /// <list type="bullet">
     /// <item><description>Create, update, turn on/off, and delete virtual headsets</description></item>
-    /// <item><description>Automatic refresh of virtual headset list every 5 seconds (configurable)</description></item>
+    /// <item><description>Refresh of virtual headsets after initialization, changes, or an explicit request</description></item>
     /// <item><description>Access to virtual headset configurations and status</description></item>
     /// </list>
     /// 
@@ -36,16 +36,12 @@ namespace Emotiv.Cortex.API
     [DisallowMultipleComponent]
     public sealed class VirtualHeadsetManager : MonoBehaviour
     {
-        [SerializeField]
-        private float _refreshIntervalSeconds = 5f;
-
-
         private readonly List<VirtualHeadset> _headsets = new List<VirtualHeadset>();
         private readonly Dictionary<string, VirtualHeadset> _headsetById = new Dictionary<string, VirtualHeadset>(StringComparer.OrdinalIgnoreCase);
         private ICortexRuntimeManager _runtime;
-        private Coroutine _refreshCoroutine;
         private Task _refreshTask;
         private bool _featuresRequested;
+        private bool _initialRefreshRequested;
 
         private Dictionary<string, List<VirtualHeadsetPMName>> _pmFeatures = new Dictionary<string, List<VirtualHeadsetPMName>>(StringComparer.OrdinalIgnoreCase);
 
@@ -56,34 +52,24 @@ namespace Emotiv.Cortex.API
 
         public bool HasRuntime => _runtime != null;
 
-        public float RefreshIntervalSeconds
-        {
-            get => _refreshIntervalSeconds;
-            set => _refreshIntervalSeconds = Mathf.Max(0.1f, value);
-        }
-
-        private void OnEnable()
-        {
-            StartRefreshLoop();
-        }
-
-        private void OnDisable()
-        {
-            StopRefreshLoop();
-        }
-
         public void BindRuntime(ICortexRuntimeManager runtime)
         {
             _runtime = runtime;
-            if (HasRuntime)
+            _initialRefreshRequested = false;
+        }
+
+        private void Update()
+        {
+            if (_initialRefreshRequested || !CanRefreshVirtualHeadsets())
             {
-                RefreshVirtualHeadsets();
-                StartRefreshLoop();
+                return;
             }
-            else
-            {
-                StopRefreshLoop();
-            }
+
+            _initialRefreshRequested = true;
+            // refresh virtual headsets feature once to get pm features for each headset
+            RequestVirtualHeadsetFeaturesOnce();
+            // then refresh the list of virtual headsets
+            RefreshVirtualHeadsets();
         }
 
         public IReadOnlyList<VirtualHeadset> GetVirtualHeadsets()
@@ -115,8 +101,6 @@ namespace Emotiv.Cortex.API
             {
                 return;
             }
-
-            RequestVirtualHeadsetFeaturesOnce();
 
             if (_refreshTask != null && !_refreshTask.IsCompleted)
             {
@@ -150,45 +134,6 @@ namespace Emotiv.Cortex.API
         public void DeleteVirtualHeadset(string headsetId)
         {
             _ = DeleteVirtualHeadsetAsync(headsetId);
-        }
-
-        private void StartRefreshLoop()
-        {
-            if (!isActiveAndEnabled || !HasRuntime || _refreshCoroutine != null)
-            {
-                return;
-            }
-            CortexLog.Info(() => "Starting refresh loop.");
-
-            _refreshCoroutine = StartCoroutine(RefreshLoopAsync());
-        }
-
-        private void StopRefreshLoop()
-        {
-            if (_refreshCoroutine == null)
-            {
-                return;
-            }
-            CortexLog.Info(() => "Stopping refresh loop.");
-
-            StopCoroutine(_refreshCoroutine);
-            _refreshCoroutine = null;
-        }
-
-        private System.Collections.IEnumerator RefreshLoopAsync()
-        {
-            while (isActiveAndEnabled && HasRuntime)
-            {
-                if (CanRefreshVirtualHeadsets())
-                {
-                    RequestVirtualHeadsetFeaturesOnce();
-                    RefreshVirtualHeadsets();
-                }
-
-                yield return new WaitForSeconds(_refreshIntervalSeconds);
-            }
-
-            _refreshCoroutine = null;
         }
 
         private bool CanRefreshVirtualHeadsets()
@@ -294,6 +239,7 @@ namespace Emotiv.Cortex.API
             }
 
             UpsertCache(result.Data);
+            RefreshVirtualHeadsets();
         }
 
         private async Task UpdateVirtualHeadsetAsync(string headsetId, VirtualHeadset config)
@@ -319,6 +265,7 @@ namespace Emotiv.Cortex.API
             }
 
             UpsertCache(result.Data);
+            RefreshVirtualHeadsets();
         }
 
         private async Task SetPowerStateAsync(string headsetId, bool isPoweredOn)
@@ -358,6 +305,7 @@ namespace Emotiv.Cortex.API
 
             _headsetById.Remove(headsetId);
             _headsets.RemoveAll(headset => string.Equals(headset.VirtualHeadsetId, headsetId, StringComparison.OrdinalIgnoreCase));
+            RefreshVirtualHeadsets();
         }
 
         private void ReplaceCache(IReadOnlyList<VirtualHeadset> headsets)

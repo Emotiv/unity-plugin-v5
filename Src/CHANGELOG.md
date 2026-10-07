@@ -1,5 +1,26 @@
 # Changelog
 
+## [5.1.0]
+
+### Features
+
+- Added VR application support for Android standalone VR and Windows PCVR.
+
+### Improvements
+
+- Improved stability by reducing unnecessary virtual headset list refreshes.
+- Updated configuration and validation to check platform-specific requirements.
+
+## [5.0.3]
+
+### Features
+
+- Added native in-app authentication using WebView on macOS and Windows.
+- Added record access and export for Unity applications.
+
+### Improvements
+
+- Improved authentication, embedded access, Unity Editor operation, startup, and mobile build stability.
 
 ## [5.0.2]
 
