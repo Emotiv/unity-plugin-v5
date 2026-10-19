@@ -1,4 +1,4 @@
-@Library('shared_jenkins_pipeline') _
+@Library('shared_jenkins_pipeline@COR-6522') _
 import org.emotiv.unity.UnityBuildv5
 
 def app_unity = new UnityBuildv5(this)
@@ -37,7 +37,14 @@ def build_unity_plugin(builder, package_version, is_build_product = false) {
         cortex_lib_name = "EmotivCortexLib-debug"
     }
     builder.copy_dependent_cortex_libs(cortex_info[0], cortex_info[1], cortex_lib_name)
-    builder.build_unity_plugin('./Src', 'unity-plugin-v5-package-build', package_version, is_build_product)
+    def build_folder = "${env.WORKSPACE}/${env.PREFIX_FOLDER_IOS}-${env.BUILD_ID}"
+    def before_pack_commands = []
+    def after_pack_commands = [
+        "echo After packing plugin",
+        "bash ${env.WORKSPACE}/scripts/restore_symlinks.sh \"\$(find ${build_folder} -type f -name '*.tgz' -print -quit)\"",
+        "echo Finished building unity plugin"
+    ]
+    builder.build_unity_plugin('./Src', "${build_folder}/unity-plugin-v5-package-build", package_version, is_build_product, before_pack_commands, after_pack_commands)
 }
 
 pipeline {
@@ -73,7 +80,7 @@ pipeline {
             when {
                 beforeAgent true
                 allOf {
-                    branch 'main'
+                    branch 'COR-6522'
                     anyOf {
                         triggeredBy 'UserIdCause'
                         triggeredBy 'UpstreamCause'
