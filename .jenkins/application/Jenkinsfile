@@ -41,7 +41,7 @@ def build_unity_plugin(builder, package_version, is_build_product = false) {
     def before_pack_commands = []
     def after_pack_commands = [
         "echo After packing plugin",
-        "bash ${env.WORKSPACE}/scripts/restore_symlinks.sh \"\$(find ${build_folder} -type f -name '*.tgz' -print -quit)\" ${env.WORKSPACE}/Src",
+        "bash ${env.WORKSPACE}/scripts/restore_symlinks.sh \"\$(find ${build_folder} -type f -name '*.tgz' -print -quit)\" ${build_folder}/unity-plugin-v5-package-build",
         "echo Finished building unity plugin"
     ]
     builder.build_unity_plugin('./Src', "${build_folder}/unity-plugin-v5-package-build", package_version, is_build_product, before_pack_commands, after_pack_commands)
