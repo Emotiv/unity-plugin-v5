@@ -24,6 +24,7 @@ EXTRACT_DIR="$(mktemp -d)"
 trap 'rm -rf "${EXTRACT_DIR}"' EXIT
 
 tar -xzf "${TARBALL_PATH}" -C "${EXTRACT_DIR}"
+rm -rf "${TARBALL_PATH}"
 find "${EXTRACT_DIR}/package" -name '._*' -delete
 
 while IFS= read -r -d '' link; do
