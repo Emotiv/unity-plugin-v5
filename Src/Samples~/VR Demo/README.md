@@ -1,7 +1,7 @@
 # VR Headset Streaming Sample
 
-This sample demonstrates how to use the Emotiv Cortex SDK in a Unity XR application.
-It shows the complete headset workflow:
+This sample scene demonstrates how a VR application uses the Emotiv Cortex SDK to connect
+to Emotiv headsets and subscribe to data streams. It shows the complete headset workflow:
 
 1. Initialize the Cortex SDK.
 2. Log in and authorize the Cortex application.
@@ -18,7 +18,7 @@ Before importing or opening this sample, make sure you have:
 
 - Should install Unity 6000.0 or later.
 - The prerequisites described in the [Cortex SDK README](../../README.md), including an Emotiv account, Cortex application credentials, and a supported headset or virtual headset where supported.
-- An XR-capable project with a compatible XR provider for your target device.
+- A VR-capable Unity project with a compatible XR provider for your target VR device.
 - The Vuplex 3D WebView asset for the VR login flow.
 
 ## Dependencies
@@ -27,10 +27,12 @@ Before importing or opening this sample, make sure you have:
 
 Install these packages from `Window > Package Manager`:
 
-- XR Interaction Toolkit. The sample was developed and tested with version `3.6.0`.
-- Input System.
-- XR Plugin Management.
-- An XR provider package, such as OpenXR or Oculus XR Plugin, depending on your target platform.
+- [XR Interaction Toolkit 3.6.1](https://docs.unity3d.com/Packages/com.unity.xr.interaction.toolkit@3.6/manual/index.html). The sample was developed and tested with this version.
+- [Input System](https://docs.unity3d.com/Packages/com.unity.inputsystem@latest/manual/index.html). Required by the XR Interaction Toolkit Starter Assets and XR Interaction Simulator for action-based controller input.
+- [XR Plug-in Management](https://docs.unity3d.com/Manual/XRPluginManagement.html). Provides the project settings used to select and initialize the XR provider for the target platform.
+- An [OpenXR provider package](https://docs.unity3d.com/Packages/com.unity.xr.openxr@latest/manual/index.html) for compatible target devices. A provider is not required for the optional phone touch fallback.
+
+The XR Interaction Toolkit uses the new Input System, while the optional `MobileTouchXRController` uses Unity's legacy `Input.GetTouch()` API. Set `Edit > Project Settings > Player > Other Settings > Active Input Handling` to **Both** so both VR input and the Android touch fallback work.
 
 After installing XR Interaction Toolkit, select it in Package Manager and import these samples from its **Samples** section:
 
@@ -50,9 +52,9 @@ Vuplex is a separate, commercially licensed asset. It is not included with the E
 Examples:
 
 - Use 3D WebView for Android for standalone Android VR headsets.
-- Use 3D WebView for Windows & macOS for PCVR.
+- Use the Windows 3D WebView package for officially supported Windows PCVR.
 
-> Install Vuplex before opening or running the sample scene. Missing Vuplex assemblies can cause compile errors or missing script references.
+> This sample is documented for Android standalone VR and Windows PCVR. Install Vuplex before opening or running the sample scene. Missing Vuplex assemblies can cause compile errors or missing script references.
 
 ## Set up the project
 
@@ -65,22 +67,30 @@ Complete these steps before entering Play mode.
 3. Install the Unity packages and import the XR Interaction Toolkit samples and TMP Essentials listed in [Dependencies](#dependencies).
 4. Install and configure the XR provider for your target platform, then wait for Unity to finish compiling.
 
-### 2. Configure Vuplex
+### 2. Enable VR Support and import Vuplex
 
 1. Import the appropriate Vuplex 3D WebView package for your target platform.
-2. In `Edit > Project Settings > Player`, add `USING_3D_VUPLEX` to the scripting define symbols.
+2. Open `Tools > Emotiv Cortex SDK > Configuration`, go to the **Config** tab, check **Enable VR
+   Support**, and click **Save Configuration**. The SDK keeps the required build settings in sync
+   automatically — no manual scripting define symbols needed.
 3. Wait for Unity to recompile.
 
 ### 3. Open and configure the scene
 
 1. Open `Assets/Samples/Emotiv Cortex SDK/<version>/VRDemo/Scenes/CortexVrExample.unity`.
 2. Locate the Vuplex `CanvasWebViewPrefab`, place it in front of the VR camera, and keep it disabled.
-3. Select `CortexRuntimeBootstrapper` and assign the WebView to `Vr Login Web View Prefab`.
-4. Configure the Cortex application credentials according to the main SDK README.
+3. Configure the Cortex application credentials according to the main SDK README.
+4. Open `Tools > Emotiv Cortex SDK > Configuration > Validation`, expand **VR Validation**, and click
+   **Validate All**, then **Fix VR Issue**, to auto-assign the WebView to `CortexRuntimeBootstrapper`'s
+   `Vr Login Web View Prefab` field and confirm the rest of the setup.
 
 The scene includes the XR setup and `CortexRuntimeBootstrapper`. `LoginAsync()` enables the assigned WebView during login and disables it after the flow completes. Do not commit private client secrets.
 
-### Optional: test on Android without a VR headset
+![VR sample scene overview](../../Images~/vr-sample-scene-overview.png)
+
+*The sample scene combines the Unity VR setup, Cortex runtime bootstrapper, and login WebView.*
+
+### Optional: test on Android without a VR device
 
 To test the scene on a regular Android device, add `MobileTouchXRController` to the scene's **XR Origin** GameObject. The component creates touch controls at runtime for movement, camera look, controller movement, and left/right controller clicks.
 
@@ -105,7 +115,7 @@ The Login button calls:
 await CortexRuntime.Auth.LoginAsync();
 ```
 
-With `USING_3D_VUPLEX` enabled and a WebView assigned, the SDK performs the authorization flow inside the VR environment. After successful authorization, the sample enables the headset controls.
+With VR Support enabled and a WebView assigned, the SDK performs the authorization flow inside the VR environment. After successful authorization, the sample enables the headset controls.
 
 ### Scan for headsets
 
@@ -116,6 +126,21 @@ await CortexRuntime.Headset.ScanHeadsetAsync();
 ```
 
 The sample refreshes the available headset list and displays the headset IDs in a dropdown.
+
+### Select and connect to a headset
+
+The sample refreshes the headset list every 10 seconds by default. The interval is editable in
+the `VrHeadsetStreamingExampleController` Inspector.
+
+- The selected headset is preserved by its ID when the list refreshes.
+- A refresh is skipped while the dropdown is open so the user's selection is not interrupted.
+- After a successful connection, the dropdown is locked to the connected headset.
+- While connected, the sample checks whether the connected headset is still available without
+    changing the dropdown.
+- If the headset disappears, the sample treats it as an automatic disconnect, unlocks the
+    dropdown, updates the controls, and resumes normal refreshes.
+- Clicking **Disconnect** disconnects the connected headset, unlocks the dropdown, and refreshes
+    the available headset list immediately.
 
 ### Connect and subscribe to Contact Quality
 
@@ -151,11 +176,16 @@ var streams = new List<DataSampleType>
 
 Use the corresponding Cortex SDK data sample model to read each stream. Refer to the main SDK documentation and API interfaces for the complete list of supported stream types.
 
+For the controller implementation, see
+[`VrHeadsetStreamingExampleController.cs`](Scripts/VrHeadsetStreamingExampleController.cs).
+
 ## Troubleshooting
 
 ### The sample does not compile because `Vuplex.WebView` is missing
 
-Install the correct Vuplex 3D WebView asset and confirm that `USING_3D_VUPLEX` is included in the Player scripting define symbols.
+Install the correct Vuplex 3D WebView asset. Then open `Tools > Emotiv Cortex SDK > Configuration`,
+enable **Enable VR Support** in the **Config** tab, and save — the required build settings are kept
+in sync automatically.
 
 ### The login page is not visible in VR
 
@@ -163,7 +193,7 @@ Check the following:
 
 - A Vuplex `CanvasWebViewPrefab` is present in the scene.
 - The WebView is positioned under or in front of the active XR camera rig.
-- The WebView is assigned to `CortexRuntimeBootstrapper > Vr Login Web View Prefab`.
+- The WebView *component* (not just its GameObject) is assigned to `CortexRuntimeBootstrapper > Vr Login Web View Prefab` — use the **Validation** tab's **VR Validation** section to check and auto-fix this.
 - The WebView uses a Vuplex package compatible with the current target platform.
 - The WebView GameObject is not permanently disabled by another script.
 

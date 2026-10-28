@@ -1,0 +1,19 @@
+{
+    "name": "Emotiv.Cortex.Runtime.Vuplex",
+    "rootNamespace": "",
+    "references": [
+        "Emotiv.Cortex.Runtime",
+        "Vuplex.WebView"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [
+        "USING_3D_VUPLEX"
+    ],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

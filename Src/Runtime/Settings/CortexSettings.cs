@@ -12,6 +12,11 @@ namespace Emotiv.Cortex.Settings
         public bool EnableDebugLog = false;
         public CortexLogLevel DebugLogLevel = CortexLogLevel.Error;
 
+        /// <summary>
+        /// Enables support for VR devices. VR authentication requires the 3D Vuplex WebView package.
+        /// </summary>
+        public bool EnableVRSupport = false;
+
         public static CortexSettings Load()
         {
             var loaded = Resources.FindObjectsOfTypeAll<CortexSettings>();
@@ -31,6 +36,7 @@ namespace Emotiv.Cortex.Settings
             {
                 EnableDebugLog = EnableDebugLog,
                 DebugLogLevel = DebugLogLevel,
+                EnableVRSupport = EnableVRSupport,
             };
 
             return config;

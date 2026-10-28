@@ -200,8 +200,8 @@ public class MobileTouchXRController : MonoBehaviour
         leftHandPad = CreatePad(canvas.transform, "LEFT HAND", ScreenAnchor.TopLeft, new Vector2(160f, 160f));
         leftHandPad.HoldOnRelease = true;
         lookPad = CreatePad(canvas.transform, "LOOK", ScreenAnchor.BottomRight, new Vector2(160f, 160f));
-        CreateClickButton(canvas.transform, "CLICK L", ScreenAnchor.MiddleLeft, new Vector2(170f, 0f), leftController);
-        CreateClickButton(canvas.transform, "CLICK R", ScreenAnchor.MiddleRight, new Vector2(170f, 0f), rightController);
+        CreateClickButton(canvas.transform, "CLICK L", ScreenAnchor.TopLeft, new Vector2(360f, 160f), leftController);
+        CreateClickButton(canvas.transform, "CLICK R", ScreenAnchor.TopRight, new Vector2(160f, 160f), rightController);
     }
 
     private MobileTouchPad CreatePad(Transform parent, string label, ScreenAnchor anchor, Vector2 offset)

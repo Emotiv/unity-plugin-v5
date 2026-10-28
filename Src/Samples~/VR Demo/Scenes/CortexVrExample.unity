@@ -579,7 +579,7 @@ MonoBehaviour:
   m_GameObject: {fileID: 1826825703}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 74515faa8e1f08146992183d72821239, type: 3}
+  m_Script: {fileID: 11500000, guid: 99ae7547d5ba8ab45b09546a6dee31ce, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
   logoutButton: {fileID: 140437438}
@@ -637,6 +637,7 @@ MonoBehaviour:
   _settings: {fileID: 11400000, guid: 9568df548e7870d48937c4ae33de8c34, type: 2}
   _enableVirtualHeadsetManager: 1
   _bluetoothPermissionMaxRetryCount: 3
+  _vrLoginWebViewPrefab: {fileID: 0}
 --- !u!4 &2109999557
 Transform:
   m_ObjectHideFlags: 0
@@ -1265,23 +1266,23 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 4609226844312729943, guid: 4f77edb1f57fb80479531a2a60efeeba, type: 3}
       propertyPath: m_AnchorMax.y
-      value: 1
+      value: 0
       objectReference: {fileID: 0}
     - target: {fileID: 4609226844312729943, guid: 4f77edb1f57fb80479531a2a60efeeba, type: 3}
       propertyPath: m_AnchorMin.y
-      value: 1
+      value: 0
       objectReference: {fileID: 0}
     - target: {fileID: 4609226844312729943, guid: 4f77edb1f57fb80479531a2a60efeeba, type: 3}
       propertyPath: m_SizeDelta.x
-      value: 1015.9
+      value: 0
       objectReference: {fileID: 0}
     - target: {fileID: 4609226844312729943, guid: 4f77edb1f57fb80479531a2a60efeeba, type: 3}
       propertyPath: m_AnchoredPosition.x
-      value: 507.95
+      value: 0
       objectReference: {fileID: 0}
     - target: {fileID: 4609226844312729943, guid: 4f77edb1f57fb80479531a2a60efeeba, type: 3}
       propertyPath: m_AnchoredPosition.y
-      value: -491.9
+      value: 0
       objectReference: {fileID: 0}
     - target: {fileID: 4784456395862370394, guid: 4f77edb1f57fb80479531a2a60efeeba, type: 3}
       propertyPath: m_AnchorMax.y

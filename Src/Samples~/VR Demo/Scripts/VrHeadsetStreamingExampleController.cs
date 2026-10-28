@@ -10,7 +10,7 @@ using UnityEngine.UI;
 
 public class VrHeadsetStreamingExampleController : MonoBehaviour
 {
-    private const float HeadsetRefreshInterval = 5f;
+    [SerializeField] private float headsetRefreshInterval = 10f;
 
     public static ICortexRuntimeManager CortexRuntime
     {
@@ -32,6 +32,7 @@ public class VrHeadsetStreamingExampleController : MonoBehaviour
 
     private Coroutine contactQualityCoroutine;
     private float headsetRefreshTimer;
+    private string connectedHeadsetId;
     private bool isAuthenticated;
     private bool isHeadsetConnected;
 
@@ -137,6 +138,25 @@ public class VrHeadsetStreamingExampleController : MonoBehaviour
     public IReadOnlyList<Headset> GetHeadsets()
     {
         var headsets = CortexRuntime.Headset.GetHeadsets();
+
+        if (isHeadsetConnected)
+        {
+            if (!headsets.Any(headset => headset.Id == connectedHeadsetId))
+            {
+                var disconnectedHeadsetId = connectedHeadsetId;
+                ClearHeadsetConnectionState();
+                UpdateMessageLog($"Headset disconnected: {disconnectedHeadsetId}");
+                PopulateHeadsetDropdown(headsets);
+            }
+
+            return headsets;
+        }
+
+        if (headsetDropdown != null && headsetDropdown.IsExpanded)
+        {
+            return headsets;
+        }
+
         UpdateMessageLog($"Found {headsets.Count} headset(s).");
         PopulateHeadsetDropdown(headsets);
         return headsets;
@@ -149,8 +169,10 @@ public class VrHeadsetStreamingExampleController : MonoBehaviour
             return;
         }
 
+        var selectedHeadsetId = GetSelectedHeadsetId();
         headsetDropdown.ClearOptions();
         headsetDropdown.AddOptions(headsets.Select(h => h.Id).ToList());
+        SetDropdownSelection(selectedHeadsetId);
     }
 
     public async Task ConnectHeadsetAsync(string headsetId)
@@ -169,7 +191,10 @@ public class VrHeadsetStreamingExampleController : MonoBehaviour
         {
             UnityEngine.Debug.Log($"VrHeadsetStreamingExampleController: ConnectHeadsetAsync() - Connected to headset {headsetId}");
             UpdateMessageLog($"Connected to headset: {headsetId}");
+            connectedHeadsetId = headsetId;
             isHeadsetConnected = true;
+            SetDropdownSelection(connectedHeadsetId);
+            SetHeadsetDropdownInteraction();
             SetHeadsetConnectionButtons();
 
             if (contactQualityCoroutine != null)
@@ -201,14 +226,9 @@ public class VrHeadsetStreamingExampleController : MonoBehaviour
             UnityEngine.Debug.Log($"VrHeadsetStreamingExampleController: DisconnectHeadsetAsync() - Disconnected headset {headsetId}");
             UpdateMessageLog($"Disconnected headset: {headsetId}");
 
-            if (contactQualityCoroutine != null)
-            {
-                StopCoroutine(contactQualityCoroutine);
-                contactQualityCoroutine = null;
-            }
-
-            isHeadsetConnected = false;
+            ClearHeadsetConnectionState();
             SetHeadsetConnectionButtons();
+            GetHeadsets();
         }
         else
         {
@@ -257,7 +277,7 @@ public class VrHeadsetStreamingExampleController : MonoBehaviour
         {
             UnityEngine.Debug.Log("VrHeadsetStreamingExampleController: LogoutAsync() - Logout succeeded");
             UpdateMessageLog("Logout succeeded. You can now log in again.");
-            isHeadsetConnected = false;
+            ClearHeadsetConnectionState();
             SetInteractionForButtons(false);
         }
         else
@@ -301,6 +321,42 @@ public class VrHeadsetStreamingExampleController : MonoBehaviour
         }
     }
 
+    private void SetHeadsetDropdownInteraction()
+    {
+        if (headsetDropdown != null)
+        {
+            headsetDropdown.interactable = !isHeadsetConnected;
+        }
+    }
+
+    private void SetDropdownSelection(string headsetId)
+    {
+        if (headsetDropdown == null || string.IsNullOrEmpty(headsetId))
+        {
+            return;
+        }
+
+        var selectedIndex = headsetDropdown.options.FindIndex(option => option.text == headsetId);
+        if (selectedIndex >= 0)
+        {
+            headsetDropdown.SetValueWithoutNotify(selectedIndex);
+        }
+    }
+
+    private void ClearHeadsetConnectionState()
+    {
+        if (contactQualityCoroutine != null)
+        {
+            StopCoroutine(contactQualityCoroutine);
+            contactQualityCoroutine = null;
+        }
+
+        connectedHeadsetId = null;
+        isHeadsetConnected = false;
+        SetHeadsetDropdownInteraction();
+        SetHeadsetConnectionButtons();
+    }
+
     // Unity's Button OnClick inspector only lists public void methods, so these wrap the Task-returning APIs for UI binding.
     public void OnScanHeadsetButtonClicked() => _ = ScanHeadsetAsync();
 
@@ -328,12 +384,15 @@ public class VrHeadsetStreamingExampleController : MonoBehaviour
     void Update()
     {
         headsetRefreshTimer += Time.deltaTime;
-        if (headsetRefreshTimer >= HeadsetRefreshInterval)
+        if (headsetRefreshTimer >= Mathf.Max(0.01f, headsetRefreshInterval))
         {
             headsetRefreshTimer = 0f;
             if (CortexRuntime.Auth.TryGetInitializedAppAccessInfo(out _))
             {
-                GetHeadsets();
+                if (headsetDropdown != null && !headsetDropdown.IsExpanded)
+                {
+                    GetHeadsets();
+                }
             }
         }
     }
