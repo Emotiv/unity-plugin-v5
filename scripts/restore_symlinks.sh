@@ -26,15 +26,22 @@ trap 'rm -rf "${EXTRACT_DIR}"' EXIT
 tar -xzf "${TARBALL_PATH}" -C "${EXTRACT_DIR}"
 find "${EXTRACT_DIR}/package" -name '._*' -delete
 
-while IFS= read -r -d '' link; do
-    rel_path="${link#${SRC_FOLDER}/}"
-    target="$(readlink "${link}")"
-    extracted_path="${EXTRACT_DIR}/package/${rel_path}"
+SYMLINK_PAIRS=(
+    "${EXTRACT_DIR}/package/Runtime/Internal/Core/MacOS/EmotivCortexLib.framework/Versions/Current|A"
+)
 
-    mkdir -p "$(dirname "${extracted_path}")"
-    rm -rf "${extracted_path}"
-    ln -s "${target}" "${extracted_path}"
-done < <(find "${SRC_FOLDER}" -type l -print0)
+for pair in "${SYMLINK_PAIRS[@]}"; do
+    IFS='|' read -r link_path target_path <<< "${pair}"
+    target_dir="$(dirname "${link_path}")/${target_path}"
+
+    if [ ! -d "${target_dir}" ]; then
+        echo "Symlink target directory not found: ${target_dir}" >&2
+        exit 1
+    fi
+
+    rm -rf "${link_path}"
+    ln -s "${target_path}" "${link_path}"
+done
 
 rm -f "${TARBALL_PATH}"
 tar -czf "${TARBALL_PATH}" -C "${EXTRACT_DIR}" package
