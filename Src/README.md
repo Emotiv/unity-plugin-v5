@@ -12,13 +12,9 @@ A Unity package for building Unity applications that work with Emotiv headsets. 
 
 ### Step 1: Setup
 
-Before building your Unity application with Emotiv Cortex SDK, complete the setup below.
-
 #### 1. Get the tarball
 
-Contact Emotiv to request the Cortex SDK package tarball. You will receive a `.tgz` file in a format similar to `com.emotiv.cortex-5.0.0-release.1.tgz`.
-
-The package includes all required native libraries for Android and iOS. No additional SDK download is required.
+Get the Cortex SDK package tarball at [https://github.com/Emotiv/unity-plugin-v5/releases](https://github.com/Emotiv/unity-plugin-v5/releases). You will see a `.tgz` file in a format similar to `com.emotiv.cortex-5.0.0-release.1.tgz`.
 
 #### 2. Install package from tarball via Package Manager
 
