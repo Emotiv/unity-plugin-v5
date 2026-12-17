@@ -1,4 +1,4 @@
-# Emotiv Cortex SDK
+# Emotiv Cortex SDK for Unity
 
 A Unity package for building Unity applications that work with Emotiv headsets. This SDK provides easy APIs for authentication, headset connection, real-time data streaming, and BCI training workflows.
 
