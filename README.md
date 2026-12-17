@@ -1,4 +1,4 @@
-# Emotiv Cortex SDK
+# Emotiv Cortex SDK for Unity
 
 For setup, integration, and API usage instructions, see the main documentation:
 
